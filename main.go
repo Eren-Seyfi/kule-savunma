@@ -22,7 +22,14 @@ func main() {
 		log.Fatal(err)
 	}
 
-	ebiten.SetWindowSize(game.ScreenWidth, game.ScreenHeight)
+	// Pencere monitöre göre boyutlanır; oyun içeriği pencereye ölçeklenir.
+	var monitorW, monitorH int
+	if m := ebiten.Monitor(); m != nil {
+		monitorW, monitorH = m.Size()
+	}
+	ebiten.SetWindowSize(game.WindowSize(monitorW, monitorH))
+	minW, minH := game.MinWindowSize()
+	ebiten.SetWindowSizeLimits(minW, minH, -1, -1)
 	ebiten.SetWindowTitle("Kule Savunma")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetTPS(game.TPS)

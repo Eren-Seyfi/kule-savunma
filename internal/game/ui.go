@@ -31,6 +31,7 @@ var (
 	colGold    = color.RGBA{255, 210, 90, 255}
 	colGood    = color.RGBA{140, 230, 120, 255}
 	colWarn    = color.RGBA{255, 140, 110, 255}
+	colElite   = color.RGBA{215, 130, 255, 255} // "Çok Zor" haritalar
 	colAir     = color.RGBA{140, 200, 255, 255}
 	colPanel   = color.RGBA{28, 30, 42, 255}
 	colPanelHi = color.RGBA{44, 48, 66, 255}
@@ -417,8 +418,8 @@ func (g *Game) hoveredSpawnKind() (EnemyKind, bool) {
 // Harita seçim ekranı: 2 sütunlu kart ızgarası ve altında "Geri".
 const (
 	cardW, cardH = 440, 200
-	cardGap      = 24
-	cardsTop     = 120
+	cardGap      = 16 // 3 satır kart + "Geri" ekrana sığsın
+	cardsTop     = 104
 	previewTile  = 10 // önizlemede bir karo kaç piksel
 )
 

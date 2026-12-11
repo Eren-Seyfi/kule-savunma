@@ -6,6 +6,9 @@ package game
 type Theme struct {
 	Tree, Autumn, Rock, Tuft float64
 	Ground                   [3]float32 // çim dokusunun R, G, B çarpanı (1 = olduğu gibi)
+	// Saturation, çimin doygunluk çarpanı (0 = değiştirme). Çarpan tek
+	// başına yeşili beyaza ya da kızıla çeviremez; önce rengi soldurmak gerekir.
+	Saturation float64
 }
 
 // MapDef, oynanabilir bir harita (bölüm). Yeni bir harita eklemek için
@@ -67,6 +70,8 @@ var (
 	themeValley = Theme{Tree: 0.22, Autumn: 0.02, Rock: 0.04, Tuft: 0.20, Ground: [3]float32{0.86, 1, 0.88}}
 	themeAutumn = Theme{Tree: 0.04, Autumn: 0.20, Rock: 0.04, Tuft: 0.10, Ground: [3]float32{1.3, 0.95, 0.5}}
 	themeRocky  = Theme{Tree: 0.02, Autumn: 0.03, Rock: 0.22, Tuft: 0.08, Ground: [3]float32{1.2, 1.02, 0.72}}
+	themeFrost  = Theme{Tree: 0.12, Autumn: 0, Rock: 0.08, Tuft: 0.04, Ground: [3]float32{1.45, 1.5, 1.65}, Saturation: 0.12}
+	themeLava   = Theme{Tree: 0, Autumn: 0.03, Rock: 0.26, Tuft: 0.03, Ground: [3]float32{1.05, 0.55, 0.42}, Saturation: 0.55}
 )
 
 // maps, oyundaki haritalar; seçim ekranında bu sırayla görünür
@@ -118,6 +123,26 @@ var maps = []MapDef{
 		Seed: 11, Theme: themeRocky,
 		Waves: 15, StartMoney: 200, HPScale: 1.5,
 	},
+	{
+		ID:   "buzul",
+		Name: "Buzul Tepeleri",
+		Desc: "Uzun iniş, dayanıklı düşmanlar.",
+		Path: [][2]int{
+			{2, -1}, {2, 8}, {6, 8}, {6, 2}, {10, 2}, {10, 8}, {14, 8}, {14, 2}, {17, 2}, {17, 11},
+		},
+		Seed: 5, Theme: themeFrost,
+		Waves: 18, StartMoney: 220, HPScale: 1.75,
+	},
+	{
+		ID:   "volkan",
+		Name: "Volkan Ağzı",
+		Desc: "Kısa yol, dar alan, güçlü düşman.",
+		Path: [][2]int{
+			{-1, 5}, {4, 5}, {4, 1}, {9, 1}, {9, 9}, {14, 9}, {14, 5}, {20, 5},
+		},
+		Seed: 13, Theme: themeLava,
+		Waves: 20, StartMoney: 260, HPScale: 2.1,
+	},
 }
 
 // Difficulty, haritanın zorluk etiketi (seçim ekranı için).
@@ -127,8 +152,10 @@ func (m MapDef) Difficulty() string {
 		return "Kolay"
 	case m.HPScale < 1.4:
 		return "Orta"
-	default:
+	case m.HPScale < 2:
 		return "Zor"
+	default:
+		return "Çok Zor"
 	}
 }
 

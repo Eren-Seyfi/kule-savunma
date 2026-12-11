@@ -70,10 +70,13 @@ type Game struct {
 	message          string
 	messageTimer     int
 
-	art         *assets.Art     // nil olabilir (testler); o zaman Draw bir şey çizmez
-	mapImage    *ebiten.Image   // statik harita; bir kez çizilip önbelleğe alınır
-	shadowImage *ebiten.Image   // uçanların gölgesi (bir kez oluşturulur)
-	previews    []*ebiten.Image // harita seçim ekranındaki küçük haritalar
+	art         *assets.Art   // nil olabilir (testler); o zaman Draw bir şey çizmez
+	mapImage    *ebiten.Image // statik harita; bir kez çizilip önbelleğe alınır
+	shadowImage *ebiten.Image // uçanların gölgesi (bir kez oluşturulur)
+
+	letterbox    *ebiten.Image // pencere kenarlarının çim dokusu (bkz. window.go)
+	letterboxKey letterboxKey
+	previews     []*ebiten.Image // harita seçim ekranındaki küçük haritalar
 }
 
 var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
@@ -102,6 +105,8 @@ func (g *Game) loadMap(i int) {
 		progress:     g.progress,
 		saveProgress: g.saveProgress,
 		shadowImage:  g.shadowImage,
+		letterbox:    g.letterbox,
+		letterboxKey: g.letterboxKey,
 		previews:     g.previews,
 		testMode:     g.testMode,
 		mapIndex:     i,
@@ -247,7 +252,8 @@ func (g *Game) step() {
 	}
 }
 
-// Layout, iç çözünürlüğü sabit tutar; ebiten pencereye ölçekler.
+// Layout, iç çözünürlüğü sabit tutar; ebiten oranı bozmadan pencereye
+// ölçekler, kenarları da DrawFinalScreen doldurur (bkz. window.go).
 func (g *Game) Layout(_, _ int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }

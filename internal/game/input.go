@@ -9,6 +9,9 @@ import (
 // Önce ekrandaki düğmelere (ve kısayol tuşlarına) bakılır; bir düğme
 // tıklamayı aldıysa harita o tıklamayı görmez.
 func (g *Game) readInput() {
+	if inpututil.IsKeyJustPressed(ebiten.KeyF11) {
+		toggleFullscreen() // her ekranda çalışır
+	}
 	g.mouseX, g.mouseY = ebiten.CursorPosition()
 	g.hoverTX, g.hoverTY = -1, -1
 	if g.mouseY < hudTop {

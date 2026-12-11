@@ -1353,3 +1353,47 @@ func TestWeaponRisesWithLevel(t *testing.T) {
 		}
 	}
 }
+
+// Harita eklendikçe seçim ekranı taşmamalı: bütün kartlar ve "Geri" ekranda.
+func TestMapSelectFitsOnScreen(t *testing.T) {
+	g := New(nil)
+	g.SetTestMode(true) // test haritası düğmesi de görünsün
+	g.screen = screenMapSelect
+	screen := image.Rect(0, 0, ScreenWidth, ScreenHeight)
+	for _, b := range g.buttons() {
+		if !b.rect.In(screen) {
+			t.Errorf("%q ekrandan taşıyor: %v", b.label, b.rect)
+		}
+	}
+}
+
+// maps kolaydan zora sıralıdır: kilitler bu sırayla açılır. Zorluğu can
+// çarpanı tek başına belirlemez (kısa yol da zorlaştırır; bkz. Sonbahar
+// Ormanı), ama sonraki harita hiçbir zaman daha az dalga sürmez.
+func TestMapsGetHarder(t *testing.T) {
+	for i := 1; i < len(maps); i++ {
+		if maps[i].Waves < maps[i-1].Waves {
+			t.Errorf("%s, %s'den kolay olmamalı", maps[i].Name, maps[i-1].Name)
+		}
+	}
+}
+
+func TestWindowSizeFitsMonitorAndKeepsAspect(t *testing.T) {
+	aspect := float64(ScreenWidth) / ScreenHeight
+	for _, m := range [][2]int{{1920, 1080}, {1366, 768}, {2560, 1440}, {3840, 2160}, {1280, 1024}, {800, 600}} {
+		w, h := WindowSize(m[0], m[1])
+		if float64(w) > windowFillW*float64(m[0]) || float64(h) > windowFillH*float64(m[1]) {
+			t.Errorf("%dx%d ekranda pencere %dx%d sığmıyor", m[0], m[1], w, h)
+		}
+		if got := float64(w) / float64(h); math.Abs(got-aspect) > 0.01 {
+			t.Errorf("%dx%d ekranda oran bozuldu: %.3f (beklenen %.3f)", m[0], m[1], got, aspect)
+		}
+	}
+	// Büyük ekranda pencere iç çözünürlükten büyük açılmalı (küçük kalmasın).
+	if w, _ := WindowSize(1920, 1080); w <= ScreenWidth {
+		t.Errorf("1920x1080 ekranda pencere büyümedi: %d", w)
+	}
+	if w, h := WindowSize(0, 0); w != ScreenWidth || h != ScreenHeight {
+		t.Errorf("monitör bilinmiyorsa iç çözünürlük kullanılmalı: %dx%d", w, h)
+	}
+}

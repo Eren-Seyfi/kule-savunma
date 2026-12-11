@@ -166,20 +166,22 @@ func (g *Game) mapPreview(i int) *ebiten.Image {
 func (g *Game) renderMap(l *Level, th Theme) *ebiten.Image {
 	img := ebiten.NewImage(GridW*TileSize, GridH*TileSize)
 
-	// Çim: temanın rengiyle boyanır (sonbahar sarı, kayalık kuru...).
-	ground := ebiten.NewImage(img.Bounds().Dx(), img.Bounds().Dy())
-	defer ground.Deallocate()
-	fillTiled(ground, g.art.Tiles.Frame(tileGrass[1], tileGrass[0]))
-	op := &ebiten.DrawImageOptions{}
-	op.ColorScale.Scale(th.Ground[0], th.Ground[1], th.Ground[2], 1)
-	img.DrawImage(ground, op)
+	// Çim: temanın rengiyle boyanır (sonbahar sarı, buzul karlı...).
+	g.drawGround(img, th)
 
 	g.drawPath(img, l.Waypoints)
 	for _, d := range l.Decor {
 		t := decorTiles[d.Kind][d.Variant%len(decorTiles[d.Kind])]
+		// İki ağaç karosunun sol sütunu, karo setindeki komşu çimden kalma
+		// boydan boya yeşil bir çizgi. Yeşil zeminde görünmez, kar ya da
+		// toprakta görünür; o yüzden süslerin sol sütunu çizilmez (diğer
+		// süslerde o sütun zaten boş).
+		frame := g.art.Tiles.Frame(t[1], t[0])
+		b := frame.Bounds()
+		frame = frame.SubImage(image.Rect(b.Min.X+1, b.Min.Y, b.Max.X, b.Max.Y)).(*ebiten.Image)
 		op := &ebiten.DrawImageOptions{}
-		op.GeoM.Translate(float64(d.TX*TileSize), float64(d.TY*TileSize))
-		img.DrawImage(g.art.Tiles.Frame(t[1], t[0]), op)
+		op.GeoM.Translate(float64(d.TX*TileSize+1), float64(d.TY*TileSize))
+		img.DrawImage(frame, op)
 	}
 	return img
 }

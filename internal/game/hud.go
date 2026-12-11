@@ -80,6 +80,7 @@ var helpLines = []string{
 	"Şifacıyı önce vur. Bölünen, ölünce kıvılcım saçar.",
 	"Her 5. dalgada boss gelir: kaçarsa 5 can götürür.",
 	"Ağaç ve kayaların üstüne kule kurulamaz.",
+	"F11: tam ekran",
 }
 
 // drawMenu, ekranın ortasına başlıklı bir kutu çizer; düğmeler
@@ -326,7 +327,7 @@ func (g *Game) drawMapCard(dst *ebiten.Image, i int, r image.Rectangle) {
 	}
 
 	nameClr, infoClr := color.Color(colGold), color.Color(colText)
-	diffClr := map[string]color.Color{"Kolay": colGood, "Orta": colGold, "Zor": colWarn}[m.Difficulty()]
+	diffClr := map[string]color.Color{"Kolay": colGood, "Orta": colGold, "Zor": colWarn, "Çok Zor": colElite}[m.Difficulty()]
 	if locked {
 		nameClr, infoClr, diffClr = colDim, colDim, colDim
 	}
