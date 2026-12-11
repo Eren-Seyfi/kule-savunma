@@ -3,7 +3,7 @@ package game
 import (
 	"errors"
 	"image"
-	"slices"
+	"math"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -214,33 +214,144 @@ func TestDeadEnemyLeavesCorpseUntilAnimationEnds(t *testing.T) {
 }
 
 func TestWavesFollowWaveOrder(t *testing.T) {
-	for n := 1; n <= len(waveOrder)*2; n++ {
-		want := waveOrder[(n-1)%len(waveOrder)]
-		if got := waveSpec(n).Kind; got != want {
-			t.Errorf("dalga %d türü = %d, beklenen %d", n, got, want)
+	// Boss dalgaları sırayı tüketmez: boss olmayan dalgalar waveOrder'ı
+	// baştan sona, atlamadan izler.
+	i := 0
+	for n := 1; i < len(waveOrder)*2; n++ {
+		w := waveSpec(n)
+		if n%bossEvery == 0 {
+			if w.Kind != EnemyBoss || w.Count != n/bossEvery {
+				t.Errorf("dalga %d: %s ×%d, beklenen %d boss", n, w.Kind.Spec().Name, w.Count, n/bossEvery)
+			}
+			continue
 		}
+		if want := waveOrder[i%len(waveOrder)]; w.Kind != want {
+			t.Errorf("dalga %d türü = %s, beklenen %s", n, w.Kind.Spec().Name, want.Spec().Name)
+		}
+		i++
 	}
 }
 
 func TestEveryEnemyKindAppearsInWaves(t *testing.T) {
+	seen := map[EnemyKind]bool{}
+	for n := 1; n <= 2*len(waveOrder); n++ {
+		k := waveSpec(n).Kind
+		seen[k] = true
+		if s := k.Spec(); s.SplitCount > 0 {
+			seen[s.SplitInto] = true // parçalar dalgada değil, bölünmeyle gelir
+		}
+	}
 	for k := range enemyKindCount {
-		if !slices.Contains(waveOrder, k) {
+		if !seen[k] {
 			t.Errorf("%s hiçbir dalgada çıkmıyor", k.Spec().Name)
 		}
 	}
 }
 
-func TestFlyingWavesHaveLessHP(t *testing.T) {
-	for n := 1; n <= len(waveOrder); n++ {
+func TestWaveHPUsesKindMultiplier(t *testing.T) {
+	for n := 1; n <= 2*len(waveOrder); n++ {
 		w := waveSpec(n)
-		base := 30 + float64(n-1)*12
-		want := base
-		if w.Kind.Spec().Flying {
-			want = base * flyingHPScale
+		s := w.Kind.Spec()
+		want := (30 + float64(n-1)*12) * or1(s.HP)
+		if s.Flying {
+			want *= flyingHPScale
 		}
-		if w.EnemyHP != want {
+		if math.Abs(w.EnemyHP-want) > 1e-9 {
 			t.Errorf("dalga %d canı = %v, beklenen %v", n, w.EnemyHP, want)
 		}
+	}
+}
+
+func TestEnemySpecsAreComplete(t *testing.T) {
+	for k := range enemyKindCount {
+		s := k.Spec()
+		if s.Name == "" {
+			t.Errorf("tür %d adsız", k)
+		}
+		if s.Look >= enemyKindCount || s.Look.Spec().Look != s.Look {
+			t.Errorf("%s: görünüşü (Look) paketteki bir görsel olmalı", s.Name)
+		}
+		if s.SplitCount > 0 && s.SplitInto.Spec().SplitCount > 0 {
+			t.Errorf("%s: parçalar yeniden bölünmemeli (sonsuz döngü)", s.Name)
+		}
+	}
+}
+
+func TestArmorReducesButNeverBlocksDamage(t *testing.T) {
+	e := &Enemy{Kind: EnemyArmored, HP: 100, MaxHP: 100}
+	e.Hit(20)
+	if want := 100 - (20 - EnemyArmored.Spec().Armor); e.HP != want {
+		t.Errorf("büyük vuruş: can = %v, beklenen %v", e.HP, want)
+	}
+	before := e.HP
+	e.Hit(2) // zırhtan küçük vuruş bile en az minArmorDamage oranında işler
+	if got := before - e.HP; got != 2*minArmorDamage {
+		t.Errorf("küçük vuruşun hasarı = %v, beklenen %v", got, 2*minArmorDamage)
+	}
+}
+
+func TestHealerHealsNeighboursButNotItself(t *testing.T) {
+	healer := &Enemy{Kind: EnemyHealer, HP: 10, MaxHP: 100}
+	near := &Enemy{Kind: EnemyLeafbug, Pos: geom.Vec{X: TileSize}, HP: 50, MaxHP: 100}
+	far := &Enemy{Kind: EnemyLeafbug, Pos: geom.Vec{X: 5 * TileSize}, HP: 50, MaxHP: 100}
+	full := &Enemy{Kind: EnemyLeafbug, Pos: geom.Vec{Y: TileSize}, HP: 99.5, MaxHP: 100}
+	all := []*Enemy{healer, near, far, full}
+
+	if !healer.HealPulse(all) {
+		t.Fatal("şifacı ilk tikte iyileştirmeli")
+	}
+	if near.HP != 50+100*EnemyHealer.Spec().Heal || far.HP != 50 || healer.HP != 10 {
+		t.Errorf("can: yakın %v, uzak %v, şifacı %v", near.HP, far.HP, healer.HP)
+	}
+	if full.HP != 100 {
+		t.Errorf("can azami canı aşmamalı: %v", full.HP)
+	}
+	for range healTicks {
+		if healer.HealPulse(all) {
+			t.Fatal("iyileştirme saniyede bir olmalı")
+		}
+	}
+	if !healer.HealPulse(all) {
+		t.Error("bekleme bitince yeniden iyileştirmeli")
+	}
+}
+
+func TestSplitterSpawnsSparksOnDeath(t *testing.T) {
+	g := New(nil)
+	sp := EnemySplitter.Spec()
+	e := &Enemy{Kind: EnemySplitter, Pos: geom.Vec{X: 300, Y: 200}, Dir: geom.Vec{X: 1},
+		MaxHP: 100, Speed: 60 * or1(sp.Speed), Reward: 9, next: 3, traveled: 500}
+	g.enemies = []*Enemy{e}
+	e.Hit(1000)
+	money := g.money
+	g.removeFinished()
+
+	if g.money != money+9 {
+		t.Errorf("bölünenin ödülü verilmeli: %d", g.money-money)
+	}
+	if len(g.enemies) != sp.SplitCount {
+		t.Fatalf("%d parça çıktı, beklenen %d", len(g.enemies), sp.SplitCount)
+	}
+	for _, c := range g.enemies {
+		if c.Kind != EnemySpark || !c.Active() || c.next != 3 {
+			t.Errorf("parça yanlış: %+v", c)
+		}
+		if c.MaxHP != 100*splitHPShare || c.HP != c.MaxHP {
+			t.Errorf("parça canı = %v/%v", c.HP, c.MaxHP)
+		}
+		if c.Pos.X > e.Pos.X {
+			t.Error("parçalar bölünenin önüne geçmemeli")
+		}
+	}
+}
+
+func TestBossCostsMoreLives(t *testing.T) {
+	g := New(nil)
+	lives := g.lives
+	g.enemies = []*Enemy{{Kind: EnemyBoss, Escaped: true}, {Kind: EnemyLeafbug, Escaped: true}}
+	g.removeFinished()
+	if want := lives - EnemyBoss.Spec().Lives - 1; g.lives != want {
+		t.Errorf("can = %d, beklenen %d", g.lives, want)
 	}
 }
 
@@ -325,14 +436,16 @@ func TestUpgradeAndSell(t *testing.T) {
 	g.cancel() // kurma modundan çık
 	g.clickTile(0, 0)
 	tw := g.selected
+	finishWork(g, tw)
 	if tw == nil || tw.Level != 0 {
 		t.Fatalf("kule seçilemedi: %v", tw)
 	}
 
 	spec := towerSpecs[TowerArrow]
-	g.upgradeSelected()
-	g.upgradeSelected()
-	g.upgradeSelected() // en üstte: etkisiz
+	for range maxLevel { // sonuncusu en üstte: etkisiz
+		g.upgradeSelected()
+		finishWork(g, tw)
+	}
 	if tw.Level != maxLevel-1 {
 		t.Fatalf("seviye = %d, beklenen %d", tw.Level, maxLevel-1)
 	}
@@ -847,4 +960,70 @@ func countStyle(fx []*Effect, s effectStyle) int {
 		}
 	}
 	return n
+}
+
+// finishWork, kulenin inşaatı/yükseltmesi bitene kadar oyunu ilerletir.
+func finishWork(g *Game, tw *Tower) {
+	for tw.Busy() {
+		g.step()
+	}
+}
+
+func TestTowerIsBuiltOverTimeAndDoesNotFireMeanwhile(t *testing.T) {
+	g := playing()
+	g.money = 1000
+	g.toggleBuild(TowerArrow)
+	g.clickTile(0, 0)
+	tw := g.towerAt(0, 0)
+	if !tw.Busy() {
+		t.Fatal("kule hemen hazır olmamalı, önce inşa edilmeli")
+	}
+	enemy := &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos, HP: 100, MaxHP: 100}
+	for range workTicks[0] - 1 {
+		if p, _ := tw.Update([]*Enemy{enemy}); p != nil {
+			t.Fatal("inşaat sürerken kule ateş etmemeli")
+		}
+	}
+	_, fx := tw.Update([]*Enemy{enemy})
+	if tw.Busy() || countStyle(fx, effectPoof) != 1 {
+		t.Fatal("süre dolunca kule hazır olmalı ve bitiş tozu kalkmalı")
+	}
+	if p, _ := tw.Update([]*Enemy{enemy}); p == nil {
+		t.Fatal("hazır kule hemen ateş etmeli")
+	}
+}
+
+func TestUpgradeTakesTimeAndCannotBeStacked(t *testing.T) {
+	tw := NewTower(TowerArrow, 0, 0)
+	tw.Upgrade()
+	if tw.Level != 0 || !tw.Upgrading() {
+		t.Fatal("yükseltme anında olmamalı")
+	}
+	invested := tw.Invested
+	tw.Upgrade() // sürerken ikinci yükseltme etkisiz
+	if tw.Invested != invested || tw.CanUpgrade() {
+		t.Fatal("yükseltme sürerken yeniden yükseltilememeli")
+	}
+	for range workTicks[1] {
+		tw.Update(nil)
+	}
+	if tw.Level != 1 || tw.Busy() {
+		t.Fatalf("süre sonunda seviye = %d, meşgul = %v", tw.Level, tw.Busy())
+	}
+}
+
+func TestCancellingConstructionRefundsEverything(t *testing.T) {
+	g := playing()
+	g.money = 500
+	g.toggleBuild(TowerMage)
+	g.clickTile(0, 0)
+	g.cancel()
+	g.clickTile(0, 0)
+	g.sellSelected()
+	if g.money != 500 {
+		t.Fatalf("kurulum iptali tam iade etmeli: altın = %d", g.money)
+	}
+	if len(g.effects) != 1 || g.effects[0].Style != effectCollapse {
+		t.Fatal("satılan kule yıkılış efekti bırakmalı")
+	}
 }

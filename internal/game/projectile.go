@@ -71,9 +71,12 @@ func (p *Projectile) Update(enemies []*Enemy) *Effect {
 type effectStyle int
 
 const (
-	effectImpact effectStyle = iota // kulenin çarpma animasyonu, Pos'ta
-	effectBolt                      // From'dan Pos'a yıldırım
-	effectPulse                     // Pos merkezli, Radius'a yayılan halka
+	effectImpact   effectStyle = iota // kulenin çarpma animasyonu, Pos'ta
+	effectBolt                        // From'dan Pos'a yıldırım
+	effectPulse                       // Pos merkezli, Radius'a yayılan halka
+	effectPoof                        // inşaat bitiş tozu; Pos = kulenin karo merkezi
+	effectCollapse                    // satılan kulenin yıkılışı; Pos = karo merkezi
+	effectHeal                        // şifacının iyileştirmesi; Radius = etki alanı
 )
 
 // Effect, çarpma/patlama gibi kısa süreli görsel efekt. Oyunu etkilemez.
@@ -89,6 +92,10 @@ type Effect struct {
 }
 
 func (fx *Effect) Update() { fx.Age++ }
+
+// onGround, efektin kulelerin ve düşmanların altında (yerde) çizilip
+// çizilmeyeceği.
+func (fx *Effect) onGround() bool { return fx.Style == effectPulse || fx.Style == effectHeal }
 
 func (fx *Effect) Done() bool {
 	life := fx.Life

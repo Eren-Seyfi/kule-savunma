@@ -24,13 +24,16 @@ const tilesPerSec = float64(TileSize) / TPS
 
 // Zamanlamalar (tick).
 const (
-	spawnInterval   = TPS * 3 / 4 // dalgada iki düşman arası: 0.75 sn
-	messageDuration = TPS * 2     // ekrandaki bildirim: 2 sn
-	impactDuration  = TPS / 3
-	boltTicks       = TPS / 5     // yıldırımın ekranda kalma süresi
-	pulseTicks      = TPS * 2 / 3 // şok dalgasının yayılma süresi     // çarpma/patlama animasyonu: 0.33 sn
-	deathDuration   = TPS * 2 / 3 // ölen düşmanın yerde kalma süresi
-	fireAnimTicks   = TPS / 2     // kulenin atış animasyonu: 0.5 sn
+	spawnInterval   = TPS * 3 / 4         // dalgada iki düşman arası: 0.75 sn
+	messageDuration = TPS * 2             // ekrandaki bildirim: 2 sn
+	impactDuration  = TPS / 3             // çarpma/patlama animasyonu: 0.33 sn
+	poofTicks       = 5 * animFrameTicks  // inşaat bitince kalkan toz (5 kare)
+	collapseTicks   = 13 * animFrameTicks // satılan kulenin yıkılışı (13 kare)
+	boltTicks       = TPS / 5             // yıldırımın ekranda kalma süresi
+	pulseTicks      = TPS * 2 / 3         // şok dalgasının yayılma süresi
+	healFxTicks     = TPS / 2             // iyileştirme halkasının süresi
+	deathDuration   = TPS * 2 / 3         // ölen düşmanın yerde kalma süresi
+	fireAnimTicks   = TPS / 2             // kulenin atış animasyonu: 0.5 sn
 )
 
 // Ekonomi.
@@ -50,3 +53,7 @@ const weaponOffsetY = -40
 // flyHeight: uçan düşmanların yerden yüksekliği (piksel). Mantıkta
 // konum yerdeki gölgedir; çizim ve nişan bu kadar yukarı kayar.
 const flyHeight = 24
+
+// workTicks[i]: kuleyi i. seviyeye getirmenin süresi (0 = kurulum).
+// Bu sürede kule ateş etmez; yükseltmeyi ne zaman yapacağın bir karardır.
+var workTicks = [maxLevel]int{TPS * 2, TPS * 3, TPS * 4}

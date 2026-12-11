@@ -146,6 +146,11 @@ func (g *Game) step() {
 	for _, e := range g.enemies {
 		e.Update(g.level)
 	}
+	for _, e := range g.enemies {
+		if e.HealPulse(g.enemies) {
+			g.effects = append(g.effects, &Effect{Style: effectHeal, Pos: e.Pos, Radius: healRadius, Life: healFxTicks})
+		}
+	}
 	for _, t := range g.towers {
 		p, fx := t.Update(g.enemies)
 		if p != nil {
@@ -233,7 +238,9 @@ func (g *Game) tryBuild(tx, ty int) {
 		return
 	}
 	g.money -= cost
-	g.towers = append(g.towers, NewTower(g.buildKind, tx, ty))
+	t := NewTower(g.buildKind, tx, ty)
+	t.StartConstruction()
+	g.towers = append(g.towers, t)
 	g.occupied[tx][ty] = true
 }
 
@@ -267,6 +274,7 @@ func (g *Game) sellSelected() {
 		return
 	}
 	g.money += t.SellValue()
+	g.effects = append(g.effects, &Effect{Style: effectCollapse, Pos: t.Pos, Kind: t.Kind, Level: t.Level, Life: collapseTicks})
 	g.occupied[t.TX][t.TY] = false
 	g.towers = slices.DeleteFunc(g.towers, func(o *Tower) bool { return o == t })
 	g.selected = nil
@@ -344,18 +352,21 @@ func (g *Game) waveFor(n int) WaveSpec {
 // removeFinished, ölen/kaçan düşmanların sonucunu uygular ve işi
 // biten nesneleri listelerden çıkarır.
 func (g *Game) removeFinished() {
+	var spawned []*Enemy
 	for _, e := range g.enemies {
 		switch {
 		case e.Dead:
 			g.money += e.Reward
 			g.corpses = append(g.corpses, newCorpse(e))
+			spawned = append(spawned, e.Split()...)
 		case e.Escaped:
-			g.lives--
+			g.lives -= e.Kind.LivesCost()
 		}
 	}
 	// slices.DeleteFunc yerinde siler ve kalan kuyruğu sıfırlar,
 	// böylece silinen işaretçiler çöp toplayıcıya bırakılır.
 	g.enemies = slices.DeleteFunc(g.enemies, func(e *Enemy) bool { return !e.Active() })
+	g.enemies = append(g.enemies, spawned...) // parçalar silmeden sonra eklenir
 	g.projectiles = slices.DeleteFunc(g.projectiles, func(p *Projectile) bool { return p.Done })
 	g.effects = slices.DeleteFunc(g.effects, (*Effect).Done)
 	g.corpses = slices.DeleteFunc(g.corpses, (*Corpse).Done)

@@ -258,13 +258,21 @@ func (g *Game) hudButtons() []button {
 			keys:   []ebiten.Key{ebiten.KeyU},
 			action: g.upgradeSelected,
 		}
-		if t.CanUpgrade() {
+		switch {
+		case t.Busy():
+			up.label = "İnşaat sürüyor"
+			up.sub = fmt.Sprintf("%.1f sn", float64(t.WorkLeft())/TPS)
+		case t.CanUpgrade():
 			up.sub = fmt.Sprintf("%d altın", t.UpgradeCost())
 			up.enabled = g.money >= t.UpgradeCost()
 		}
+		sell := "Sat [S]"
+		if t.Busy() && !t.Upgrading() {
+			sell = "İptal [S]" // kurulum bitmeden: bedelin tamamı geri
+		}
 		bs = append(bs, up, button{
 			rect:    image.Rect(col3X+ubw+panelPad, y, col3X+2*ubw+panelPad, y+ubh),
-			label:   "Sat [S]",
+			label:   sell,
 			sub:     fmt.Sprintf("+%d altın", t.SellValue()),
 			keys:    []ebiten.Key{ebiten.KeyS},
 			enabled: true,

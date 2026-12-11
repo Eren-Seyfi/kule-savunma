@@ -2,8 +2,9 @@ package game
 
 import "github.com/Eren-Seyfi/kule-savunma/internal/geom"
 
-// EnemyKind, düşman türü. Can ve hız dalgadan (WaveSpec) gelir;
-// türün kendisi görünüşü ve uçup uçmadığını belirler.
+// EnemyKind, düşman türü. Can ve hız dalgadan (WaveSpec) gelir; tür
+// bunları çarpanlarla değiştirir ve görünüşü, uçup uçmadığını ve özel
+// yeteneğini (zırh, iyileştirme, bölünme...) belirler.
 type EnemyKind int
 
 const (
@@ -17,26 +18,107 @@ const (
 	EnemyFirewasp
 	EnemyLocust
 	EnemyClampbeetle
+	// Varyantlar: paketteki görselleri renk ve boyla yeniden kullanırlar.
+	EnemyArmored  // zırhlı: her vuruştan hasar düşer
+	EnemyRunner   // koşucu: çok hızlı, canı az
+	EnemyHealer   // şifacı: çevresindekileri iyileştirir
+	EnemySplitter // bölünen: ölünce kıvılcımlara ayrılır
+	EnemySpark    // kıvılcım: bölünenden çıkar (dalgada tek başına gelmez)
+	EnemySwarm    // çekirge sürüsü: uçan, çok sayıda ve zayıf
+	EnemyBoss     // dev yengeç: her bossEvery. dalgada gelir
 
 	enemyKindCount // her zaman en sonda kalmalı
 )
 
-// EnemySpec, bir düşman türünün sabit özellikleri.
+// EnemySpec, bir düşman türünün sabit özellikleri. Çarpanlarda 0 "1"
+// demektir; böylece sade türler sadece Name/Look yazar.
 type EnemySpec struct {
 	Name   string
-	Flying bool // uçanları sadece havayı vurabilen kuleler hedefler
+	Tag    string // panelde adın yanında: "uçan", "zırhlı"...
+	Flying bool   // uçanları sadece havayı vurabilen kuleler hedefler
+
+	// Görünüş: hangi türün görseli, hangi renk ve boyda çizileceği.
+	Look  EnemyKind
+	Tint  [3]float32 // R, G, B çarpanı; sıfırsa boyanmaz
+	Scale float64
+
+	// Dalga değerlerinin çarpanları.
+	HP, Speed, Count, Reward float64
+
+	Armor      float64   // her vuruştan düşülen hasar (en az minArmorDamage oranı geçer)
+	Heal       float64   // her healTicks'te çevresindekilere azami canın bu oranı kadar can
+	SplitInto  EnemyKind // ölünce bu türe bölünür (SplitCount > 0 ise)
+	SplitCount int
+	Lives      int // kaçarsa götürdüğü can (0 = 1)
 }
 
+// Özel yeteneklerin ortak ayarları.
+const (
+	minArmorDamage = 0.25           // zırh, hasarın en çok %75'ini tutar
+	healRadius     = 1.5 * TileSize // şifacının etki alanı
+	healTicks      = TPS            // şifacı saniyede bir iyileştirir
+	splitHPShare   = 0.3            // her parçanın canı, bölünenin azami canına oranla
+	bossEvery      = 5              // her 5. dalga boss dalgasıdır
+)
+
 var enemySpecs = [enemyKindCount]EnemySpec{
-	EnemyLeafbug:       {Name: "Yaprak Böceği"},
-	EnemyScorpion:      {Name: "Akrep"},
-	EnemyFirebug:       {Name: "Ateş Böceği"},
-	EnemyMagmaCrab:     {Name: "Magma Yengeci"},
-	EnemyVoidButterfly: {Name: "Boşluk Kelebeği", Flying: true},
-	EnemyFirewasp:      {Name: "Ateş Eşekarısı", Flying: true},
-	EnemyLocust:        {Name: "Çekirge", Flying: true},
-	EnemyClampbeetle:   {Name: "Kıskaç Böceği", Flying: true},
+	EnemyLeafbug:       {Name: "Yaprak Böceği", Look: EnemyLeafbug},
+	EnemyScorpion:      {Name: "Akrep", Look: EnemyScorpion},
+	EnemyFirebug:       {Name: "Ateş Böceği", Look: EnemyFirebug},
+	EnemyMagmaCrab:     {Name: "Magma Yengeci", Look: EnemyMagmaCrab},
+	EnemyVoidButterfly: {Name: "Boşluk Kelebeği", Tag: "uçan", Flying: true, Look: EnemyVoidButterfly},
+	EnemyFirewasp:      {Name: "Ateş Eşekarısı", Tag: "uçan", Flying: true, Look: EnemyFirewasp},
+	EnemyLocust:        {Name: "Çekirge", Tag: "uçan", Flying: true, Look: EnemyLocust},
+	EnemyClampbeetle:   {Name: "Kıskaç Böceği", Tag: "uçan", Flying: true, Look: EnemyClampbeetle},
+
+	EnemyArmored: {
+		Name: "Zırhlı Yengeç", Tag: "zırhlı", Look: EnemyMagmaCrab,
+		Tint: [3]float32{0.75, 0.85, 1.05}, Scale: 1.15,
+		HP: 1.1, Speed: 0.8, Count: 0.8, Reward: 1.5, Armor: 6,
+	},
+	EnemyRunner: {
+		Name: "Koşucu Akrep", Tag: "hızlı", Look: EnemyScorpion,
+		Tint: [3]float32{1.25, 1.1, 0.5}, Scale: 0.8,
+		HP: 0.45, Speed: 1.8, Count: 1.3,
+	},
+	EnemyHealer: {
+		Name: "Şifacı Böcek", Tag: "şifacı", Look: EnemyLeafbug,
+		Tint: [3]float32{0.7, 1.3, 0.8}, Scale: 1.1,
+		HP: 0.9, Count: 0.6, Reward: 2, Heal: 0.05,
+	},
+	EnemySplitter: {
+		Name: "Bölünen Böcek", Tag: "bölünür", Look: EnemyFirebug,
+		Tint: [3]float32{1.1, 0.7, 1.2}, Scale: 1.2,
+		HP: 1.2, Speed: 0.85, Count: 0.6, Reward: 1.5,
+		SplitInto: EnemySpark, SplitCount: 3,
+	},
+	EnemySpark: {
+		Name: "Kıvılcım", Look: EnemyFirebug,
+		Tint: [3]float32{1.3, 0.9, 0.6}, Scale: 0.6,
+		Speed: 1.3, Reward: 0.3,
+	},
+	EnemySwarm: {
+		Name: "Çekirge Sürüsü", Tag: "uçan", Flying: true, Look: EnemyLocust,
+		Tint: [3]float32{0.9, 1.1, 0.7}, Scale: 0.75,
+		HP: 0.35, Speed: 1.2, Count: 2.2, Reward: 0.4,
+	},
+	EnemyBoss: {
+		Name: "Dev Yengeç", Tag: "BOSS", Look: EnemyMagmaCrab,
+		Tint: [3]float32{1.2, 0.6, 0.55}, Scale: 1.8,
+		HP: 12, Speed: 0.55, Reward: 10, Lives: 5,
+	},
 }
+
+// or1, sıfır çarpanı 1 sayar.
+func or1(v float64) float64 {
+	if v == 0 {
+		return 1
+	}
+	return v
+}
+
+// LivesCost, düşman kaçarsa oyuncunun kaybettiği can.
+func (k EnemyKind) LivesCost() int { return max(1, k.Spec().Lives) }
 
 // Spec, türün özelliklerini döndürür.
 func (k EnemyKind) Spec() EnemySpec { return enemySpecs[k] }
@@ -60,6 +142,7 @@ type Enemy struct {
 
 	slowFactor float64 // yavaşken hız çarpanı (0..1)
 	slowTicks  int     // yavaşlığın kalan süresi
+	healTimer  int     // şifacı: bir sonraki iyileştirmeye kalan tick
 }
 
 // NewEnemy, düşmanı yolun başına koyar.
@@ -130,11 +213,62 @@ func (e *Enemy) Hit(dmg float64) {
 	if !e.Active() {
 		return
 	}
+	if armor := e.Kind.Spec().Armor; armor > 0 {
+		dmg = max(dmg-armor, dmg*minArmorDamage)
+	}
 	e.HP -= dmg
 	if e.HP <= 0 {
 		e.HP = 0
 		e.Dead = true
 	}
+}
+
+// Split, bölünen düşman ölünce yerine çıkan parçalar. Parçalar yolda
+// biraz geride dizilir (üst üste binmesinler) ve kaldığı yerden yürür.
+func (e *Enemy) Split() []*Enemy {
+	s := e.Kind.Spec()
+	if s.SplitCount == 0 {
+		return nil
+	}
+	child := s.SplitInto.Spec()
+	baseSpeed := e.Speed / or1(s.Speed) // türün çarpanı olmadan dalga hızı
+	var parts []*Enemy
+	for i := range s.SplitCount {
+		back := float64(i) * 14
+		hp := e.MaxHP * splitHPShare
+		parts = append(parts, &Enemy{
+			Kind:     s.SplitInto,
+			Pos:      e.Pos.Sub(e.Dir.Scale(back)),
+			Dir:      e.Dir,
+			HP:       hp,
+			MaxHP:    hp,
+			Speed:    baseSpeed * or1(child.Speed),
+			Reward:   max(1, int(float64(e.Reward)*or1(child.Reward))),
+			next:     e.next,
+			traveled: e.traveled - back,
+		})
+	}
+	return parts
+}
+
+// HealPulse, şifacının zamanlayıcısını ilerletir; iyileştirme anı geldiyse
+// çevresindeki (kendisi hariç) yaralı düşmanları iyileştirir ve true döner.
+func (e *Enemy) HealPulse(enemies []*Enemy) bool {
+	heal := e.Kind.Spec().Heal
+	if heal == 0 || !e.Active() {
+		return false
+	}
+	if e.healTimer > 0 {
+		e.healTimer--
+		return false
+	}
+	e.healTimer = healTicks
+	for _, o := range enemies {
+		if o != e && o.Active() && o.Pos.Dist(e.Pos) <= healRadius {
+			o.HP = min(o.MaxHP, o.HP+o.MaxHP*heal)
+		}
+	}
+	return true
 }
 
 // Slow, düşmanı ticks boyunca factor hızına düşürür (0.5 = yarı hız).

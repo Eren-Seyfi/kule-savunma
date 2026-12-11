@@ -162,9 +162,15 @@ type Tower struct {
 	Invested int      // kuruluş + yükseltmelere harcanan toplam altın
 
 	cooldown int
+
+	// İnşaat: work > 0 iken kule kuruluyor ya da yükseltiliyor ve ateş
+	// etmez. upgrading ise iş bitince Level bir artar.
+	work, workTotal int
+	upgrading       bool
 }
 
-// NewTower, (tx, ty) karesine yukarı bakan I. seviye bir kule kurar.
+// NewTower, (tx, ty) karesine yukarı bakan, hazır I. seviye bir kule
+// koyar. Oyunda kule önce inşa edilir: bkz. StartConstruction.
 func NewTower(kind TowerKind, tx, ty int) *Tower {
 	return &Tower{
 		Kind: kind, TX: tx, TY: ty, Pos: tileCenter(tx, ty),
@@ -174,31 +180,63 @@ func NewTower(kind TowerKind, tx, ty int) *Tower {
 	}
 }
 
+// StartConstruction, kuleyi inşaat hâline sokar: workTicks[0] sonra hazır olur.
+func (t *Tower) StartConstruction() { t.startWork(workTicks[0], false) }
+
+func (t *Tower) startWork(ticks int, upgrading bool) {
+	t.work, t.workTotal, t.upgrading = ticks, ticks, upgrading
+}
+
+// Busy, kule kuruluyor ya da yükseltiliyor mu? (o sırada ateş etmez)
+func (t *Tower) Busy() bool { return t.work > 0 }
+
+// Upgrading, kule şu an yükseltiliyor mu? (ilk kurulum değil)
+func (t *Tower) Upgrading() bool { return t.Busy() && t.upgrading }
+
+// WorkProgress, süren işin ne kadarının bittiği (0..1).
+func (t *Tower) WorkProgress() float64 {
+	if !t.Busy() {
+		return 1
+	}
+	return 1 - float64(t.work)/float64(t.workTotal)
+}
+
+// WorkLeft, süren işin bitmesine kalan süre (tick).
+func (t *Tower) WorkLeft() int { return t.work }
+
 // Stats, kulenin şu anki seviyesindeki değerleri.
 func (t *Tower) Stats() TowerLevel { return t.Kind.Spec().Levels[t.Level] }
 
-// CanUpgrade, bir üst seviye var mı?
-func (t *Tower) CanUpgrade() bool { return t.Level+1 < maxLevel }
+// CanUpgrade, bir üst seviye var mı ve kule şu an boşta mı?
+func (t *Tower) CanUpgrade() bool { return t.Level+1 < maxLevel && !t.Busy() }
+
+// MaxLevel, kule en üst seviyede mi?
+func (t *Tower) MaxLevel() bool { return t.Level+1 >= maxLevel }
 
 // UpgradeCost, bir üst seviyenin bedeli (son seviyede 0).
 func (t *Tower) UpgradeCost() int {
-	if !t.CanUpgrade() {
+	if t.MaxLevel() {
 		return 0
 	}
 	return t.Kind.Spec().Levels[t.Level+1].Cost
 }
 
-// Upgrade, kuleyi bir seviye yükseltir. Parayı çağıran düşer.
+// Upgrade, yükseltmeyi başlatır: bedel hemen yatırılır, Level ise
+// workTicks süre sonra artar. Parayı çağıran düşer.
 func (t *Tower) Upgrade() {
 	if !t.CanUpgrade() {
 		return
 	}
 	t.Invested += t.UpgradeCost()
-	t.Level++
+	t.startWork(workTicks[t.Level+1], true)
 }
 
-// SellValue, kule satılınca geri verilecek altın.
+// SellValue, kule satılınca geri verilecek altın. Kurulumu bitmemiş
+// kule satılırsa bu bir iptaldir: bedelin tamamı geri verilir.
 func (t *Tower) SellValue() int {
+	if t.Busy() && !t.upgrading {
+		return t.Invested
+	}
 	return int(math.Round(float64(t.Invested) * sellRefund))
 }
 
@@ -210,6 +248,9 @@ func (t *Tower) WeaponPos() geom.Vec { return t.Pos.Add(geom.Vec{Y: weaponOffset
 // döndürür; hasarı da kendileri uygular.
 func (t *Tower) Update(enemies []*Enemy) (*Projectile, []*Effect) {
 	t.Age++
+	if t.Busy() {
+		return nil, t.updateWork()
+	}
 	if t.cooldown > 0 {
 		t.cooldown--
 	}
@@ -239,6 +280,21 @@ func (t *Tower) Update(enemies []*Enemy) (*Projectile, []*Effect) {
 	default:
 		return newProjectile(t.WeaponPos(), target, t), nil
 	}
+}
+
+// updateWork, inşaatı bir tick ilerletir. Bitince (yükseltmeyse seviye
+// artar) iskeleyi örten bitiş tozunu döndürür.
+func (t *Tower) updateWork() []*Effect {
+	t.work--
+	if t.work > 0 {
+		return nil
+	}
+	if t.upgrading {
+		t.Level++
+		t.upgrading = false
+	}
+	t.cooldown, t.FireAge = 0, fireAnimTicks
+	return []*Effect{{Style: effectPoof, Pos: t.Pos, Kind: t.Kind, Level: t.Level, Life: poofTicks}}
 }
 
 // findTarget, menzildeki ve vurulabilen en önde giden düşmanı bulur.

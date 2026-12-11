@@ -17,3 +17,10 @@ Ticari kullanım dahil serbesttir, atıf zorunlu değildir.
 | `images/towers/shock_*.png` | Spire Tower Pack 4 — `Tower 08` (kaide, Level 01-03 silah; mermi = yayılan halka) |
 | `images/enemies/{leafbug,scorpion,firebug,magma_crab}.png` | Spire Enemy Pack 2 (Ground) — `Spritesheets/*.png` |
 | `images/enemies/{clampbeetle,firewasp,locust,voidbutterfly}.png` | Spire Enemy Pack 1 (Flying) — `Spritesheets/*.png` |
+| `images/builder/construction.png` | Spire Builder Pack — `Building Animations/PNGs/Tower Construction.png` (inşaat iskelesi, geçiş ve bitiş tozu) |
+| `images/builder/collapse.png` | Spire Builder Pack — `Building Animations/PNGs/Tower - Collapse.png` (satılan kulenin yıkılışı) |
+| `images/builder/wisp.png` | Spire Builder Pack — `Wisp/Spritesheet/Wisp - Animations.png` (inşaatçı) |
+
+Yeni düşman türleri (zırhlı, koşucu, şifacı, bölünen, kıvılcım, sürü, boss)
+ayrı görsel kullanmaz: yukarıdaki düşman görselleri oyunda renk ve boyla
+yeniden çizilir.

@@ -97,6 +97,12 @@ type Art struct {
 
 	Arrow, Cannon, Tesla, Mage, Missile, Shock Tower
 
+	// İnşaat (Builder Pack): iskele aşamaları, yıkılış tozu ve inşaatçı.
+	Construction *Sheet // 192×256; satır 0/2/4 = I/II/III. seviye iskelesi (döngü),
+	// 1/3 = aşama geçiş tozu, 5 = bitiş tozu. İskele karede x 64-128, tabanı y=192.
+	Collapse *Sheet // 256×192; yıkılış tozu, yatay ortalı, yere y≈156'da oturur
+	Wisp     *Sheet // 64×64; satır 0-2 bekleme (ön/yan/arka), 3-5 büyü yapma
+
 	// Yerdekiler
 	Leafbug, Scorpion, Firebug, MagmaCrab Enemy
 	// Uçanlar
@@ -133,6 +139,10 @@ func Load() (*Art, error) {
 			BaseH: 192, Weapon: [3]int{48, 48, 64},
 			Projectile: [3][2]int{{256, 256}, {320, 320}, {320, 320}},
 		}),
+		Construction: l.sheet("builder/construction.png", 192, 256),
+		Collapse:     l.sheet("builder/collapse.png", 256, 192),
+		Wisp:         l.sheet("builder/wisp.png", 64, 64),
+
 		Leafbug:   l.enemy("enemies/leafbug.png", 64, 64, AnimWalk, false),
 		Scorpion:  l.enemy("enemies/scorpion.png", 64, 64, AnimWalk, true),
 		Firebug:   l.enemy("enemies/firebug.png", 128, 64, AnimWalk, false),

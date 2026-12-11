@@ -48,6 +48,9 @@ var helpLines = []string{
 	"Boşluk: sıradaki dalgayı başlat",
 	"Mancınık sadece yeri, füze sadece havayı vurur.",
 	"Şimşek zincirleme seker, şok düşmanı yavaşlatır.",
+	"Kurulan/yükseltilen kule bitene kadar ateş etmez.",
+	"Şifacıyı önce vur. Bölünen, ölünce kıvılcım saçar.",
+	"Her 5. dalgada boss gelir: kaçarsa 5 can götürür.",
 	"Ağaç ve kayaların üstüne kule kurulamaz.",
 }
 
@@ -139,15 +142,24 @@ func (g *Game) drawWaveInfo(dst *ebiten.Image) {
 		x, y+2*lineH, textBody, colDim, text.AlignStart)
 }
 
-// drawEnemyLine: "<önek> <düşman adı> (uçan)" satırı, adın rengi
-// uçanlarda mavi.
+// drawEnemyLine: "<önek> <düşman adı> (etiket)" satırı. Adın rengi
+// türün tehlikesini anlatır: uçanlar mavi, boss kırmızı, özel
+// yetenekliler altın.
 func (g *Game) drawEnemyLine(dst *ebiten.Image, w WaveSpec, prefix string, x, y float64) {
 	spec := w.Kind.Spec()
 	drawText(dst, prefix, x, y, textBody, colText, text.AlignStart)
 	pw, _ := text.Measure(prefix+" ", uiFace, 0)
 	name, clr := spec.Name, color.Color(colText)
-	if spec.Flying {
-		name, clr = name+" (uçan)", colAir
+	if spec.Tag != "" {
+		name += " (" + spec.Tag + ")"
+	}
+	switch {
+	case w.Kind == EnemyBoss:
+		clr = colWarn
+	case spec.Flying:
+		clr = colAir
+	case spec.Tag != "":
+		clr = colGold
 	}
 	drawText(dst, name, x+pw*textBody, y, textBody, clr, text.AlignStart)
 }
@@ -162,7 +174,15 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 		// Alt kısımda Yükselt/Sat düğmeleri var: iki satır.
 		t := g.selected
 		drawText(dst, fmt.Sprintf("%s  Seviye %s", t.Kind.Spec().Name, roman(t.Level+1)), x, row(0), textBody, colGold, text.AlignStart)
-		drawText(dst, statLine(t.Kind, t.Level), x, row(1), textBody, colText, text.AlignStart)
+		switch {
+		case t.Upgrading():
+			drawText(dst, fmt.Sprintf("Yükseltiliyor (%s)  %%%.0f", roman(t.Level+2), t.WorkProgress()*100),
+				x, row(1), textBody, colGold, text.AlignStart)
+		case t.Busy():
+			drawText(dst, fmt.Sprintf("Kuruluyor  %%%.0f", t.WorkProgress()*100), x, row(1), textBody, colGold, text.AlignStart)
+		default:
+			drawText(dst, statLine(t.Kind, t.Level), x, row(1), textBody, colText, text.AlignStart)
+		}
 	case hovering:
 		spec := hover.Spec()
 		drawText(dst, fmt.Sprintf("%s  %d altın", spec.Name, hover.BuildCost()), x, row(0), textBody, colGold, text.AlignStart)

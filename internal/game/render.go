@@ -1,6 +1,7 @@
 package game
 
 import (
+	"image"
 	"image/color"
 	"math"
 	"math/rand/v2"
@@ -24,6 +25,7 @@ var (
 	colHPBack   = color.RGBA{90, 20, 20, 255}
 	colHP       = color.RGBA{80, 230, 80, 255}
 	colHPSlow   = color.RGBA{110, 200, 255, 255}
+	colWork     = color.RGBA{255, 210, 90, 255} // inşaat ilerleme çubuğu
 	colShadow   = color.RGBA{0, 0, 0, 70}
 	colPathEdge = color.RGBA{189, 106, 98, 255} // karo setindeki yol kenarı
 )
@@ -66,12 +68,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 	for _, e := range g.enemies {
 		if e.Flying() {
-			g.drawShadow(screen, e.Pos)
+			g.drawShadow(screen, e.Pos, enemyScale(e.Kind))
 		}
 	}
-	// Şok dalgası yerde yayılır: kulelerin ve düşmanların altında kalır.
+	// Şok dalgası ve iyileştirme halkası yerde yayılır: kulelerin ve
+	// düşmanların altında kalır.
 	for _, fx := range g.effects {
-		if fx.Style == effectPulse {
+		if fx.onGround() {
 			g.drawEffect(screen, fx)
 		}
 	}
@@ -86,7 +89,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.drawProjectile(screen, p)
 	}
 	for _, fx := range g.effects {
-		if fx.Style != effectPulse {
+		if !fx.onGround() {
 			g.drawEffect(screen, fx)
 		}
 	}
@@ -298,8 +301,10 @@ func (g *Game) towerArt(k TowerKind) *assets.Tower {
 	}
 }
 
+// enemyArt, türün görünüşü (Look) olan görsel setini döndürür; varyantlar
+// aynı görseli renk ve boyla ayırt edilir.
 func (g *Game) enemyArt(k EnemyKind) *assets.Enemy {
-	switch k {
+	switch k.Spec().Look {
 	case EnemyScorpion:
 		return &g.art.Scorpion
 	case EnemyFirebug:
@@ -320,6 +325,10 @@ func (g *Game) enemyArt(k EnemyKind) *assets.Enemy {
 }
 
 func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
+	if t.Busy() {
+		g.drawConstruction(screen, t)
+		return
+	}
 	art := g.towerArt(t.Kind)
 
 	// Kaide: alt kenarı karonun alt kenarına hizalı, yukarı taşar.
@@ -361,13 +370,25 @@ func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
 	face, flip := facing(e.Dir, art.SideFacesLeft)
 	row := assets.EnemyRow(art.MoveAnim, face)
 	col := (e.Age / animFrameTicks) % art.Sheet.Frames(row) // döngü
-	var cs ebiten.ColorScale
+	cs := enemyTint(e.Kind)
 	if e.Slowed() {
 		cs.Scale(0.75, 0.9, 1.2, 1) // yavaşlatılmış: buz mavisine çalar
 	}
-	drawSpriteCS(screen, art.Sheet.Frame(row, col), e.HitPos(), 0, 1, flip, cs)
+	drawSpriteCS(screen, art.Sheet.Frame(row, col), e.HitPos(), 0, enemyScale(e.Kind), flip, cs)
 	drawHPBar(screen, e)
 }
+
+// enemyTint, türün renk tonu (varyantları ayırt etmek için).
+func enemyTint(k EnemyKind) ebiten.ColorScale {
+	var cs ebiten.ColorScale
+	if t := k.Spec().Tint; t != [3]float32{} {
+		cs.Scale(t[0], t[1], t[2], 1)
+	}
+	return cs
+}
+
+// enemyScale, türün çizim boyu (0 = 1).
+func enemyScale(k EnemyKind) float64 { return or1(k.Spec().Scale) }
 
 // drawCorpse, ölüm animasyonunu bir kez oynatır; uçanlar bu sürede
 // yere düşer.
@@ -382,13 +403,13 @@ func (g *Game) drawCorpse(screen *ebiten.Image, c *Corpse) {
 	if c.Kind.Spec().Flying {
 		fall := 1 - float64(c.Age)/deathDuration
 		pos.Y -= flyHeight * fall
-		g.drawShadow(screen, c.Pos)
+		g.drawShadow(screen, c.Pos, enemyScale(c.Kind))
 	}
-	drawSprite(screen, art.Sheet.Frame(row, col), pos, 0, 1, flip, 1)
+	drawSpriteCS(screen, art.Sheet.Frame(row, col), pos, 0, enemyScale(c.Kind), flip, enemyTint(c.Kind))
 }
 
 // drawShadow, uçan düşmanın yerdeki yassı gölgesi.
-func (g *Game) drawShadow(screen *ebiten.Image, pos geom.Vec) {
+func (g *Game) drawShadow(screen *ebiten.Image, pos geom.Vec, scale float64) {
 	if g.shadowImage == nil {
 		const d = 32
 		g.shadowImage = ebiten.NewImage(d, d)
@@ -398,7 +419,7 @@ func (g *Game) drawShadow(screen *ebiten.Image, pos geom.Vec) {
 	b := g.shadowImage.Bounds()
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
-	op.GeoM.Scale(1, 0.35)
+	op.GeoM.Scale(scale, 0.35*scale)
 	op.GeoM.Translate(pos.X, pos.Y+8)
 	screen.DrawImage(g.shadowImage, op)
 }
@@ -416,9 +437,11 @@ func facing(dir geom.Vec, sideFacesLeft bool) (face int, flipX bool) {
 }
 
 func drawHPBar(screen *ebiten.Image, e *Enemy) {
-	const w, h = 32, 4
+	const h = 4
+	sc := enemyScale(e.Kind)
+	w := float32(32 * max(1, sc)) // büyük düşmanın çubuğu da büyük
 	hp := e.HitPos()
-	x, y := float32(hp.X)-w/2, float32(hp.Y)-30
+	x, y := float32(hp.X)-w/2, float32(hp.Y-30*max(0.7, sc))
 	vector.FillRect(screen, x-1, y-1, w+2, h+2, colHPBorder, false)
 	vector.FillRect(screen, x, y, w, h, colHPBack, false)
 	fill := colHP
@@ -448,6 +471,16 @@ func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
 		return
 	case effectPulse:
 		g.drawPulse(screen, fx)
+		return
+	case effectPoof:
+		n := g.art.Construction.Frames(constructionPoofRow)
+		g.drawConstructionFrame(screen, fx.Pos, constructionPoofRow, min(fx.Age*n/poofTicks, n-1))
+		return
+	case effectCollapse:
+		g.drawCollapse(screen, fx)
+		return
+	case effectHeal:
+		drawHeal(screen, fx)
 		return
 	}
 	sheet := g.towerArt(fx.Kind).Impacts[fx.Level]
@@ -523,6 +556,21 @@ func drawBolt(dst *ebiten.Image, fx *Effect) {
 	stroke(2, color.RGBA{255, 255, 255, 255}, 1)
 }
 
+// drawHeal, şifacının iyileştirme halkası: yeşil, genişleyip solan bir
+// daire ve üstünde yükselen artı işareti.
+func drawHeal(dst *ebiten.Image, fx *Effect) {
+	t := float32(fx.Age) / float32(healFxTicks)
+	cx, cy := float32(fx.Pos.X), float32(fx.Pos.Y)
+	r := float32(fx.Radius) * min(1, 0.3+t)
+	a := uint8(150 * (1 - t))
+	vector.FillCircle(dst, cx, cy, r, color.NRGBA{90, 230, 110, a / 4}, true)
+	vector.StrokeCircle(dst, cx, cy, r, 2, color.NRGBA{140, 255, 150, a}, true)
+	// Artı: düşmanın başının üstünde yükselir.
+	py := cy - 36 - 16*t
+	vector.FillRect(dst, cx-6, py-2, 12, 4, color.NRGBA{160, 255, 170, a}, false)
+	vector.FillRect(dst, cx-2, py-6, 4, 12, color.NRGBA{160, 255, 170, a}, false)
+}
+
 // drawPulse, şok kulesinin dalgası: paketteki genişleyen halka
 // animasyonu, kulenin menzili kadar büyütülür; altında solan bir alan.
 func (g *Game) drawPulse(dst *ebiten.Image, fx *Effect) {
@@ -539,4 +587,70 @@ func (g *Game) drawPulse(dst *ebiten.Image, fx *Effect) {
 	// Halkanın en büyük karesi, karenin ~%90'ını kaplıyor.
 	scale := 2 * fx.Radius / (float64(sheet.FrameW) * 0.9)
 	drawSprite(dst, sheet.Frame(0, col), fx.Pos, 0, scale, false, 0.6)
+}
+
+// İnşaat sayfasının satırları: 2*seviye = o seviyenin iskelesi (döngü),
+// 2*seviye-1 = o iskeleye geçiş tozu, 5 = bitiş tozu.
+const constructionPoofRow = 5
+
+// drawConstruction, kurulan ya da yükseltilen kuleyi çizer: iskele,
+// yanında büyü yapan inşaatçı ve ilerleme çubuğu. Yükseltmenin başında
+// önce geçiş tozu eski kuleyi örter, sonra yeni seviyenin iskelesi görünür.
+func (g *Game) drawConstruction(dst *ebiten.Image, t *Tower) {
+	sheet := g.art.Construction
+	stage := t.Level
+	if t.Upgrading() {
+		stage++
+	}
+	elapsed := t.workTotal - t.work
+	row := 2 * stage
+	col := (elapsed / animFrameTicks) % sheet.Frames(row)
+	if t.Upgrading() && elapsed < poofTicks {
+		row = 2*stage - 1
+		col = elapsed * sheet.Frames(row) / poofTicks
+	}
+	g.drawConstructionFrame(dst, t.Pos, row, col)
+
+	// İnşaatçı: karonun sol altında, kuleye büyü yapar (3. satır, önden).
+	wisp := g.art.Wisp
+	wcol := (elapsed / animFrameTicks) % wisp.Frames(3)
+	drawSprite(dst, wisp.Frame(3, wcol), t.Pos.Add(geom.Vec{X: -30, Y: 10}), 0, 1, false, 1)
+
+	// İlerleme çubuğu: karonun altında.
+	const w, h = 44, 4
+	x, y := float32(t.Pos.X)-w/2, float32(t.Pos.Y)+TileSize/2-h-3
+	vector.FillRect(dst, x-1, y-1, w+2, h+2, colHPBorder, false)
+	vector.FillRect(dst, x, y, w*float32(t.WorkProgress()), h, colWork, false)
+}
+
+// drawConstructionFrame, inşaat sayfasından bir kareyi karoya hizalar:
+// iskele karede x=64..128 aralığında, tabanı y=192'de durur.
+func (g *Game) drawConstructionFrame(dst *ebiten.Image, tileCenter geom.Vec, row, col int) {
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(tileCenter.X-96, tileCenter.Y+TileSize/2-192)
+	dst.DrawImage(g.art.Construction.Frame(row, col), op)
+}
+
+// drawCollapse, satılan kulenin yıkılışı: kaide ilk yarıda yere gömülür
+// (alttan kırpılarak aşağı kayar), üstünde toz bulutu kalkıp çöker.
+func (g *Game) drawCollapse(dst *ebiten.Image, fx *Effect) {
+	art := g.towerArt(fx.Kind)
+	sink := min(1, float64(fx.Age)/(collapseTicks*0.5))
+	if sink < 1 {
+		base := art.Base.Frame(0, fx.Level)
+		b := base.Bounds()
+		drop := int(float64(b.Dy()) * sink)
+		visible := base.SubImage(image.Rect(b.Min.X, b.Min.Y, b.Max.X, b.Max.Y-drop)).(*ebiten.Image)
+		op := &ebiten.DrawImageOptions{}
+		ground := fx.Pos.Y + TileSize/2
+		op.GeoM.Translate(fx.Pos.X-TileSize/2, ground-float64(b.Dy())+float64(drop))
+		op.ColorScale.ScaleAlpha(float32(1 - sink*0.4))
+		dst.DrawImage(visible, op)
+	}
+
+	dust := g.art.Collapse
+	n := dust.Frames(0)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(fx.Pos.X-128, fx.Pos.Y+TileSize/2-156)
+	dst.DrawImage(dust.Frame(0, min(fx.Age*n/collapseTicks, n-1)), op)
 }

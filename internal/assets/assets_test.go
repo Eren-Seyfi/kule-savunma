@@ -35,6 +35,9 @@ func TestFrameLayouts(t *testing.T) {
 		{"towers/cannon_projectile_3.png", 10, 10, []int{6}},
 		{"towers/arrow_base.png", 64, 128, []int{3}},
 		{"towers/cannon_base.png", 64, 128, []int{3}},
+		{"builder/construction.png", 192, 256, []int{6, 5, 6, 5, 6, 5}},
+		{"builder/collapse.png", 256, 192, []int{13}},
+		{"builder/wisp.png", 64, 64, []int{9, 9, 9, 9, 9, 9}},
 		// Yeni kuleler: iki satırlı silahlarda 0. satır bekleme, 1. satır ateş.
 		{"towers/tesla_base.png", 64, 192, []int{3}},
 		{"towers/tesla_weapon_1.png", 48, 48, []int{10, 16}},

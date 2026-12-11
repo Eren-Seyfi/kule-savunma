@@ -16,9 +16,11 @@ type WaveSpec struct {
 
 // waveOrder, dalgaların hangi türle geleceği; liste bitince başa döner.
 // Yer ve hava karışık: oyuncu iki kule türüne de ihtiyaç duysun.
+// Her bossEvery. dalga, sıradaki tür yerine boss dalgasıdır.
 var waveOrder = []EnemyKind{
 	EnemyLeafbug, EnemyScorpion, EnemyVoidButterfly, EnemyFirebug,
-	EnemyFirewasp, EnemyMagmaCrab, EnemyLocust, EnemyClampbeetle,
+	EnemyRunner, EnemyFirewasp, EnemyArmored, EnemyLocust,
+	EnemyHealer, EnemyClampbeetle, EnemySplitter, EnemySwarm, EnemyMagmaCrab,
 }
 
 // flyingHPScale: uçanlara sadece okçu hasar verebildiği için canları
@@ -26,16 +28,27 @@ var waveOrder = []EnemyKind{
 const flyingHPScale = 0.6
 
 // waveSpec, n. dalganın (1'den başlar) değerlerini döndürür.
+// Önce dalganın temel değerleri hesaplanır, sonra türün çarpanları uygulanır.
 func waveSpec(n int) WaveSpec {
+	// Boss dalgaları sırayı tüketmez: n'den önceki boss dalgaları sayılıp
+	// çıkarılır, böylece sıradaki tür bir sonraki dalgaya kalır.
+	kind := waveOrder[(n-1-(n-1)/bossEvery)%len(waveOrder)]
+	if n%bossEvery == 0 {
+		kind = EnemyBoss
+	}
+	s := kind.Spec()
 	w := WaveSpec{
-		Kind:       waveOrder[(n-1)%len(waveOrder)],
-		Count:      6 + n*2,
-		EnemyHP:    30 + float64(n-1)*12,
-		EnemySpeed: (1.3 + 0.075*float64(n)) * tilesPerSec,
-		Reward:     5 + n,
+		Kind:       kind,
+		Count:      max(1, int(math.Round(float64(6+n*2)*or1(s.Count)))),
+		EnemyHP:    (30 + float64(n-1)*12) * or1(s.HP),
+		EnemySpeed: (1.3 + 0.075*float64(n)) * tilesPerSec * or1(s.Speed),
+		Reward:     max(1, int(math.Round(float64(5+n)*or1(s.Reward)))),
 		ClearBonus: 20 + n*5,
 	}
-	if w.Kind.Spec().Flying {
+	if kind == EnemyBoss {
+		w.Count = n / bossEvery // 5. dalgada 1, 10.'da 2 boss...
+	}
+	if s.Flying {
 		w.EnemyHP *= flyingHPScale
 	}
 	return w
