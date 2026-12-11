@@ -40,6 +40,9 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	if g.screen == screenPlaying && g.mapIndex == testMapIndex {
 		g.drawTestBar(dst)
 	}
+	if g.screen == screenPlaying && g.menuOpen {
+		g.drawBuildMenu(dst)
+	}
 	for _, b := range g.buttons() {
 		g.drawButton(dst, b)
 	}
@@ -52,6 +55,18 @@ func (g *Game) drawTestBar(dst *ebiten.Image) {
 	_, label, _ := testWaveRects()
 	drawText(dst, fmt.Sprintf("Güç: Dalga %d", g.testWave), float64(label.Min.X+label.Dx()/2),
 		float64(label.Min.Y+label.Dy()/2-lineH/2), textBody, colGold, text.AlignCenter)
+}
+
+// drawBuildMenu, kurma menüsünün kutusu ve başlığı; kule düğmeleri
+// buildMenuButtons'tan gelir.
+func (g *Game) drawBuildMenu(dst *ebiten.Image) {
+	r := g.buildMenuRect()
+	x, y, w, h := float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy())
+	vector.FillRect(dst, x+4, y+4, w, h, color.NRGBA{0, 0, 0, 90}, false) // gölge
+	vector.FillRect(dst, x, y, w, h, colPanel, false)
+	vector.StrokeRect(dst, x+1, y+1, w-2, h-2, 2, colBorder, false)
+	drawText(dst, "Kule kur", float64(r.Min.X+buildMenuPad+2), float64(r.Min.Y+buildMenuPad), textBody, colGold, text.AlignStart)
+	drawText(dst, "Esc: kapat", float64(r.Max.X-buildMenuPad-2), float64(r.Min.Y+buildMenuPad+6), 1, colDim, text.AlignEnd)
 }
 
 // drawEnemyIcon, düşman düğmesinin içine türün aşağı bakan karesini
@@ -69,13 +84,15 @@ func (g *Game) drawEnemyIcon(dst *ebiten.Image, k EnemyKind, r image.Rectangle) 
 }
 
 var helpLines = []string{
-	"Sol tık / [1]-[8]: kule seç, haritaya kur",
+	"Boş karoya tıkla: kurma menüsü ([1]-[0], [-], [=])",
 	"Sol tık kuleye: seç  -  [U] yükselt, [S] sat",
 	"Sağ tık / Esc: iptal  -  Esc: menü",
 	"Boşluk: sıradaki dalgayı başlat",
 	"Mancınık sadece yeri, füze sadece havayı vurur.",
 	"Şimşek zincirleme seker, şok düşmanı yavaşlatır.",
 	"Zehir zırhı deler; balista sıradakileri deler.",
+	"Buz dondurur; nişancı en güçlüyü vurur.",
+	"Totem yakın kuleleri güçlendirir; maden altın verir.",
 	"Kurulan/yükseltilen kule bitene kadar ateş etmez.",
 	"Şifacıyı önce vur. Bölünen, ölünce kıvılcım saçar.",
 	"Her 5. dalgada boss gelir: kaçarsa 5 can götürür.",
@@ -142,6 +159,11 @@ func (g *Game) drawPanel(dst *ebiten.Image) {
 	}
 	drawText(dst, fmt.Sprintf("Can %d", g.lives), col1X+176, y, textBody, livesClr, text.AlignStart)
 	drawText(dst, fmt.Sprintf("Dalga %d/%d", g.wave, g.mapDef().Waves), col1X+284, y, textBody, colText, text.AlignStart)
+	drawText(dst, "Boş karoya tıkla: kule kur", col1X, y+lineH+12, textBody, colDim, text.AlignStart)
+	drawText(dst, "Kuleye tıkla: seç, yükselt, sat", col1X, y+2*lineH+12, textBody, colDim, text.AlignStart)
+	if n := g.mineTotal(); n > 0 {
+		drawText(dst, fmt.Sprintf("Madenler: dalga başına +%d altın", n), col1X, y+3*lineH+12, textBody, colGold, text.AlignStart)
+	}
 
 	g.drawWaveInfo(dst)
 	g.drawSelectionInfo(dst)
@@ -222,6 +244,9 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 				x, row(1), textBody, colGold, text.AlignStart)
 		case t.Busy():
 			drawText(dst, fmt.Sprintf("Kuruluyor  %%%.0f", t.WorkProgress()*100), x, row(1), textBody, colGold, text.AlignStart)
+		case t.Buff() > 0:
+			// Totem güçlendiriyor: hasar artmış hâliyle, yeşil yazılır.
+			drawText(dst, buffedStatLine(t), x, row(1), textBody, colGood, text.AlignStart)
 		default:
 			drawText(dst, statLine(t.Kind, t.Level), x, row(1), textBody, colText, text.AlignStart)
 		}
@@ -230,13 +255,10 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 		drawText(dst, fmt.Sprintf("%s  %d altın", spec.Name, hover.BuildCost()), x, row(0), textBody, colGold, text.AlignStart)
 		drawText(dst, spec.Desc, x, row(1), textBody, colText, text.AlignStart)
 		drawText(dst, statLine(hover, 0), x, row(2), textBody, colDim, text.AlignStart)
-	case g.building:
-		spec := g.buildKind.Spec()
-		drawText(dst, spec.Name+" kuruluyor", x, row(0), textBody, colGold, text.AlignStart)
-		drawText(dst, "Sol tık: kur   Sağ tık: iptal", x, row(1), textBody, colText, text.AlignStart)
-		drawText(dst, spec.Desc, x, row(2), textBody, colDim, text.AlignStart)
+	case g.menuOpen:
+		drawText(dst, "Kurulacak kuleyi seç", x, row(1), textBody, colGold, text.AlignStart)
+		drawText(dst, "Sağ tık / Esc: kapat", x, row(2), textBody, colDim, text.AlignStart)
 	default:
-		drawText(dst, "Kuleye tıkla: seç", x, row(1), textBody, colDim, text.AlignStart)
 		drawText(dst, "Esc: menü", x, row(2), textBody, colDim, text.AlignStart)
 	}
 }
@@ -246,6 +268,14 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 func statLine(k TowerKind, level int) string {
 	s := k.Spec().Levels[level]
 	rng := s.Range / TileSize
+	switch {
+	case s.Buff > 0:
+		return fmt.Sprintf("Kule hasarı +%%%.0f  Menzil %.2g", s.Buff*100, rng)
+	case s.Income > 0:
+		return fmt.Sprintf("Her dalga sonunda +%d altın", s.Income)
+	case s.FreezeTicks > 0:
+		return fmt.Sprintf("Hasar %.0f  Dondur %.1fsn  Menzil %.1f", s.Damage, float64(s.FreezeTicks)/TPS, rng)
+	}
 	perSec := float64(TPS) / float64(s.Cooldown)
 	switch k.Spec().Attack {
 	case attackChain:
@@ -254,6 +284,13 @@ func statLine(k TowerKind, level int) string {
 		return fmt.Sprintf("Yavaş %%%.0f %.1fsn  Menzil %.1f", (1-s.Slow)*100, float64(s.SlowTicks)/TPS, rng)
 	}
 	return fmt.Sprintf("Hasar %.0f  Menzil %.1f  %.1f/sn", s.Damage, rng, perSec)
+}
+
+// buffedStatLine, totemle güçlenmiş kulenin artmış hasarı ve güç oranı
+// (satır kısa tutulur: sağında boşluk yok).
+func buffedStatLine(t *Tower) string {
+	s := t.Stats()
+	return fmt.Sprintf("Hasar %.0f (+%%%.0f)  Menzil %.1f", s.Damage*t.damageScale(), t.Buff()*100, s.Range/TileSize)
 }
 
 func roman(n int) string {
@@ -298,12 +335,12 @@ func (g *Game) drawTowerIcon(dst *ebiten.Image, kind TowerKind, top image.Point,
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Scale(0.5, 0.5)
 	op.GeoM.Translate(float64(top.X-TileSize/4), float64(top.Y))
-	op.ColorScale.ScaleAlpha(alpha)
+	op.ColorScale = towerTint(kind, alpha)
 	dst.DrawImage(crop, op)
 
 	weapon := art.Weapons[0].Frame(0, 0)
 	pos := geom.Vec{X: float64(top.X), Y: float64(top.Y + above/2)}
-	drawSprite(dst, weapon, pos, 0, 0.5, false, alpha)
+	drawSpriteCS(dst, weapon, pos, 0, 0.5, false, towerTint(kind, alpha))
 }
 
 // drawMapCard, harita seçim kartının içeriği: solda küçük harita, sağda

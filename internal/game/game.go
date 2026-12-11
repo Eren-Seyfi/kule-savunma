@@ -59,11 +59,12 @@ type Game struct {
 	toSpawn    int // bu dalgada çıkacak kalan düşman sayısı
 	spawnTimer int
 
-	// Oyuncunun o anki niyeti: ya kurma modundadır (building) ya da
-	// bir kule seçmiştir (selected). İkisi aynı anda olmaz.
-	building  bool
-	buildKind TowerKind
-	selected  *Tower
+	// Oyuncunun o anki niyeti: ya boş bir karoya kurma menüsü açmıştır
+	// (menuOpen, menuTX/TY) ya da bir kule seçmiştir (selected). İkisi
+	// aynı anda olmaz.
+	menuOpen       bool
+	menuTX, menuTY int
+	selected       *Tower
 
 	mouseX, mouseY   int
 	hoverTX, hoverTY int
@@ -223,6 +224,7 @@ func (g *Game) step() {
 			g.effects = append(g.effects, &Effect{Style: effectHeal, Pos: e.Pos, Radius: healRadius, Life: healFxTicks})
 		}
 	}
+	g.applyTotems()
 	for _, t := range g.towers {
 		p, fx := t.Update(g.enemies)
 		if p != nil {
@@ -248,7 +250,7 @@ func (g *Game) step() {
 	if g.lives <= 0 {
 		g.lives = 0
 		g.screen = screenGameOver
-		g.building, g.selected = false, nil
+		g.menuOpen, g.selected = false, nil
 	}
 }
 
@@ -262,30 +264,31 @@ func (g *Game) Layout(_, _ int) (int, int) {
 // Girdi (input.go) ve düğmeler (ui.go) sadece bu fonksiyonları çağırır;
 // testler de aynılarını çağırarak oyunu fare/klavye olmadan sınar.
 
-// toggleBuild, kule türü için kurma moduna girer; aynı türdeysen çıkar.
-func (g *Game) toggleBuild(kind TowerKind) {
-	if g.building && g.buildKind == kind {
-		g.building = false
-		return
-	}
-	g.building, g.buildKind, g.selected = true, kind, nil
-}
-
-// clickTile, haritada sol tık: kurma modunda kurar, değilse kule seçer.
+// clickTile, haritada sol tık: boş karoya kurma menüsünü açar (açıksa
+// oraya taşır), kuleye tıklanırsa onu seçer, başka yerde ikisini de kapatır.
 func (g *Game) clickTile(tx, ty int) {
-	if g.building {
-		g.tryBuild(tx, ty)
+	g.menuOpen, g.selected = false, nil
+	if g.canBuild(tx, ty) {
+		g.menuOpen, g.menuTX, g.menuTY = true, tx, ty
 		return
 	}
 	g.selected = g.towerAt(tx, ty)
 }
 
-// cancel, sağ tık / Esc: önce kurma modunu, sonra seçimi kapatır.
+// buildFromMenu, kurma menüsünde seçilen kuleyi menünün karosuna kurar;
+// kurulursa menü kapanır.
+func (g *Game) buildFromMenu(kind TowerKind) {
+	if g.menuOpen && g.tryBuild(kind, g.menuTX, g.menuTY) {
+		g.menuOpen = false
+	}
+}
+
+// cancel, sağ tık / Esc: önce kurma menüsünü, sonra seçimi kapatır.
 // Kapatacak bir şey yoksa false döner (Esc o zaman menüyü açar).
 func (g *Game) cancel() bool {
 	switch {
-	case g.building:
-		g.building = false
+	case g.menuOpen:
+		g.menuOpen = false
 	case g.selected != nil:
 		g.selected = nil
 	default:
@@ -299,20 +302,68 @@ func (g *Game) canBuild(tx, ty int) bool {
 		!g.level.IsBlocked(tx, ty) && !g.occupied[tx][ty]
 }
 
-func (g *Game) tryBuild(tx, ty int) {
+// tryBuild, (tx, ty) karosuna kind türünde kule kurmaya başlar; karo
+// uygun değilse ya da altın yetmezse false döner.
+func (g *Game) tryBuild(kind TowerKind, tx, ty int) bool {
 	if !g.canBuild(tx, ty) {
-		return
+		return false
 	}
-	cost := g.buildKind.BuildCost()
+	cost := kind.BuildCost()
 	if !g.canAfford(cost) {
 		g.showMessage("Yetersiz altın!")
-		return
+		return false
 	}
 	g.spend(cost)
-	t := NewTower(g.buildKind, tx, ty)
+	t := NewTower(kind, tx, ty)
 	t.StartConstruction()
 	g.towers = append(g.towers, t)
 	g.occupied[tx][ty] = true
+	return true
+}
+
+// applyTotems, her kulenin totem gücünü yeniden hesaplar: menzilinde
+// olduğu totemlerden en güçlüsü geçer (güçler toplanmaz, yoksa totem
+// yığmak her şeyi ezerdi). Totemler birbirini güçlendirmez.
+func (g *Game) applyTotems() {
+	for _, t := range g.towers {
+		t.buff = 0
+	}
+	for _, totem := range g.towers {
+		s := totem.Stats()
+		if s.Buff == 0 || !totem.Active() {
+			continue
+		}
+		for _, t := range g.towers {
+			if !t.Kind.Support() && t.Pos.Dist(totem.Pos) <= s.Range {
+				t.buff = max(t.buff, s.Buff)
+			}
+		}
+	}
+}
+
+// mineTotal, kurulmuş madenlerin dalga başına toplam geliri.
+func (g *Game) mineTotal() int {
+	total := 0
+	for _, t := range g.towers {
+		if t.Active() {
+			total += t.Stats().Income
+		}
+	}
+	return total
+}
+
+// mineIncome, dalga sonunda madenlerin çıkardığı altını toplar ve her
+// madenin üstünde yükselen "+N" yazısı çıkarır.
+func (g *Game) mineIncome() int {
+	total := 0
+	for _, t := range g.towers {
+		if n := t.Stats().Income; n > 0 && t.Active() {
+			total += n
+			g.effects = append(g.effects, &Effect{Style: effectFloatText, Pos: t.WeaponPos(),
+				Text: fmt.Sprintf("+%d", n), Life: floatTextTicks})
+		}
+	}
+	return total
 }
 
 func (g *Game) towerAt(tx, ty int) *Tower {
@@ -387,7 +438,12 @@ func (g *Game) updateWave() {
 	if len(g.enemies) == 0 {
 		g.waveActive = false
 		g.money += g.waveSpec.ClearBonus
-		g.showMessage(fmt.Sprintf("Dalga bitti! +%d altın", g.waveSpec.ClearBonus))
+		msg := fmt.Sprintf("Dalga bitti! +%d altın", g.waveSpec.ClearBonus)
+		if mined := g.mineIncome(); mined > 0 {
+			g.money += mined
+			msg += fmt.Sprintf(", madenlerden +%d", mined)
+		}
+		g.showMessage(msg)
 		if g.wave >= g.mapDef().Waves {
 			g.win()
 		}
@@ -398,7 +454,7 @@ func (g *Game) updateWave() {
 // zafer ekranını açar.
 func (g *Game) win() {
 	g.screen = screenVictory
-	g.building, g.selected = false, nil
+	g.menuOpen, g.selected = false, nil
 
 	if g.testMode || g.mapIndex == testMapIndex {
 		return // test oyunu ilerlemeye sayılmaz

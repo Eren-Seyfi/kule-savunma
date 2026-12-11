@@ -2,12 +2,14 @@ package game
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
@@ -120,7 +122,7 @@ func TestBuildRules(t *testing.T) {
 		t.Error("harita dışına kule kurulamamalı")
 	}
 
-	g.tryBuild(0, 0)
+	g.tryBuild(TowerArrow, 0, 0)
 	if len(g.towers) != 1 || g.money != 10 {
 		t.Fatalf("kurulum sonrası kule=%d altın=%d", len(g.towers), g.money)
 	}
@@ -128,7 +130,7 @@ func TestBuildRules(t *testing.T) {
 		t.Error("dolu kareye kule kurulamamalı")
 	}
 
-	g.tryBuild(1, 0) // yetersiz altın
+	g.tryBuild(TowerArrow, 1, 0) // yetersiz altın
 	if len(g.towers) != 1 {
 		t.Error("altın yetmezken kule kurulmamalı")
 	}
@@ -428,13 +430,12 @@ func TestEnemyDirFollowsPath(t *testing.T) {
 func TestUpgradeAndSell(t *testing.T) {
 	g := playing()
 	g.money = 1000
-	g.clickTile(0, 0) // kurma modu kapalı: kurmaz, sadece seçmeye çalışır
+	g.clickTile(0, 0) // boş karo: sadece kurma menüsü açılır
 	if len(g.towers) != 0 || g.selected != nil {
-		t.Fatal("kurma modu kapalıyken tık kule kurmamalı")
+		t.Fatal("boş karoya tık kendiliğinden kule kurmamalı")
 	}
 
-	g.toggleBuild(TowerArrow)
-	g.clickTile(0, 0)
+	g.buildFromMenu(TowerArrow)
 	g.cancel() // kurma modundan çık
 	g.clickTile(0, 0)
 	tw := g.selected
@@ -472,8 +473,7 @@ func TestUpgradeAndSell(t *testing.T) {
 func TestUpgradeNeedsMoney(t *testing.T) {
 	g := playing()
 	g.money = towerSpecs[TowerArrow].Levels[0].Cost
-	g.toggleBuild(TowerArrow)
-	g.clickTile(0, 0)
+	g.tryBuild(TowerArrow, 0, 0)
 	g.selected = g.towerAt(0, 0)
 	g.upgradeSelected()
 	if g.selected.Level != 0 || g.money != 0 {
@@ -481,22 +481,83 @@ func TestUpgradeNeedsMoney(t *testing.T) {
 	}
 }
 
-func TestBuildModeAndCancel(t *testing.T) {
+func TestBuildMenu(t *testing.T) {
 	g := playing()
-	g.toggleBuild(TowerCannon)
-	if !g.building || g.buildKind != TowerCannon {
-		t.Fatal("kurma moduna girilmeli")
+	g.money = 1000
+	g.clickTile(0, 0)
+	if !g.menuOpen || g.menuTX != 0 || g.menuTY != 0 {
+		t.Fatal("boş karoya tık kurma menüsünü o karoda açmalı")
 	}
-	g.toggleBuild(TowerCannon)
-	if g.building {
-		t.Fatal("aynı türe tekrar basmak kurma modunu kapatmalı")
+	g.clickTile(1, 0)
+	if !g.menuOpen || g.menuTX != 1 {
+		t.Fatal("başka boş karoya tık menüyü oraya taşımalı")
 	}
-	g.toggleBuild(TowerArrow)
-	if !g.cancel() || g.building {
-		t.Fatal("cancel kurma modunu kapatmalı")
+	g.clickTile(0, 2) // yol: menü kapanır, bir şey seçilmez
+	if g.menuOpen || g.selected != nil {
+		t.Fatal("kurulamaz karoya tık menüyü kapatmalı")
+	}
+
+	g.clickTile(1, 0)
+	g.buildFromMenu(TowerCannon)
+	tw := g.towerAt(1, 0)
+	if tw == nil || tw.Kind != TowerCannon || g.menuOpen {
+		t.Fatalf("menüden kurulmalı ve menü kapanmalı: %v açık=%v", tw, g.menuOpen)
+	}
+	g.clickTile(1, 0)
+	if g.menuOpen || g.selected != tw {
+		t.Fatal("kuleye tık menü açmamalı, kuleyi seçmeli")
+	}
+
+	g.clickTile(0, 0)
+	if !g.cancel() || g.menuOpen {
+		t.Fatal("cancel kurma menüsünü kapatmalı")
 	}
 	if g.cancel() {
 		t.Fatal("kapatacak bir şey yokken cancel false dönmeli (Esc menüyü açar)")
+	}
+
+	g.money = 0
+	g.clickTile(0, 0)
+	g.buildFromMenu(TowerArrow)
+	if g.towerAt(0, 0) != nil || !g.menuOpen {
+		t.Fatal("altın yetmezse kurulmamalı, menü açık kalmalı")
+	}
+}
+
+func TestBuildMenuStaysOnMapAndCoversEveryTower(t *testing.T) {
+	g := playing()
+	g.money = 1 << 20
+	area := image.Rect(0, 0, ScreenWidth, hudTop)
+	for _, tile := range [][2]int{{0, 0}, {GridW - 1, 0}, {0, GridH - 1}, {GridW - 1, GridH - 1}, {9, 5}} {
+		g.menuOpen, g.menuTX, g.menuTY = true, tile[0], tile[1]
+		m := g.buildMenuRect()
+		if !m.In(area) {
+			t.Errorf("karo %v: menü harita dışına taşıyor: %v", tile, m)
+		}
+		if m.Overlaps(image.Rect(tile[0]*TileSize, tile[1]*TileSize, (tile[0]+1)*TileSize, (tile[1]+1)*TileSize)) {
+			t.Errorf("karo %v: menü kendi karosunu örtüyor", tile)
+		}
+		bs := g.buildMenuButtons()
+		if len(bs) != int(towerKindCount) {
+			t.Fatalf("%d düğme, beklenen %d", len(bs), towerKindCount)
+		}
+		for i, b := range bs {
+			if !b.rect.In(m) {
+				t.Errorf("%q menünün dışında", b.label)
+			}
+			for _, o := range bs[i+1:] {
+				if b.rect.Overlaps(o.rect) {
+					t.Errorf("%q ile %q üst üste", b.label, o.label)
+				}
+			}
+		}
+	}
+	seen := map[ebiten.Key]bool{}
+	for k := range towerKindCount {
+		if seen[towerHotkeys[k].key] || towerHotkeys[k].label == "" {
+			t.Errorf("%s: kısayol eksik ya da tekrar", k.Spec().Name)
+		}
+		seen[towerHotkeys[k].key] = true
 	}
 }
 
@@ -553,9 +614,7 @@ func TestPausedGameDoesNotAdvance(t *testing.T) {
 func TestButtonsFitAndDoNotOverlap(t *testing.T) {
 	g := playing()
 	g.money = 10000
-	g.toggleBuild(TowerArrow)
-	g.clickTile(0, 0)
-	g.cancel()
+	g.tryBuild(TowerArrow, 0, 0)
 	g.clickTile(0, 0) // yükselt/sat düğmeleri görünsün
 	screens := []Screen{screenMenu, screenHelp, screenMapSelect, screenPlaying, screenPaused, screenGameOver, screenVictory}
 	for _, sc := range screens {
@@ -809,6 +868,10 @@ func TestTowerTargetMatrix(t *testing.T) {
 		TowerShock:    {true, true},
 		TowerPoison:   {true, true},
 		TowerBallista: {true, true},
+		TowerIce:      {true, true},
+		TowerSniper:   {true, true},
+		TowerTotem:    {false, false}, // saldırmaz
+		TowerMine:     {false, false},
 	}
 	for k := range towerKindCount {
 		w, ok := want[k]
@@ -829,9 +892,21 @@ func TestTowerSpecsAreComplete(t *testing.T) {
 		if s.Name == "" || s.Desc == "" || towerHotkeys[k].label == "" {
 			t.Errorf("tür %d: ad/açıklama/tuş eksik", k)
 		}
+		// Görünüş, paketteki sekiz setten birine (kendi kendini gösteren
+		// bir türe) bağlı olmalı; yoksa towerArt sessizce okçuyu çizer.
+		if s.Look.Spec().Look != s.Look || s.Look >= TowerIce {
+			t.Errorf("%s: görünüş (Look) bir görsel seti değil", s.Name)
+		}
 		for i, lv := range s.Levels {
-			if lv.Cost <= 0 || lv.Range <= 0 || lv.Cooldown <= 0 {
-				t.Errorf("%s seviye %d: bedel/menzil/bekleme geçersiz", s.Name, i+1)
+			switch {
+			case lv.Cost <= 0:
+				t.Errorf("%s seviye %d: bedel yok", s.Name, i+1)
+			case k.Support():
+				if lv.Buff <= 0 && lv.Income <= 0 {
+					t.Errorf("%s seviye %d: destek kulesinin etkisi yok", s.Name, i+1)
+				}
+			case lv.Range <= 0 || lv.Cooldown <= 0:
+				t.Errorf("%s seviye %d: menzil/bekleme geçersiz", s.Name, i+1)
 			}
 			if i > 0 && lv.Range < s.Levels[i-1].Range {
 				t.Errorf("%s seviye %d: yükseltme menzili küçültmemeli", s.Name, i+1)
@@ -976,8 +1051,7 @@ func finishWork(g *Game, tw *Tower) {
 func TestTowerIsBuiltOverTimeAndDoesNotFireMeanwhile(t *testing.T) {
 	g := playing()
 	g.money = 1000
-	g.toggleBuild(TowerArrow)
-	g.clickTile(0, 0)
+	g.tryBuild(TowerArrow, 0, 0)
 	tw := g.towerAt(0, 0)
 	if !tw.Busy() {
 		t.Fatal("kule hemen hazır olmamalı, önce inşa edilmeli")
@@ -1019,8 +1093,7 @@ func TestUpgradeTakesTimeAndCannotBeStacked(t *testing.T) {
 func TestCancellingConstructionRefundsEverything(t *testing.T) {
 	g := playing()
 	g.money = 500
-	g.toggleBuild(TowerMage)
-	g.clickTile(0, 0)
+	g.tryBuild(TowerMage, 0, 0)
 	g.cancel()
 	g.clickTile(0, 0)
 	g.sellSelected()
@@ -1135,9 +1208,8 @@ func TestTestModeGivesUnlimitedGoldAndOpensMaps(t *testing.T) {
 	g.loadMap(0)
 	g.SetTestMode(true)
 	g.money = 0
-	g.buildKind, g.building = TowerBallista, true
 	tx, ty := firstBuildableTile(t, g)
-	g.tryBuild(tx, ty)
+	g.tryBuild(TowerBallista, tx, ty)
 	tw := g.towerAt(tx, ty)
 	if tw == nil || g.money != 0 {
 		t.Fatalf("test modunda parasız kurulabilmeli ve altın azalmamalı: kule %v, altın %d", tw, g.money)
@@ -1395,5 +1467,122 @@ func TestWindowSizeFitsMonitorAndKeepsAspect(t *testing.T) {
 	}
 	if w, h := WindowSize(0, 0); w != ScreenWidth || h != ScreenHeight {
 		t.Errorf("monitör bilinmiyorsa iç çözünürlük kullanılmalı: %dx%d", w, h)
+	}
+}
+
+func TestIceFreezesWithoutPermaFreeze(t *testing.T) {
+	l := testLevel()
+	e := NewEnemy(l, WaveSpec{Kind: EnemyLeafbug, EnemyHP: 1000, EnemySpeed: 2})
+	e.Freeze(10)
+	start := e.Pos
+	for range 10 {
+		e.Update(l)
+	}
+	if e.Pos != start || e.Frozen() {
+		t.Fatalf("donmuş düşman yürümemeli ve süre sonunda çözülmeli: konum %v→%v donuk=%v", start, e.Pos, e.Frozen())
+	}
+	e.Freeze(10)
+	if e.Frozen() {
+		t.Fatal("yeni çözülen düşman hemen yeniden donmamalı (bağışıklık)")
+	}
+	for range freezeImmuneTicks {
+		e.Update(l)
+	}
+	if e.Pos == start {
+		t.Fatal("çözülen düşman yürümeli")
+	}
+	e.Freeze(10)
+	e.Freeze(100) // donukken süre uzamaz
+	if e.freezeTicks != 10 {
+		t.Fatalf("donma süresi üst üste binmemeli: %d", e.freezeTicks)
+	}
+
+	boss := NewEnemy(l, WaveSpec{Kind: EnemyBoss, EnemyHP: 1000, EnemySpeed: 2})
+	boss.Freeze(100)
+	if boss.freezeTicks >= 100 || boss.freezeTicks == 0 {
+		t.Fatalf("boss daha kısa donmalı: %d", boss.freezeTicks)
+	}
+}
+
+func TestIceProjectileFreezesTarget(t *testing.T) {
+	tw := NewTower(TowerIce, 5, 5)
+	e := &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos.Add(geom.Vec{X: TileSize}), HP: 1000, MaxHP: 1000}
+	p, _ := tw.Update([]*Enemy{e})
+	if p == nil {
+		t.Fatal("buz kulesi mermi atmalı")
+	}
+	for range 120 {
+		if p.Update([]*Enemy{e}); p.Done {
+			break
+		}
+	}
+	if !e.Frozen() || e.HP != 1000-tw.Stats().Damage {
+		t.Fatalf("hedef donmalı ve hasar almalı: donuk=%v can=%v", e.Frozen(), e.HP)
+	}
+}
+
+func TestSniperTargetsStrongest(t *testing.T) {
+	tw := NewTower(TowerSniper, 5, 5)
+	front := &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos.Add(geom.Vec{X: TileSize}), HP: 50, MaxHP: 50, traveled: 900}
+	tank := &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos.Add(geom.Vec{X: 3 * TileSize}), HP: 800, MaxHP: 800, traveled: 100}
+	p, _ := tw.Update([]*Enemy{front, tank})
+	if p == nil || p.target != tank {
+		t.Fatal("nişancı canı en çok olanı hedeflemeli")
+	}
+	arrow := NewTower(TowerArrow, 5, 5)
+	if got := arrow.findTarget([]*Enemy{front, tank}, 10*TileSize, targetFirst); got != front {
+		t.Fatal("varsayılan hedefleme en öndekini seçmeli")
+	}
+}
+
+func TestTotemBuffsNearbyTowersOnly(t *testing.T) {
+	g := playing()
+	near := NewTower(TowerArrow, 5, 0)
+	far := NewTower(TowerArrow, 12, 0)
+	totem := NewTower(TowerTotem, 6, 0)
+	weak := NewTower(TowerTotem, 4, 0)
+	weak.Level, totem.Level = 0, 2
+	g.towers = []*Tower{near, far, totem, weak}
+	g.applyTotems()
+	if want := towerSpecs[TowerTotem].Levels[2].Buff; near.Buff() != want {
+		t.Fatalf("yakın kule güç = %v, beklenen en güçlü totem %v (toplanmaz)", near.Buff(), want)
+	}
+	if far.Buff() != 0 || totem.Buff() != 0 {
+		t.Fatal("uzak kule ve totemin kendisi güçlenmemeli")
+	}
+
+	e := &Enemy{Kind: EnemyLeafbug, Pos: near.Pos.Add(geom.Vec{X: TileSize}), HP: 1000, MaxHP: 1000}
+	p, _ := near.Update([]*Enemy{e})
+	if want := near.Stats().Damage * (1 + near.Buff()); p == nil || p.damage != want {
+		t.Fatalf("güçlenmiş mermi hasarı %v, beklenen %v", p.damage, want)
+	}
+
+	totem.StartConstruction() // inşaattaki totem güç vermez
+	weak.StartConstruction()
+	g.applyTotems()
+	if near.Buff() != 0 {
+		t.Fatal("kurulumu bitmemiş totem güç vermemeli")
+	}
+}
+
+func TestMinesPayAtWaveEnd(t *testing.T) {
+	g := playing()
+	mine := NewTower(TowerMine, 0, 0)
+	building := NewTower(TowerMine, 1, 0)
+	building.StartConstruction()
+	g.towers = []*Tower{mine, building}
+	g.startWave()
+	g.toSpawn = 0
+	before := g.money
+	g.updateWave()
+	income := towerSpecs[TowerMine].Levels[0].Income
+	if want := before + g.waveSpec.ClearBonus + income; g.money != want {
+		t.Fatalf("altın = %d, beklenen %d (bitmiş tek maden)", g.money, want)
+	}
+	if !strings.Contains(g.message, fmt.Sprint(income)) {
+		t.Errorf("bildirim maden gelirini söylemeli: %q", g.message)
+	}
+	if p, _ := mine.Update([]*Enemy{{Kind: EnemyLeafbug, Pos: mine.Pos, HP: 10, MaxHP: 10}}); p != nil {
+		t.Fatal("maden saldırmamalı")
 	}
 }

@@ -6,9 +6,9 @@ import (
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
 
-// TowerKind, kule türü. Yeni bir kule eklemek için:
-// buraya sabit, towerSpecs'e özellik, ui.go'daki towerHotkeys'e tuş,
-// render.go'daki towerArt'a görsel ekle.
+// TowerKind, kule türü. Yeni bir kule eklemek için: buraya sabit,
+// towerSpecs'e özellik (Look ile görünüşü) ve ui.go'daki towerHotkeys'e
+// tuş ekle. Yeni bir görsel setiyse render.go'daki towerArt'a da ekle.
 type TowerKind int
 
 const (
@@ -20,6 +20,10 @@ const (
 	TowerShock                     // çevresine dalga yayar: az hasar + yavaşlatma
 	TowerPoison                    // zehir küresi: alanı zehirler, zırhı deler
 	TowerBallista                  // dev ok: yolundaki düşmanları delip geçer
+	TowerIce                       // vurduğunu dondurur (kısa süre durdurur)
+	TowerSniper                    // çok uzun menzil; canı en çok olanı vurur
+	TowerTotem                     // saldırmaz: yakındaki kulelerin hasarını artırır
+	TowerMine                      // saldırmaz: her dalga sonunda altın verir
 
 	towerKindCount // her zaman en sonda kalmalı
 )
@@ -35,6 +39,15 @@ const (
 	attackChain                    // anında vuran, düşmandan düşmana seken yıldırım
 	attackPulse                    // kulenin çevresindeki herkesi etkileyen dalga
 	attackPierce                   // düz giden, yolundakileri delip geçen mermi
+	attackNone                     // saldırmaz (totem, maden)
+)
+
+// targetMode, kulenin menzildekiler arasından kimi seçtiği.
+type targetMode int
+
+const (
+	targetFirst     targetMode = iota // yolda en önde gideni (kaçmak üzere olanı)
+	targetStrongest                   // canı en çok olanı (boss avcısı)
 )
 
 // hitMask, kulenin hangi düşmanlara hasar verebildiği (bit maskesi).
@@ -67,6 +80,10 @@ type TowerLevel struct {
 	Poison      float64 // zehrin saniyelik hasarı (0 = yok); zırhı deler
 	PoisonTicks int     // zehrin süresi
 	Pierce      int     // delip geçen mermi en çok kaç düşmanı vurur
+	FreezeTicks int     // vurduğunu bu kadar süre dondurur (0 = yok)
+
+	Buff   float64 // totem: Range içindeki kulelerin hasarına eklenen oran
+	Income int     // maden: her dalga sonunda verdiği altın
 }
 
 // TowerSpec, bir kule türünün sabit özellikleri.
@@ -79,7 +96,13 @@ type TowerSpec struct {
 
 	AimsWeapon     bool       // silah hedefe döner (kristal/piramit dönmez)
 	AimsProjectile bool       // mermi uçuş yönüne döner (ok, füze)
-	ImpactTint     [3]float32 // çarpma görselinin renk çarpanı (R, G, B); sıfırsa boyanmaz
+	Target         targetMode // menzildekilerden kimi seçer
+
+	// Görünüş: hangi kulenin görsel seti, hangi renkle. Paketteki sekiz
+	// set de kullanıldığı için yeni kuleler bir seti boyayarak kullanır.
+	Look       TowerKind
+	Tint       [3]float32 // bütün parçaların renk çarpanı (R, G, B); sıfırsa boyanmaz
+	ImpactTint [3]float32 // sadece çarpma görselinin rengi (varsa Tint'in yerine)
 
 	Levels [maxLevel]TowerLevel
 }
@@ -88,6 +111,7 @@ type TowerSpec struct {
 // eksik/fazla eleman sayısını yakalar. Mesafeler karo cinsinden yazılır.
 var towerSpecs = [towerKindCount]TowerSpec{
 	TowerArrow: {
+		Look: TowerArrow,
 		Name: "Okçu", Desc: "Hızlı atış, yer + hava",
 		Hits: hitBoth, BulletSpeed: 11 * tilesPerSec, AimsWeapon: true, AimsProjectile: true,
 		Levels: [maxLevel]TowerLevel{
@@ -97,6 +121,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerCannon: {
+		Look: TowerCannon,
 		Name: "Mancınık", Desc: "Alan hasarı, sadece yer",
 		Hits: hitGround, BulletSpeed: 6.5 * tilesPerSec, AimsWeapon: true,
 		Levels: [maxLevel]TowerLevel{
@@ -106,6 +131,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerTesla: {
+		Look: TowerTesla,
 		Name: "Şimşek", Desc: "Zincirleme seker, yer + hava",
 		Attack: attackChain, Hits: hitBoth,
 		Levels: [maxLevel]TowerLevel{
@@ -115,6 +141,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerMage: {
+		Look: TowerMage,
 		Name: "Büyücü", Desc: "Çok uzun menzil, ağır vuruş",
 		Hits: hitBoth, BulletSpeed: 10 * tilesPerSec,
 		Levels: [maxLevel]TowerLevel{
@@ -124,6 +151,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerMissile: {
+		Look: TowerMissile,
 		Name: "Füze", Desc: "Sadece hava, alan hasarı",
 		Hits: hitAir, BulletSpeed: 8 * tilesPerSec, AimsWeapon: true, AimsProjectile: true,
 		Levels: [maxLevel]TowerLevel{
@@ -133,6 +161,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerShock: {
+		Look: TowerShock,
 		Name: "Şok", Desc: "Çevresini yavaşlatır",
 		Attack: attackPulse, Hits: hitBoth,
 		Levels: [maxLevel]TowerLevel{
@@ -142,6 +171,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerPoison: {
+		Look: TowerPoison,
 		Name: "Zehir", Desc: "Alanı zehirler, zırhı deler",
 		Hits: hitBoth, BulletSpeed: 6 * tilesPerSec, AimsWeapon: true,
 		ImpactTint: [3]float32{0.55, 1, 0.35}, // paketteki beyaz patlama zehir yeşili olsun
@@ -152,6 +182,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerBallista: {
+		Look: TowerBallista,
 		Name: "Balista", Desc: "Sıradaki düşmanları deler",
 		Attack: attackPierce, Hits: hitBoth, BulletSpeed: 14 * tilesPerSec,
 		AimsWeapon: true, AimsProjectile: true,
@@ -159,6 +190,47 @@ var towerSpecs = [towerKindCount]TowerSpec{
 			{Cost: 140, Range: 4 * TileSize, Cooldown: 90, Damage: 40, Pierce: 3},
 			{Cost: 140, Range: 4.5 * TileSize, Cooldown: 80, Damage: 65, Pierce: 4},
 			{Cost: 230, Range: 5 * TileSize, Cooldown: 70, Damage: 100, Pierce: 6},
+		},
+	},
+	TowerIce: {
+		Look: TowerMage, Tint: [3]float32{0.9, 1.2, 1.5},
+		Name: "Buz", Desc: "Vurduğunu dondurur",
+		Hits: hitBoth, BulletSpeed: 9 * tilesPerSec,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 120, Range: 3 * TileSize, Cooldown: 90, Damage: 12, FreezeTicks: TPS * 4 / 5},
+			{Cost: 130, Range: 3.25 * TileSize, Cooldown: 80, Damage: 20, FreezeTicks: TPS * 11 / 10},
+			{Cost: 210, Range: 3.5 * TileSize, Cooldown: 70, Damage: 32, FreezeTicks: TPS * 3 / 2},
+		},
+	},
+	TowerSniper: {
+		Look: TowerArrow, Tint: [3]float32{0.55, 0.6, 0.8},
+		Name: "Nişancı", Desc: "En güçlüyü vurur, çok uzak",
+		Hits: hitBoth, BulletSpeed: 20 * tilesPerSec, AimsWeapon: true, AimsProjectile: true,
+		Target: targetStrongest,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 160, Range: 7 * TileSize, Cooldown: 150, Damage: 120},
+			{Cost: 170, Range: 8 * TileSize, Cooldown: 135, Damage: 200},
+			{Cost: 270, Range: 9 * TileSize, Cooldown: 120, Damage: 320},
+		},
+	},
+	TowerTotem: {
+		Look: TowerTesla, Tint: [3]float32{1.35, 1.1, 0.45},
+		Name: "Totem", Desc: "Yakın kulelerin hasarı artar",
+		Attack: attackNone,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 130, Range: 1.5 * TileSize, Buff: 0.2},
+			{Cost: 140, Range: 1.75 * TileSize, Buff: 0.35},
+			{Cost: 220, Range: 2 * TileSize, Buff: 0.5},
+		},
+	},
+	TowerMine: {
+		Look: TowerPoison, Tint: [3]float32{1.4, 1.15, 0.45},
+		Name: "Maden", Desc: "Her dalga sonunda altın",
+		Attack: attackNone,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 90, Income: 20},
+			{Cost: 100, Income: 35},
+			{Cost: 150, Income: 55},
 		},
 	},
 }
@@ -190,6 +262,7 @@ type Tower struct {
 	Invested int      // kuruluş + yükseltmelere harcanan toplam altın
 
 	cooldown int
+	buff     float64 // totemlerden gelen hasar artışı; Game her tick yeniden hesaplar
 
 	// İnşaat: work > 0 iken kule kuruluyor ya da yükseltiliyor ve ateş
 	// etmez. upgrading ise iş bitince Level bir artar.
@@ -234,6 +307,19 @@ func (t *Tower) WorkLeft() int { return t.work }
 
 // Stats, kulenin şu anki seviyesindeki değerleri.
 func (t *Tower) Stats() TowerLevel { return t.Kind.Spec().Levels[t.Level] }
+
+// Buff, totemlerden gelen hasar artışı (0.35 = %35).
+func (t *Tower) Buff() float64 { return t.buff }
+
+// damageScale, totem etkisiyle kulenin hasar çarpanı.
+func (t *Tower) damageScale() float64 { return 1 + t.buff }
+
+// Support, tür saldırmayan bir destek kulesi mi (totem, maden)?
+func (k TowerKind) Support() bool { return k.Spec().Attack == attackNone }
+
+// Active, kule etkisini gösteriyor mu (kurulmuş ya da yükseltiliyor)?
+// İlk kurulumu bitmemiş totem güç vermez, maden altın çıkarmaz.
+func (t *Tower) Active() bool { return !t.Busy() || t.upgrading }
 
 // CanUpgrade, bir üst seviye var mı ve kule şu an boşta mı?
 func (t *Tower) CanUpgrade() bool { return t.Level+1 < maxLevel && !t.Busy() }
@@ -282,6 +368,9 @@ func (t *Tower) Update(enemies []*Enemy) (*Projectile, []*Effect) {
 	if t.Busy() {
 		return nil, t.updateWork()
 	}
+	if t.Kind.Support() {
+		return nil, nil // totem ve maden saldırmaz; etkileri Game'de
+	}
 	if t.cooldown > 0 {
 		t.cooldown--
 	}
@@ -290,7 +379,7 @@ func (t *Tower) Update(enemies []*Enemy) (*Projectile, []*Effect) {
 	}
 	spec, stats := t.Kind.Spec(), t.Stats()
 
-	target := t.findTarget(enemies, stats.Range)
+	target := t.findTarget(enemies, stats.Range, spec.Target)
 	if target == nil {
 		return nil, nil
 	}
@@ -328,19 +417,28 @@ func (t *Tower) updateWork() []*Effect {
 	return []*Effect{{Style: effectPoof, Pos: t.Pos, Kind: t.Kind, Level: t.Level, Life: poofTicks}}
 }
 
-// findTarget, menzildeki ve vurulabilen en önde giden düşmanı bulur.
-func (t *Tower) findTarget(enemies []*Enemy, rng float64) *Enemy {
+// findTarget, menzildeki ve vurulabilen düşmanlar arasından kulenin
+// hedefleme biçimine göre birini seçer.
+func (t *Tower) findTarget(enemies []*Enemy, rng float64, mode targetMode) *Enemy {
 	var target *Enemy
-	best := -1.0
 	for _, e := range enemies {
 		if !e.Active() || !t.Kind.CanHit(e) || t.Pos.Dist(e.Pos) > rng {
 			continue
 		}
-		if p := e.Progress(); p > best {
-			best, target = p, e
+		if target == nil || betterTarget(e, target, mode) {
+			target = e
 		}
 	}
 	return target
+}
+
+// betterTarget, a hedef olarak b'den daha mı uygun? Canlar eşitse (ya da
+// mod "en önde" ise) yolda daha ilerideki seçilir.
+func betterTarget(a, b *Enemy, mode targetMode) bool {
+	if mode == targetStrongest && a.HP != b.HP {
+		return a.HP > b.HP
+	}
+	return a.Progress() > b.Progress()
 }
 
 // chain, yıldırımı ilk hedeften başlatıp en yakın vurulmamış düşmana
@@ -349,7 +447,7 @@ func (t *Tower) chain(first *Enemy, enemies []*Enemy) []*Effect {
 	stats := t.Stats()
 	var fx []*Effect
 	hit := make(map[*Enemy]bool, stats.Chain)
-	from, dmg := t.WeaponPos(), stats.Damage
+	from, dmg := t.WeaponPos(), stats.Damage*t.damageScale()
 	for e := first; e != nil && len(hit) < stats.Chain; e = t.nextInChain(e, enemies, hit) {
 		hit[e] = true
 		to := e.HitPos()
@@ -384,7 +482,7 @@ func (t *Tower) pulse(enemies []*Enemy) []*Effect {
 	stats := t.Stats()
 	for _, e := range enemies {
 		if e.Active() && t.Kind.CanHit(e) && t.Pos.Dist(e.Pos) <= stats.Range {
-			e.Hit(stats.Damage)
+			e.Hit(stats.Damage * t.damageScale())
 			e.Slow(stats.Slow, stats.SlowTicks)
 		}
 	}

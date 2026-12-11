@@ -230,22 +230,9 @@ func menuTop(n, lines int) int { return hudTop/2 - menuHeight(n, lines)/2 }
 
 // hudButtons, oyun sırasında alt paneldeki düğmeler.
 func (g *Game) hudButtons() []button {
-	var bs []button
-
-	// Kule kurma düğmeleri: simge + tuş + bedel. Adı ve açıklaması,
-	// üstüne gelince sağ sütunda görünür (drawSelectionInfo).
-	for kind := range towerKindCount {
-		enabled := g.canAfford(kind.BuildCost()) || (g.building && g.buildKind == kind)
-		bs = append(bs, button{
-			rect:    buildButtonRect(kind),
-			label:   kind.Spec().Name,
-			keys:    []ebiten.Key{towerHotkeys[kind].key},
-			enabled: enabled,
-			active:  g.building && g.buildKind == kind,
-			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawBuildButton(dst, kind, r, enabled) },
-			action:  func() { g.toggleBuild(kind) },
-		})
-	}
+	// Kurma menüsü en önde: haritanın üstünde açıldığı için tıklamayı
+	// altındaki düğmelerden (test şeridi) önce o almalı.
+	bs := g.buildMenuButtons()
 
 	if g.mapIndex == testMapIndex {
 		bs = append(bs, g.testBarButtons()...)
@@ -311,7 +298,7 @@ type hotkey struct {
 	label string
 }
 
-// Her kule türünü seçen tuş.
+// Kurma menüsünde her kule türünü seçen tuş (menü açıkken).
 var towerHotkeys = [towerKindCount]hotkey{
 	TowerArrow:    {ebiten.Key1, "1"},
 	TowerCannon:   {ebiten.Key2, "2"},
@@ -321,31 +308,92 @@ var towerHotkeys = [towerKindCount]hotkey{
 	TowerShock:    {ebiten.Key6, "6"},
 	TowerPoison:   {ebiten.Key7, "7"},
 	TowerBallista: {ebiten.Key8, "8"},
+	TowerIce:      {ebiten.Key9, "9"},
+	TowerSniper:   {ebiten.Key0, "0"},
+	TowerTotem:    {ebiten.KeyMinus, "-"},
+	TowerMine:     {ebiten.KeyEqual, "="},
 }
 
-// Kurma düğmeleri: 1. sütunda yan yana, kaynak satırının altında.
+// Kurma menüsü: boş karoya tıklayınca karonun yanında açılan kule
+// ızgarası. Hücre: üstte kule simgesi, altta bedel.
 const (
-	buildBtnW, buildBtnH = 49, 84 // 8 düğme 1. sütuna (col2X'e kadar) sığmalı
-	buildBtnGap          = 3
+	buildMenuCols        = 4
+	buildCellW           = 64
+	buildCellH           = 76
+	buildCellGap         = 4
+	buildMenuPad         = 6
+	buildMenuTitleH      = 24 // üstte "Kule kur" başlığı
+	buildMenuGapFromTile = 6
 )
 
-func buildButtonRect(k TowerKind) image.Rectangle {
-	x := col1X + int(k)*(buildBtnW+buildBtnGap)
-	y := hudTop + 36
-	return image.Rect(x, y, x+buildBtnW, y+buildBtnH)
+var buildMenuRows = (int(towerKindCount) + buildMenuCols - 1) / buildMenuCols
+
+// buildMenuRect, açık kurma menüsünün kutusu. Karonun sağında açılır,
+// sığmazsa solunda; dikeyde karoya ortalanır ve haritanın içinde kalır
+// (test haritasında üst şeridin altında).
+func (g *Game) buildMenuRect() image.Rectangle {
+	w := 2*buildMenuPad + buildMenuCols*buildCellW + (buildMenuCols-1)*buildCellGap
+	h := 2*buildMenuPad + buildMenuTitleH + buildMenuRows*buildCellH + (buildMenuRows-1)*buildCellGap
+	x := (g.menuTX+1)*TileSize + buildMenuGapFromTile
+	if x+w > ScreenWidth {
+		x = g.menuTX*TileSize - buildMenuGapFromTile - w
+	}
+	top := 0
+	if g.mapIndex == testMapIndex {
+		top = testBarH
+	}
+	y := g.menuTY*TileSize + TileSize/2 - h/2
+	y = min(max(y, top+buildMenuPad), hudTop-buildMenuPad-h)
+	return image.Rect(x, y, x+w, y+h)
 }
 
-// hoveredBuildKind, fare bir kurma düğmesinin üstündeyse onun türü.
+// buildCellRect, kurma menüsünde k türünün hücresi.
+func (g *Game) buildCellRect(k TowerKind) image.Rectangle {
+	m := g.buildMenuRect()
+	col, row := int(k)%buildMenuCols, int(k)/buildMenuCols
+	x := m.Min.X + buildMenuPad + col*(buildCellW+buildCellGap)
+	y := m.Min.Y + buildMenuPad + buildMenuTitleH + row*(buildCellH+buildCellGap)
+	return image.Rect(x, y, x+buildCellW, y+buildCellH)
+}
+
+// buildMenuButtons, açık kurma menüsünün kule düğmeleri. Adı ve
+// açıklaması üstüne gelince alt panelin 3. sütununda görünür.
+func (g *Game) buildMenuButtons() []button {
+	if !g.menuOpen || g.screen != screenPlaying {
+		return nil
+	}
+	var bs []button
+	for kind := range towerKindCount {
+		enabled := g.canAfford(kind.BuildCost())
+		bs = append(bs, button{
+			rect:    g.buildCellRect(kind),
+			label:   kind.Spec().Name,
+			keys:    []ebiten.Key{towerHotkeys[kind].key},
+			enabled: enabled,
+			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawBuildButton(dst, kind, r, enabled) },
+			action:  func() { g.buildFromMenu(kind) },
+		})
+	}
+	return bs
+}
+
+// hoveredBuildKind, fare kurma menüsünde bir kulenin üstündeyse onun türü.
 func (g *Game) hoveredBuildKind() (TowerKind, bool) {
-	if g.screen != screenPlaying {
+	if !g.menuOpen || g.screen != screenPlaying {
 		return 0, false
 	}
 	for k := range towerKindCount {
-		if image.Pt(g.mouseX, g.mouseY).In(buildButtonRect(k)) {
+		if image.Pt(g.mouseX, g.mouseY).In(g.buildCellRect(k)) {
 			return k, true
 		}
 	}
 	return 0, false
+}
+
+// overBuildMenu, fare açık kurma menüsünün kutusunun üstünde mi? (Hücre
+// arasındaki boşluğa tıklamak haritaya geçmesin.)
+func (g *Game) overBuildMenu() bool {
+	return g.menuOpen && image.Pt(g.mouseX, g.mouseY).In(g.buildMenuRect())
 }
 
 // Test haritasının üst şeridi: her düşman türü için bir gönderme

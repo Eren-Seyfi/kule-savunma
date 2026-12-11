@@ -49,7 +49,8 @@ type EnemySpec struct {
 	Heal       float64   // her healTicks'te çevresindekilere azami canın bu oranı kadar can
 	SplitInto  EnemyKind // ölünce bu türe bölünür (SplitCount > 0 ise)
 	SplitCount int
-	Lives      int // kaçarsa götürdüğü can (0 = 1)
+	Lives      int     // kaçarsa götürdüğü can (0 = 1)
+	Freeze     float64 // dondurma süresinin çarpanı (boss daha kısa donar)
 }
 
 // Özel yeteneklerin ortak ayarları.
@@ -59,6 +60,10 @@ const (
 	healTicks      = TPS            // şifacı saniyede bir iyileştirir
 	splitHPShare   = 0.3            // her parçanın canı, bölünenin azami canına oranla
 	bossEvery      = 5              // her 5. dalga boss dalgasıdır
+
+	// Çözülen düşman bu kadar süre yeniden donmaz; yoksa birkaç buz
+	// kulesi bir düşmanı sonsuza dek yerinde tutabilirdi.
+	freezeImmuneTicks = TPS / 2
 )
 
 var enemySpecs = [enemyKindCount]EnemySpec{
@@ -105,7 +110,7 @@ var enemySpecs = [enemyKindCount]EnemySpec{
 	EnemyBoss: {
 		Name: "Dev Yengeç", Tag: "BOSS", Look: EnemyMagmaCrab,
 		Tint: [3]float32{1.2, 0.6, 0.55}, Scale: 1.8,
-		HP: 12, Speed: 0.55, Reward: 10, Lives: 5,
+		HP: 12, Speed: 0.55, Reward: 10, Lives: 5, Freeze: 0.4,
 	},
 }
 
@@ -146,6 +151,9 @@ type Enemy struct {
 
 	poisonDPS   float64 // zehrin saniyelik hasarı
 	poisonTicks int     // zehrin kalan süresi
+
+	freezeTicks int // donukluğun kalan süresi (donukken yürümez)
+	immuneTicks int // çözüldükten sonra yeniden donmayacağı süre
 }
 
 // NewEnemy, düşmanı yolun başına koyar.
@@ -183,7 +191,12 @@ func (e *Enemy) Update(l *Level) {
 	if !e.Active() {
 		return
 	}
-	e.Age++
+	if e.immuneTicks > 0 {
+		e.immuneTicks--
+	}
+	if e.freezeTicks == 0 {
+		e.Age++ // donukken animasyon da durur
+	}
 
 	if e.poisonTicks > 0 {
 		e.poisonTicks--
@@ -191,6 +204,13 @@ func (e *Enemy) Update(l *Level) {
 		if !e.Active() {
 			return
 		}
+	}
+
+	if e.freezeTicks > 0 {
+		if e.freezeTicks--; e.freezeTicks == 0 {
+			e.immuneTicks = freezeImmuneTicks
+		}
+		return
 	}
 
 	speed := e.Speed
@@ -321,6 +341,18 @@ func (e *Enemy) Slow(factor float64, ticks int) {
 
 // Slowed, düşman şu an yavaşlatılmış mı? (çizimde mavi görünür)
 func (e *Enemy) Slowed() bool { return e.slowTicks > 0 }
+
+// Freeze, düşmanı ticks boyunca yerinde dondurur. Donmuş düşman yeniden
+// dondurulamaz (süre uzamaz), çözüldükten sonra da kısa bir süre bağışıktır.
+func (e *Enemy) Freeze(ticks int) {
+	if ticks <= 0 || !e.Active() || e.freezeTicks > 0 || e.immuneTicks > 0 {
+		return
+	}
+	e.freezeTicks = max(1, int(float64(ticks)*or1(e.Kind.Spec().Freeze)))
+}
+
+// Frozen, düşman şu an donmuş mu? (çizimde buz rengi görünür)
+func (e *Enemy) Frozen() bool { return e.freezeTicks > 0 }
 
 // Corpse, ölen düşmanın ölüm animasyonu bitene kadar yerde kalan izi.
 // Oyun mantığına katılmaz (hedef alınmaz, dalga bitişini geciktirmez).

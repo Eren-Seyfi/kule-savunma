@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/colorm"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
@@ -240,13 +242,14 @@ func (g *Game) hoverOnMap() bool {
 	return g.screen == screenPlaying && inBounds(g.hoverTX, g.hoverTY)
 }
 
-// ghostTower, kurma modunda imlecin altındaki uygun kareye yarı saydam
-// kule önizlemesi.
+// ghostTower, kurma menüsünde üstüne gelinen kulenin, menünün açıldığı
+// karoda yarı saydam önizlemesi.
 func (g *Game) ghostTower() *Tower {
-	if !g.building || !g.hoverOnMap() || !g.canBuild(g.hoverTX, g.hoverTY) {
+	kind, ok := g.hoveredBuildKind()
+	if !ok {
 		return nil
 	}
-	return NewTower(g.buildKind, g.hoverTX, g.hoverTY)
+	return NewTower(kind, g.menuTX, g.menuTY)
 }
 
 // drawTileMarkers, imlecin ve seçili kulenin karosunu işaretler.
@@ -255,18 +258,15 @@ func (g *Game) drawTileMarkers(screen *ebiten.Image) {
 		vector.StrokeRect(screen, float32(t.TX*TileSize)+1, float32(t.TY*TileSize)+1,
 			TileSize-2, TileSize-2, 2, colSelect, false)
 	}
-	if !g.hoverOnMap() {
+	if g.menuOpen {
+		vector.FillRect(screen, float32(g.menuTX*TileSize), float32(g.menuTY*TileSize), TileSize, TileSize, colOK, false)
+	}
+	if !g.hoverOnMap() || g.overBuildMenu() {
 		return
 	}
 	x, y := float32(g.hoverTX*TileSize), float32(g.hoverTY*TileSize)
-	switch {
-	case g.building:
-		c := colBad
-		if g.canBuild(g.hoverTX, g.hoverTY) {
-			c = colOK
-		}
-		vector.FillRect(screen, x, y, TileSize, TileSize, c, false)
-	case g.towerAt(g.hoverTX, g.hoverTY) != nil:
+	if g.towerAt(g.hoverTX, g.hoverTY) != nil || g.canBuild(g.hoverTX, g.hoverTY) {
+		// Tıklanabilir karo: kule (seç) ya da boş yer (kurma menüsü).
 		vector.StrokeRect(screen, x+1, y+1, TileSize-2, TileSize-2, 2, colRange, false)
 	}
 }
@@ -276,10 +276,10 @@ func (g *Game) drawRanges(screen *ebiten.Image) {
 	circle := func(c geom.Vec, r float64, clr color.Color) {
 		vector.StrokeCircle(screen, float32(c.X), float32(c.Y), float32(r), 2, clr, true)
 	}
-	if ghost := g.ghostTower(); ghost != nil {
+	if ghost := g.ghostTower(); ghost != nil && ghost.Stats().Range > 0 {
 		circle(ghost.Pos, ghost.Stats().Range, colRange)
 	}
-	if t := g.selected; t != nil {
+	if t := g.selected; t != nil && t.Stats().Range > 0 {
 		circle(t.Pos, t.Stats().Range, colSelect)
 	}
 }
@@ -287,8 +287,9 @@ func (g *Game) drawRanges(screen *ebiten.Image) {
 // --- Varlıklar ---------------------------------------------------------
 
 // towerArt / enemyArt: oyun türlerini görsellere bağlayan tek yer.
+// Kulenin görünüşü (Look) olan set döner; yeni kuleler bir seti boyar.
 func (g *Game) towerArt(k TowerKind) *assets.Tower {
-	switch k {
+	switch k.Spec().Look {
 	case TowerCannon:
 		return &g.art.Cannon
 	case TowerTesla:
@@ -306,6 +307,16 @@ func (g *Game) towerArt(k TowerKind) *assets.Tower {
 	default:
 		return &g.art.Arrow
 	}
+}
+
+// towerTint, kule türünün renk tonu; alpha ile saydamlaştırılır.
+func towerTint(k TowerKind, alpha float32) ebiten.ColorScale {
+	var cs ebiten.ColorScale
+	if t := k.Spec().Tint; t != [3]float32{} {
+		cs.Scale(t[0], t[1], t[2], 1)
+	}
+	cs.ScaleAlpha(alpha)
+	return cs
 }
 
 // enemyArt, türün görünüşü (Look) olan görsel setini döndürür; varyantlar
@@ -342,7 +353,7 @@ func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
 	// Sayfadaki sütun = seviye (I, II, III).
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(t.TX*TileSize), float64((t.TY+1)*TileSize-art.Base.FrameH))
-	op.ColorScale.ScaleAlpha(alpha)
+	op.ColorScale = towerTint(t.Kind, alpha)
 	screen.DrawImage(art.Base.Frame(0, t.Level), op)
 
 	weapon := art.Weapons[t.Level]
@@ -352,7 +363,7 @@ func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
 	if t.Kind.Spec().AimsWeapon {
 		angle = t.Angle + math.Pi/2
 	}
-	drawSprite(screen, weapon.Frame(row, frame), t.WeaponPos(), angle, 1, false, alpha)
+	drawSpriteCS(screen, weapon.Frame(row, frame), t.WeaponPos(), angle, 1, false, towerTint(t.Kind, alpha))
 }
 
 // weaponFrame, silahın o anki karesi. Paketteki silahlar üç türlü:
@@ -384,7 +395,18 @@ func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
 	if e.Poisoned() {
 		cs.Scale(0.8, 1.15, 0.7, 1) // zehirli: yeşile çalar
 	}
-	drawSpriteCS(screen, art.Sheet.Frame(row, col), e.HitPos(), 0, enemyScale(e.Kind), flip, cs)
+	frame := art.Sheet.Frame(row, col)
+	if e.Frozen() {
+		// Donmuş: renk çarpmak koyulaştırır (kırmızı boss mora döner);
+		// renk matrisi ise renkleri soldurup üstüne buz mavisi ekler.
+		var cm colorm.ColorM
+		cm.Scale(0.45, 0.55, 0.65, 1)
+		cm.Translate(0.35, 0.55, 0.75, 0)
+		geo := spriteGeoM(frame, e.HitPos(), 0, enemyScale(e.Kind), flip)
+		colorm.DrawImage(screen, frame, cm, &colorm.DrawImageOptions{GeoM: geo})
+	} else {
+		drawSpriteCS(screen, frame, e.HitPos(), 0, enemyScale(e.Kind), flip, cs)
+	}
 	drawHPBar(screen, e)
 }
 
@@ -458,7 +480,7 @@ func drawHPBar(screen *ebiten.Image, e *Enemy) {
 	switch {
 	case e.Poisoned():
 		fill = colHPPoison // zehirlinin can çubuğu zehir yeşili
-	case e.Slowed():
+	case e.Slowed(), e.Frozen():
 		fill = colHPSlow // yavaşlatılanın can çubuğu buz mavisi
 	}
 	vector.FillRect(screen, x, y, w*float32(e.HP/e.MaxHP), h, fill, false)
@@ -474,7 +496,7 @@ func (g *Game) drawProjectile(screen *ebiten.Image, p *Projectile) {
 	if p.Kind.Spec().AimsProjectile {
 		angle = p.Angle + math.Pi/2 // ok/füze sprite'ı yukarı bakıyor
 	}
-	drawSprite(screen, frame, p.Pos, angle, 1, false, 1)
+	drawSpriteCS(screen, frame, p.Pos, angle, 1, false, towerTint(p.Kind, 1))
 }
 
 func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
@@ -495,6 +517,9 @@ func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
 	case effectHeal:
 		drawHeal(screen, fx)
 		return
+	case effectFloatText:
+		drawFloatText(screen, fx)
+		return
 	}
 	sheet := g.towerArt(fx.Kind).Impacts[fx.Level]
 	if sheet == nil {
@@ -507,8 +532,9 @@ func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
 	if fx.Radius > 0 {
 		scale = max(1, math.Round(fx.Radius*2/float64(sheet.FrameW)))
 	}
-	var cs ebiten.ColorScale
+	cs := towerTint(fx.Kind, 1)
 	if t := fx.Kind.Spec().ImpactTint; t != [3]float32{} {
+		cs = ebiten.ColorScale{}
 		cs.Scale(t[0], t[1], t[2], 0.85)
 	}
 	drawSpriteCS(screen, sheet.Frame(0, col), fx.Pos, 0, scale, false, cs)
@@ -525,17 +551,23 @@ func drawSprite(dst, img *ebiten.Image, pos geom.Vec, angle, scale float64, flip
 
 // drawSpriteCS, drawSprite'ın renk ölçekli hâli (ör. yavaşlayan düşmanı boyamak için).
 func drawSpriteCS(dst, img *ebiten.Image, pos geom.Vec, angle, scale float64, flipX bool, cs ebiten.ColorScale) {
-	b := img.Bounds()
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
-	if flipX {
-		op.GeoM.Scale(-1, 1)
-	}
-	op.GeoM.Scale(scale, scale)
-	op.GeoM.Rotate(angle)
-	op.GeoM.Translate(pos.X, pos.Y)
+	op := &ebiten.DrawImageOptions{GeoM: spriteGeoM(img, pos, angle, scale, flipX)}
 	op.ColorScale = cs
 	dst.DrawImage(img, op)
+}
+
+// spriteGeoM, görüntüyü merkezi pos'a gelecek şekilde yerleştiren dönüşüm.
+func spriteGeoM(img *ebiten.Image, pos geom.Vec, angle, scale float64, flipX bool) ebiten.GeoM {
+	b := img.Bounds()
+	var m ebiten.GeoM
+	m.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+	if flipX {
+		m.Scale(-1, 1)
+	}
+	m.Scale(scale, scale)
+	m.Rotate(angle)
+	m.Translate(pos.X, pos.Y)
+	return m
 }
 
 // Şimşek kristalinin seviye renkleri (kaide ve kristalle uyumlu).
@@ -586,6 +618,15 @@ func drawHeal(dst *ebiten.Image, fx *Effect) {
 	py := cy - 36 - 16*t
 	vector.FillRect(dst, cx-6, py-2, 12, 4, color.NRGBA{160, 255, 170, a}, false)
 	vector.FillRect(dst, cx-2, py-6, 4, 12, color.NRGBA{160, 255, 170, a}, false)
+}
+
+// drawFloatText, Pos'tan yükselen ve son yarısında solan altın yazısı.
+func drawFloatText(dst *ebiten.Image, fx *Effect) {
+	t := float64(fx.Age) / float64(fx.Life)
+	a := uint8(255 * min(1, 2*(1-t)))
+	y := max(fx.Pos.Y-16-28*t, 2) // en üst sıradaki madenin yazısı da görünsün
+	drawText(dst, fx.Text, fx.Pos.X+1, y+1, textBody, color.NRGBA{0, 0, 0, a}, text.AlignCenter)
+	drawText(dst, fx.Text, fx.Pos.X, y, textBody, color.NRGBA{255, 215, 80, a}, text.AlignCenter)
 }
 
 // drawPulse, şok kulesinin dalgası: paketteki genişleyen halka
@@ -661,7 +702,7 @@ func (g *Game) drawCollapse(dst *ebiten.Image, fx *Effect) {
 		op := &ebiten.DrawImageOptions{}
 		ground := fx.Pos.Y + TileSize/2
 		op.GeoM.Translate(fx.Pos.X-TileSize/2, ground-float64(b.Dy())+float64(drop))
-		op.ColorScale.ScaleAlpha(float32(1 - sink*0.4))
+		op.ColorScale = towerTint(fx.Kind, float32(1-sink*0.4))
 		dst.DrawImage(visible, op)
 	}
 

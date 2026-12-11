@@ -19,6 +19,7 @@ type Projectile struct {
 
 	poison      float64 // çarpınca alandakileri zehirler (saniyelik hasar)
 	poisonTicks int
+	freezeTicks int // çarpınca hedefi dondurur
 
 	// Delip geçen mermi (attackPierce): hedefi takip etmez, dir yönünde
 	// travel kadar düz gider ve değdiği her düşmanı bir kez vurur.
@@ -44,10 +45,11 @@ func newProjectile(from geom.Vec, target *Enemy, t *Tower) *Projectile {
 		target:      target,
 		dest:        target.HitPos(),
 		speed:       t.Kind.Spec().BulletSpeed,
-		damage:      stats.Damage,
+		damage:      stats.Damage * t.damageScale(),
 		splash:      stats.Splash,
-		poison:      stats.Poison,
+		poison:      stats.Poison * t.damageScale(),
 		poisonTicks: stats.PoisonTicks,
+		freezeTicks: stats.FreezeTicks,
 	}
 	if t.Kind.Spec().Attack == attackPierce {
 		p.dir = target.HitPos().Sub(from).Normalize()
@@ -93,6 +95,7 @@ func (p *Projectile) Update(enemies []*Enemy) []*Effect {
 	} else {
 		p.target.Hit(p.damage) // ölmüş hedefe Hit etkisizdir
 		p.target.Poison(p.poison, p.poisonTicks)
+		p.target.Freeze(p.freezeTicks)
 	}
 	return []*Effect{{Style: effectImpact, Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}}
 }
@@ -126,12 +129,13 @@ func (p *Projectile) updatePierce(enemies []*Enemy) []*Effect {
 type effectStyle int
 
 const (
-	effectImpact   effectStyle = iota // kulenin çarpma animasyonu, Pos'ta
-	effectBolt                        // From'dan Pos'a yıldırım
-	effectPulse                       // Pos merkezli, Radius'a yayılan halka
-	effectPoof                        // inşaat bitiş tozu; Pos = kulenin karo merkezi
-	effectCollapse                    // satılan kulenin yıkılışı; Pos = karo merkezi
-	effectHeal                        // şifacının iyileştirmesi; Radius = etki alanı
+	effectImpact    effectStyle = iota // kulenin çarpma animasyonu, Pos'ta
+	effectBolt                         // From'dan Pos'a yıldırım
+	effectPulse                        // Pos merkezli, Radius'a yayılan halka
+	effectPoof                         // inşaat bitiş tozu; Pos = kulenin karo merkezi
+	effectCollapse                     // satılan kulenin yıkılışı; Pos = karo merkezi
+	effectFloatText                    // Pos'tan yükselip solan yazı (madenin altını)
+	effectHeal                         // şifacının iyileştirmesi; Radius = etki alanı
 )
 
 // Effect, çarpma/patlama gibi kısa süreli görsel efekt. Oyunu etkilemez.
@@ -143,6 +147,7 @@ type Effect struct {
 	Level  int
 	Radius float64 // alan hasarı / dalga yarıçapı; 0 ise tek hedef vuruşu
 	Life   int     // ömrü (tick); 0 ise impactDuration
+	Text   string  // sadece effectFloatText
 	Age    int
 }
 

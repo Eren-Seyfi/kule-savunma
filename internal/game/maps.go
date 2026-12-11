@@ -54,7 +54,8 @@ var (
 
 // testTowerTile, test haritasında k türünün level seviyesindeki kulesinin karosu.
 func testTowerTile(k TowerKind, level int) (tx, ty int) {
-	return 2 + 2*int(k), testTowerRows[level]
+	// 12 tür 4'erli gruplar hâlinde: gruplar arasında bir boş karo.
+	return 2 + int(k) + int(k)/4, testTowerRows[level]
 }
 
 // mapAt, i. haritanın tanımı (testMapIndex ise test haritası).

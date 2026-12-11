@@ -39,7 +39,7 @@ func (g *Game) readInput() {
 		if esc && !g.cancel() {
 			g.screen = screenPaused
 		}
-		if leftClick && g.mouseY < hudTop {
+		if leftClick && g.mouseY < hudTop && !g.overBuildMenu() {
 			g.clickTile(g.hoverTX, g.hoverTY)
 		}
 	case screenPaused:
