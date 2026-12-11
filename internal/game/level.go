@@ -6,17 +6,6 @@ import (
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
 
-// Düşmanların izlediği yolun köşe noktaları (ızgara koordinatı).
-// Yolu değiştirmek için sadece bu listeyi düzenlemen yeterli.
-// Köşeler arası her parça yatay ya da dikey olmalı.
-var defaultPath = [][2]int{
-	{-1, 2}, {4, 2}, {4, 7}, {9, 7}, {9, 2}, {14, 2}, {14, 8}, {20, 8},
-}
-
-// decorSeed: süslemelerin yerleşimi bu tohumla üretilir; her oyunda
-// harita aynı görünür. Değiştirirsen farklı bir orman çıkar.
-const decorSeed = 7
-
 // DecorKind, haritadaki süsleme türü.
 type DecorKind int
 
@@ -73,9 +62,10 @@ func NewLevel(corners [][2]int) *Level {
 	return l
 }
 
-// Decorate, haritaya ağaç, kaya ve ot serper. Engelleyen süslemeler
-// yola komşu karolara konmaz: oralar kule kurmak için en değerli yerler.
-func (l *Level) Decorate(seed uint64) {
+// Decorate, haritaya temaya göre ağaç, kaya ve ot serper. Aynı tohum hep
+// aynı yerleşimi verir. Engelleyen süslemeler yola komşu karolara
+// konmaz: oralar kule kurmak için en değerli yerler.
+func (l *Level) Decorate(seed uint64, th Theme) {
 	rng := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 	for x := range GridW {
 		for y := range GridH {
@@ -85,14 +75,15 @@ func (l *Level) Decorate(seed uint64) {
 			r := rng.Float64()
 			variant := rng.IntN(4)
 			var kind DecorKind
+			free := !l.nearPath(x, y)
 			switch {
-			case !l.nearPath(x, y) && r < 0.14:
+			case free && r < th.Tree:
 				kind = DecorTree
-			case !l.nearPath(x, y) && r < 0.20:
+			case free && r < th.Tree+th.Autumn:
 				kind = DecorAutumnTree
-			case !l.nearPath(x, y) && r < 0.25:
+			case free && r < th.Tree+th.Autumn+th.Rock:
 				kind = DecorRock
-			case r > 0.85:
+			case r > 1-th.Tuft:
 				kind, variant = DecorTuft, variant%2
 			default:
 				continue

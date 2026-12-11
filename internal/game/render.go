@@ -124,22 +124,49 @@ func (g *Game) drawSorted(screen *ebiten.Image) {
 // mapLayer, değişmeyen haritayı (çim, yol, süslemeler) ilk çağrıda bir
 // kez çizer ve saklar. Sonraki karelerde tek DrawImage yeter.
 func (g *Game) mapLayer() *ebiten.Image {
-	if g.mapImage != nil {
-		return g.mapImage
+	if g.mapImage == nil {
+		g.mapImage = g.renderMap(g.level, g.mapDef().Theme)
 	}
-	w, h := GridW*TileSize, GridH*TileSize
-	img := ebiten.NewImage(w, h)
+	return g.mapImage
+}
 
-	fillTiled(img, g.art.Tiles.Frame(tileGrass[1], tileGrass[0]))
-	g.drawPath(img)
-	for _, d := range g.level.Decor {
+// mapPreview, i. haritanın seçim ekranındaki küçük resmi. Gerçek harita
+// çizilip küçültülür; böylece önizleme haritayla hep birebir aynıdır.
+func (g *Game) mapPreview(i int) *ebiten.Image {
+	if g.previews == nil {
+		g.previews = make([]*ebiten.Image, len(maps))
+	}
+	if g.previews[i] == nil {
+		full := g.renderMap(maps[i].Level(), maps[i].Theme)
+		defer full.Deallocate()
+		img := ebiten.NewImage(GridW*previewTile, GridH*previewTile)
+		op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+		op.GeoM.Scale(previewTile/float64(TileSize), previewTile/float64(TileSize))
+		img.DrawImage(full, op)
+		g.previews[i] = img
+	}
+	return g.previews[i]
+}
+
+// renderMap, haritanın değişmeyen katmanını (çim, yol, süsler) çizer.
+func (g *Game) renderMap(l *Level, th Theme) *ebiten.Image {
+	img := ebiten.NewImage(GridW*TileSize, GridH*TileSize)
+
+	// Çim: temanın rengiyle boyanır (sonbahar sarı, kayalık kuru...).
+	ground := ebiten.NewImage(img.Bounds().Dx(), img.Bounds().Dy())
+	defer ground.Deallocate()
+	fillTiled(ground, g.art.Tiles.Frame(tileGrass[1], tileGrass[0]))
+	op := &ebiten.DrawImageOptions{}
+	op.ColorScale.Scale(th.Ground[0], th.Ground[1], th.Ground[2], 1)
+	img.DrawImage(ground, op)
+
+	g.drawPath(img, l.Waypoints)
+	for _, d := range l.Decor {
 		t := decorTiles[d.Kind][d.Variant%len(decorTiles[d.Kind])]
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Translate(float64(d.TX*TileSize), float64(d.TY*TileSize))
 		img.DrawImage(g.art.Tiles.Frame(t[1], t[0]), op)
 	}
-
-	g.mapImage = img
 	return img
 }
 
@@ -147,8 +174,7 @@ func (g *Game) mapLayer() *ebiten.Image {
 // noktalarından yuvarlak köşeli bir şerit oluşturur, önce kenar rengiyle
 // biraz geniş, sonra yol dokusuyla doldurulmuş olarak. Böylece karo
 // ek yerlerinde çentik oluşmaz.
-func (g *Game) drawPath(dst *ebiten.Image) {
-	wps := g.level.Waypoints
+func (g *Game) drawPath(dst *ebiten.Image, wps []geom.Vec) {
 	var path vector.Path
 	path.MoveTo(float32(wps[0].X), float32(wps[0].Y))
 	for i := 1; i+1 < len(wps); i++ {

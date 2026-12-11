@@ -5,12 +5,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
 
 func TestLevelPathTiles(t *testing.T) {
-	l := NewLevel(defaultPath)
+	l := NewLevel(maps[0].Path)
 	// Köşeler ve aradaki kareler yol olmalı, rastgele bir çim karesi olmamalı.
 	for _, c := range [][2]int{{0, 2}, {4, 2}, {4, 5}, {4, 7}, {19, 8}} {
 		if !l.IsPath(c[0], c[1]) {
@@ -26,7 +28,7 @@ func TestLevelPathTiles(t *testing.T) {
 }
 
 func TestEnemyWalksPathAndEscapes(t *testing.T) {
-	l := NewLevel(defaultPath)
+	l := NewLevel(maps[0].Path)
 	e := NewEnemy(l, WaveSpec{EnemyHP: 10, EnemySpeed: 5})
 	for range 10_000 {
 		if e.Escaped {
@@ -98,7 +100,7 @@ func TestCannonSplashDamage(t *testing.T) {
 // testler belirli karelere kule kurabilsin diye.
 func playing() *Game {
 	g := New(nil)
-	g.level = NewLevel(defaultPath)
+	g.level = NewLevel(maps[0].Path)
 	g.screen = screenPlaying
 	return g
 }
@@ -291,7 +293,7 @@ func TestArrowAimsAtFlyerBody(t *testing.T) {
 }
 
 func TestEnemyDirFollowsPath(t *testing.T) {
-	l := NewLevel(defaultPath)
+	l := NewLevel(maps[0].Path)
 	e := NewEnemy(l, WaveSpec{EnemyHP: 1, EnemySpeed: 4})
 	if e.Dir != (geom.Vec{X: 1}) {
 		t.Fatalf("başlangıç yönü = %v, sağa olmalı", e.Dir)
@@ -382,22 +384,23 @@ func TestBuildModeAndCancel(t *testing.T) {
 }
 
 func TestDecorNeverBlocksPathOrItsNeighbours(t *testing.T) {
-	l := NewLevel(defaultPath)
-	l.Decorate(decorSeed)
-	blocking := 0
-	for _, d := range l.Decor {
-		if l.IsPath(d.TX, d.TY) {
-			t.Errorf("(%d,%d) yolun üstünde süsleme var", d.TX, d.TY)
-		}
-		if d.Kind.Blocks() {
-			blocking++
-			if l.nearPath(d.TX, d.TY) {
-				t.Errorf("(%d,%d) yola komşu karoyu engelliyor", d.TX, d.TY)
+	for _, m := range maps {
+		l := m.Level()
+		blocking := 0
+		for _, d := range l.Decor {
+			if l.IsPath(d.TX, d.TY) {
+				t.Errorf("%s: (%d,%d) yolun üstünde süsleme var", m.Name, d.TX, d.TY)
+			}
+			if d.Kind.Blocks() {
+				blocking++
+				if l.nearPath(d.TX, d.TY) {
+					t.Errorf("%s: (%d,%d) yola komşu karoyu engelliyor", m.Name, d.TX, d.TY)
+				}
 			}
 		}
-	}
-	if blocking == 0 {
-		t.Error("haritada hiç ağaç/kaya yok")
+		if blocking == 0 {
+			t.Errorf("%s: haritada hiç ağaç/kaya yok", m.Name)
+		}
 	}
 	g := New(nil)
 	for _, d := range g.level.Decor {
@@ -437,7 +440,7 @@ func TestButtonsFitAndDoNotOverlap(t *testing.T) {
 	g.clickTile(0, 0)
 	g.cancel()
 	g.clickTile(0, 0) // yükselt/sat düğmeleri görünsün
-	screens := []Screen{screenMenu, screenHelp, screenPlaying, screenPaused, screenGameOver}
+	screens := []Screen{screenMenu, screenHelp, screenMapSelect, screenPlaying, screenPaused, screenGameOver, screenVictory}
 	for _, sc := range screens {
 		g.screen = sc
 		bs := g.buttons()
@@ -470,8 +473,12 @@ func TestMenuButtonsDriveScreens(t *testing.T) {
 		t.Fatalf("ekran %d: %q düğmesi yok", g.screen, label)
 	}
 	press("Oyna")
-	if g.screen != screenPlaying {
-		t.Fatal("Oyna oyunu başlatmalı")
+	if g.screen != screenMapSelect {
+		t.Fatal("Oyna harita seçimini açmalı")
+	}
+	press(maps[1].Name)
+	if g.screen != screenPlaying || g.mapIndex != 1 || g.money != maps[1].StartMoney {
+		t.Fatal("harita kartı o haritayı başlatmalı")
 	}
 	g.screen = screenPaused
 	press("Devam Et")
@@ -484,12 +491,108 @@ func TestMenuButtonsDriveScreens(t *testing.T) {
 		t.Fatal("can bitince oyun bitmeli")
 	}
 	press("Yeniden Başla")
-	if g.screen != screenPlaying || g.lives != startLives || g.wave != 0 {
-		t.Fatal("yeniden başla oyunu sıfırlamalı")
+	if g.screen != screenPlaying || g.lives != startLives || g.wave != 0 || g.mapIndex != 1 {
+		t.Fatal("yeniden başla aynı haritayı sıfırlamalı")
 	}
 	g.screen = screenPaused
 	press("Çıkış")
 	if !g.quit {
 		t.Fatal("Çıkış oyunu kapatmalı")
+	}
+}
+
+// Haritaların yolları çizim ve oyun kurallarına uymalı (bkz. maps.go).
+func TestMapPathsAreValid(t *testing.T) {
+	outside := func(c [2]int) bool { return !inBounds(c[0], c[1]) }
+	for _, m := range maps {
+		p := m.Path
+		if len(p) < 2 || !outside(p[0]) || !outside(p[len(p)-1]) {
+			t.Errorf("%s: yol harita dışından girip harita dışına çıkmalı", m.Name)
+		}
+		// Yolu karo karo aç; her parça yatay/dikey ve en az 2 karo olmalı.
+		var tiles [][2]int
+		for i := 0; i+1 < len(p); i++ {
+			a, b := p[i], p[i+1]
+			if a[0] != b[0] && a[1] != b[1] {
+				t.Errorf("%s: %v -> %v çapraz", m.Name, a, b)
+				continue
+			}
+			if n := abs(b[0]-a[0]) + abs(b[1]-a[1]); n < 2 {
+				t.Errorf("%s: %v -> %v çok kısa, köşe yayı sığmaz", m.Name, a, b)
+			}
+			dx, dy := sign(b[0]-a[0]), sign(b[1]-a[1])
+			for c := a; c != b; c = [2]int{c[0] + dx, c[1] + dy} {
+				tiles = append(tiles, c)
+			}
+		}
+		// Yolda birbirinden uzak (3+ adım) iki karo yan yana olmamalı:
+		// olursa kollar birleşir ya da yol kendini keser.
+		for i := range tiles {
+			for j := i + 3; j < len(tiles); j++ {
+				a, b := tiles[i], tiles[j]
+				if abs(a[0]-b[0])+abs(a[1]-b[1]) < 2 {
+					t.Errorf("%s: %v ile %v arasında çim kalmıyor", m.Name, a, b)
+				}
+			}
+		}
+		if m.Waves < 1 || m.StartMoney < TowerArrow.BuildCost() || m.HPScale <= 0 {
+			t.Errorf("%s: dalga/altın/zorluk değerleri geçersiz", m.Name)
+		}
+	}
+}
+
+func abs(v int) int { return max(v, -v) }
+
+// Açıklama kartın genişliğine sığmalı.
+func TestMapDescriptionsFitCard(t *testing.T) {
+	for _, m := range maps {
+		w, _ := text.Measure(m.Desc, uiFace, 0)
+		if w*textBody > cardW-24 {
+			t.Errorf("%s: açıklama karta sığmıyor (%v px)", m.Name, w*textBody)
+		}
+	}
+}
+
+func TestMapScalesEnemyHP(t *testing.T) {
+	g := New(nil)
+	g.loadMap(len(maps) - 1)
+	base, scaled := waveSpec(3).EnemyHP, g.waveFor(3).EnemyHP
+	if want := base * maps[len(maps)-1].HPScale; scaled != want {
+		t.Fatalf("can = %v, beklenen %v", scaled, want)
+	}
+}
+
+// Son dalgayı atlatmak haritayı kazandırır; kazanılan haritalar
+// başka haritaya geçince unutulmaz.
+func TestClearingLastWaveWinsMap(t *testing.T) {
+	g := New(nil)
+	g.loadMap(0)
+	g.wave = maps[0].Waves - 1
+	g.startWave()
+	g.toSpawn = 0 // düşman çıkmadan dalga bitsin
+	g.step()
+	if g.screen != screenVictory || !g.cleared[0] {
+		t.Fatalf("ekran = %d, kazanıldı = %v", g.screen, g.cleared[0])
+	}
+	for _, b := range g.buttons() {
+		if b.label == "Sonraki Harita" {
+			b.action()
+		}
+	}
+	if g.screen != screenPlaying || g.mapIndex != 1 || g.wave != 0 {
+		t.Fatal("Sonraki Harita bir sonraki haritayı başlatmalı")
+	}
+	if !g.cleared[0] {
+		t.Fatal("kazanılan harita unutuldu")
+	}
+}
+
+func TestWaveBeforeLastDoesNotWin(t *testing.T) {
+	g := playing()
+	g.startWave()
+	g.toSpawn = 0
+	g.step()
+	if g.screen != screenPlaying || g.waveActive {
+		t.Fatal("ilk dalga bitince oyun sürmeli")
 	}
 }

@@ -61,6 +61,7 @@ type button struct {
 	enabled bool
 	active  bool // basılı görünür (ör. seçili kurma modu)
 	icon    func(dst *ebiten.Image, r image.Rectangle)
+	content func(dst *ebiten.Image, r image.Rectangle) // varsa yazının yerine bu çizilir
 	action  func()
 }
 
@@ -90,6 +91,10 @@ func (g *Game) drawButton(dst *ebiten.Image, b button) {
 	x, y, w, h := float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy())
 	vector.FillRect(dst, x, y, w, h, bg, false)
 	vector.StrokeRect(dst, x+1, y+1, w-2, h-2, 2, border, false)
+	if b.content != nil {
+		b.content(dst, r)
+		return
+	}
 
 	tx := float64(r.Min.X + r.Dx()/2)
 	align := text.AlignCenter
@@ -135,7 +140,7 @@ func (g *Game) buttons() []button {
 	switch g.screen {
 	case screenMenu:
 		return menuButtons(0, []menuItem{
-			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, g.newGame},
+			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
 			{"Nasıl Oynanır?", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
 			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
 		})
@@ -146,15 +151,28 @@ func (g *Game) buttons() []button {
 	case screenPaused:
 		return menuButtons(0, []menuItem{
 			{"Devam Et", []ebiten.Key{ebiten.KeyEnter}, func() { g.screen = screenPlaying }},
-			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR}, g.newGame},
+			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR}, g.restart},
 			{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
 			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
 		})
 	case screenGameOver:
 		return menuButtons(0, []menuItem{
-			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR, ebiten.KeyEnter}, g.newGame},
+			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR, ebiten.KeyEnter}, g.restart},
+			{"Haritalar", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenMapSelect }},
 			{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
 		})
+	case screenVictory:
+		items := []menuItem{}
+		if g.hasNextMap() {
+			next := g.mapIndex + 1
+			items = append(items, menuItem{"Sonraki Harita", []ebiten.Key{ebiten.KeyEnter}, func() { g.loadMap(next) }})
+		}
+		return menuButtons(0, append(items,
+			menuItem{"Haritalar", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenMapSelect }},
+			menuItem{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
+		))
+	case screenMapSelect:
+		return g.mapSelectButtons()
 	}
 	return g.hudButtons()
 }
@@ -278,4 +296,49 @@ type hotkey struct {
 var towerHotkeys = [towerKindCount]hotkey{
 	TowerArrow:  {ebiten.Key1, "1"},
 	TowerCannon: {ebiten.Key2, "2"},
+}
+
+// Harita seçim ekranı: 2 sütunlu kart ızgarası ve altında "Geri".
+const (
+	cardW, cardH = 440, 200
+	cardGap      = 24
+	cardsTop     = 120
+	previewTile  = 10 // önizlemede bir karo kaç piksel
+)
+
+func (g *Game) mapSelectButtons() []button {
+	var bs []button
+	x0 := ScreenWidth/2 - cardW - cardGap/2
+	for i := range maps {
+		x := x0 + (i%2)*(cardW+cardGap)
+		y := cardsTop + (i/2)*(cardH+cardGap)
+		bs = append(bs, button{
+			rect:    image.Rect(x, y, x+cardW, y+cardH),
+			label:   maps[i].Name,
+			keys:    mapHotkeys(i),
+			enabled: true,
+			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawMapCard(dst, i, r) },
+			action:  func() { g.loadMap(i) },
+		})
+	}
+	rows := (len(maps) + 1) / 2
+	y := cardsTop + rows*(cardH+cardGap)
+	x := ScreenWidth/2 - menuBtnW/2
+	return append(bs, button{
+		rect:    image.Rect(x, y, x+menuBtnW, y+menuBtnH),
+		label:   "Geri",
+		keys:    []ebiten.Key{ebiten.KeyBackspace},
+		enabled: true,
+		action:  func() { g.screen = screenMenu },
+	})
+}
+
+// mapHotkeys: ilk dokuz harita 1-9 tuşlarıyla seçilebilir.
+func mapHotkeys(i int) []ebiten.Key {
+	digits := []ebiten.Key{ebiten.Key1, ebiten.Key2, ebiten.Key3, ebiten.Key4,
+		ebiten.Key5, ebiten.Key6, ebiten.Key7, ebiten.Key8, ebiten.Key9}
+	if i < len(digits) {
+		return []ebiten.Key{digits[i]}
+	}
+	return nil
 }

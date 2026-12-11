@@ -17,9 +17,11 @@ type Screen int
 const (
 	screenMenu Screen = iota
 	screenHelp
+	screenMapSelect
 	screenPlaying
 	screenPaused
 	screenGameOver
+	screenVictory
 )
 
 // Game, oyunun tüm durumu. ebiten.Game arayüzünü uygular.
@@ -27,6 +29,8 @@ type Game struct {
 	screen Screen
 	quit   bool // true olunca Update ebiten.Termination döner
 
+	mapIndex    int    // maps içinde oynanan harita
+	cleared     []bool // kazanılmış haritalar (oturum boyunca korunur)
 	level       *Level
 	towers      []*Tower
 	occupied    [GridW][GridH]bool // kule olan kareler (O(1) kontrol)
@@ -56,9 +60,10 @@ type Game struct {
 	message          string
 	messageTimer     int
 
-	art         *assets.Art   // nil olabilir (testler); o zaman Draw bir şey çizmez
-	mapImage    *ebiten.Image // statik harita; bir kez çizilip önbelleğe alınır
-	shadowImage *ebiten.Image // uçanların gölgesi (bir kez oluşturulur)
+	art         *assets.Art     // nil olabilir (testler); o zaman Draw bir şey çizmez
+	mapImage    *ebiten.Image   // statik harita; bir kez çizilip önbelleğe alınır
+	shadowImage *ebiten.Image   // uçanların gölgesi (bir kez oluşturulur)
+	previews    []*ebiten.Image // harita seçim ekranındaki küçük haritalar
 }
 
 var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
@@ -66,24 +71,42 @@ var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
 // New, ana menüde bekleyen yeni bir oyun oluşturur. art, çizim için
 // gereken görsellerdir; sadece mantığı test eden kod nil verebilir.
 func New(art *assets.Art) *Game {
-	level := NewLevel(defaultPath)
-	level.Decorate(decorSeed)
-	return &Game{
-		screen: screenMenu,
-		art:    art,
-		level:  level,
-		money:  startMoney,
-		lives:  startLives,
-	}
+	g := &Game{art: art, cleared: make([]bool, len(maps))}
+	g.loadMap(0)
+	g.screen = screenMenu
+	return g
 }
 
-// newGame, oyunu baştan başlatır ama yüklenmiş/önbelleğe alınmış görselleri korur.
-func (g *Game) newGame() {
-	fresh := New(g.art)
-	fresh.mapImage, fresh.shadowImage = g.mapImage, g.shadowImage
-	fresh.screen = screenPlaying
-	*g = *fresh
+// loadMap, i. haritada sıfırdan bir oyun kurar. Oturum boyunca geçerli
+// olanlar (görseller, kazanılan haritalar) korunur; harita resmi sadece
+// harita değiştiyse yeniden çizilir.
+func (g *Game) loadMap(i int) {
+	def := maps[i]
+	fresh := Game{
+		screen:      screenPlaying,
+		art:         g.art,
+		cleared:     g.cleared,
+		shadowImage: g.shadowImage,
+		previews:    g.previews,
+		mapIndex:    i,
+		level:       def.Level(),
+		money:       def.StartMoney,
+		lives:       startLives,
+	}
+	if i == g.mapIndex {
+		fresh.mapImage = g.mapImage
+	}
+	*g = fresh
 }
+
+// restart, aynı haritayı baştan başlatır.
+func (g *Game) restart() { g.loadMap(g.mapIndex) }
+
+// mapDef, oynanan haritanın tanımı.
+func (g *Game) mapDef() MapDef { return maps[g.mapIndex] }
+
+// hasNextMap, kazanılan haritadan sonra oynanacak bir harita var mı?
+func (g *Game) hasNextMap() bool { return g.mapIndex+1 < len(maps) }
 
 // Update, girdiyi işler ve oyun sürüyorsa dünyayı bir tick ilerletir.
 func (g *Game) Update() error {
@@ -229,11 +252,11 @@ func (g *Game) sellSelected() {
 }
 
 func (g *Game) startWave() {
-	if g.waveActive || g.screen != screenPlaying {
+	if g.waveActive || g.screen != screenPlaying || g.wave >= g.mapDef().Waves {
 		return
 	}
 	g.wave++
-	g.waveSpec = waveSpec(g.wave)
+	g.waveSpec = g.waveFor(g.wave)
 	g.toSpawn = g.waveSpec.Count
 	g.spawnTimer = 0
 	g.waveTicks = 0
@@ -265,7 +288,20 @@ func (g *Game) updateWave() {
 		g.waveActive = false
 		g.money += g.waveSpec.ClearBonus
 		g.showMessage(fmt.Sprintf("Dalga bitti! +%d altın", g.waveSpec.ClearBonus))
+		if g.wave >= g.mapDef().Waves {
+			g.cleared[g.mapIndex] = true
+			g.screen = screenVictory
+			g.building, g.selected = false, nil
+		}
 	}
+}
+
+// waveFor, bu haritada n. dalganın değerleri: ortak zorluk eğrisi
+// (waveSpec) haritanın can çarpanıyla ölçeklenir.
+func (g *Game) waveFor(n int) WaveSpec {
+	w := waveSpec(n)
+	w.EnemyHP *= g.mapDef().HPScale
+	return w
 }
 
 // removeFinished, ölen/kaçan düşmanların sonucunu uygular ve işi

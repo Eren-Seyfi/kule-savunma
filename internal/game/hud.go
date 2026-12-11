@@ -23,10 +23,16 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 		g.drawMenu(dst, "Kule Savunma", "Yolu koru, dalgaları durdur!", nil)
 	case screenHelp:
 		g.drawMenu(dst, "Nasıl Oynanır?", "", helpLines)
+	case screenMapSelect:
+		vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
+		drawText(dst, "Harita Seç", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
 	case screenPaused:
-		g.drawMenu(dst, "Duraklatıldı", fmt.Sprintf("Dalga %d", g.wave), nil)
+		g.drawMenu(dst, "Duraklatıldı",
+			fmt.Sprintf("%s - Dalga %d/%d", g.mapDef().Name, g.wave, g.mapDef().Waves), nil)
 	case screenGameOver:
 		g.drawMenu(dst, "Oyun Bitti", fmt.Sprintf("%d. dalgaya kadar dayandın", g.wave), nil)
+	case screenVictory:
+		g.drawMenu(dst, "Zafer!", fmt.Sprintf("%s kazanıldı, %d can kaldı", g.mapDef().Name, g.lives), nil)
 	}
 	for _, b := range g.buttons() {
 		g.drawButton(dst, b)
@@ -52,6 +58,9 @@ func (g *Game) drawMenu(dst *ebiten.Image, title, subtitle string, lines []strin
 	if lines != nil {
 		w = 720
 	}
+	// Uzun alt yazı kutudan taşmasın.
+	sw, _ := text.Measure(subtitle, uiFace, 0)
+	w = max(w, int(sw*textBody)+4*panelPad)
 	x, y := ScreenWidth/2-w/2, menuTop(n, len(lines))
 	vector.FillRect(dst, float32(x), float32(y), float32(w), float32(h), colPanel, false)
 	vector.StrokeRect(dst, float32(x)+1, float32(y)+1, float32(w)-2, float32(h)-2, 3, colBorder, false)
@@ -93,7 +102,7 @@ func (g *Game) drawPanel(dst *ebiten.Image) {
 		livesClr = colWarn
 	}
 	drawText(dst, fmt.Sprintf("Can %d", g.lives), col1X+176, y, textBody, livesClr, text.AlignStart)
-	drawText(dst, fmt.Sprintf("Dalga %d", g.wave), col1X+296, y, textBody, colText, text.AlignStart)
+	drawText(dst, fmt.Sprintf("Dalga %d/%d", g.wave, g.mapDef().Waves), col1X+284, y, textBody, colText, text.AlignStart)
 
 	g.drawWaveInfo(dst)
 	g.drawSelectionInfo(dst)
@@ -111,8 +120,17 @@ func (g *Game) drawWaveInfo(dst *ebiten.Image) {
 			x, y+2*lineH, textBody, colDim, text.AlignStart)
 		return
 	}
-	next := waveSpec(g.wave + 1)
-	drawText(dst, fmt.Sprintf("Sıradaki: Dalga %d", g.wave+1), x, y, textBody, colGold, text.AlignStart)
+	total := g.mapDef().Waves
+	if g.wave >= total {
+		drawText(dst, "Bütün dalgalar atlatıldı!", x, y, textBody, colGood, text.AlignStart)
+		return
+	}
+	next := g.waveFor(g.wave + 1)
+	title := fmt.Sprintf("Sıradaki: Dalga %d", g.wave+1)
+	if g.wave+1 == total {
+		title += " (son!)"
+	}
+	drawText(dst, title, x, y, textBody, colGold, text.AlignStart)
 	g.drawEnemyLine(dst, next, fmt.Sprintf("%d ×", next.Count), x, y+lineH)
 	drawText(dst, fmt.Sprintf("Can %.0f  ~%.0f sn  +%d altın", next.EnemyHP, next.Duration(g.level.PathLength), next.ClearBonus),
 		x, y+2*lineH, textBody, colDim, text.AlignStart)
@@ -177,4 +195,29 @@ func (g *Game) drawTowerIcon(dst *ebiten.Image, kind TowerKind, r image.Rectangl
 	op.GeoM.Scale(0.5, 0.5)
 	op.GeoM.Translate(float64(r.Min.X+12+16), float64(r.Min.Y+r.Dy()/2-32+28))
 	dst.DrawImage(w, op)
+}
+
+// drawMapCard, harita seçim kartının içeriği: solda küçük harita, sağda
+// zorluk ve bilgiler, altta açıklama.
+func (g *Game) drawMapCard(dst *ebiten.Image, i int, r image.Rectangle) {
+	m := maps[i]
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(float64(r.Min.X+12), float64(r.Min.Y+12))
+	dst.DrawImage(g.mapPreview(i), op)
+
+	x, y := float64(r.Min.X+228), float64(r.Min.Y+12)
+	drawText(dst, m.Name, x, y, textBody, colGold, text.AlignStart)
+	diffClr := map[string]color.Color{"Kolay": colGood, "Orta": colGold, "Zor": colWarn}[m.Difficulty()]
+	drawText(dst, m.Difficulty(), x, y+30, textBody, diffClr, text.AlignStart)
+	drawText(dst, fmt.Sprintf("%d dalga", m.Waves), x, y+60, textBody, colText, text.AlignStart)
+	drawText(dst, fmt.Sprintf("%d altın", m.StartMoney), x, y+86, textBody, colText, text.AlignStart)
+
+	x = float64(r.Min.X + 12)
+	drawText(dst, m.Desc, x, float64(r.Min.Y+134), textBody, colDim, text.AlignStart)
+	if keys := mapHotkeys(i); keys != nil {
+		drawText(dst, fmt.Sprintf("[%d] seç", i+1), x, float64(r.Min.Y+164), textBody, colDim, text.AlignStart)
+	}
+	if g.cleared[i] {
+		drawText(dst, "Kazanıldı!", float64(r.Max.X-12), float64(r.Min.Y+164), textBody, colGood, text.AlignEnd)
+	}
 }

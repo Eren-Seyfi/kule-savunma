@@ -43,7 +43,7 @@ func (g *Game) readInput() {
 		if esc {
 			g.screen = screenPlaying
 		}
-	case screenHelp:
+	case screenHelp, screenMapSelect:
 		if esc {
 			g.screen = screenMenu
 		}
