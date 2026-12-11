@@ -1,0 +1,14 @@
+# Derleme çıktıları
+/kule-savunma
+*.exe
+*.test
+*.out
+
+# Ham asset arşivleri (üçüncü parti paketler, git geçmişine girmesin;
+# kullanılacak görseller açılıp assets/ altına konmalı)
+*.zip
+
+# Editör / işletim sistemi
+.vscode/
+.idea/
+.DS_Store
