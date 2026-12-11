@@ -26,7 +26,9 @@ const tilesPerSec = float64(TileSize) / TPS
 const (
 	spawnInterval   = TPS * 3 / 4 // dalgada iki düşman arası: 0.75 sn
 	messageDuration = TPS * 2     // ekrandaki bildirim: 2 sn
-	impactDuration  = TPS / 3     // çarpma/patlama animasyonu: 0.33 sn
+	impactDuration  = TPS / 3
+	boltTicks       = TPS / 5     // yıldırımın ekranda kalma süresi
+	pulseTicks      = TPS * 2 / 3 // şok dalgasının yayılma süresi     // çarpma/patlama animasyonu: 0.33 sn
 	deathDuration   = TPS * 2 / 3 // ölen düşmanın yerde kalma süresi
 	fireAnimTicks   = TPS / 2     // kulenin atış animasyonu: 0.5 sn
 )

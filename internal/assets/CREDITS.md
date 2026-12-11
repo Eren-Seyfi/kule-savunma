@@ -11,5 +11,9 @@ Ticari kullanım dahil serbesttir, atıf zorunlu değildir.
 | `images/tiles/grass.png` | Spire Tileset 1 — `Tileset/PNGs/Grass Tileset.png` |
 | `images/towers/arrow_*.png` | Spire Tower Pack 1 — `Tower 01` (kaide, Level 01-03 silah/mermi, Impact) |
 | `images/towers/cannon_*.png` | Spire Tower Pack 2 — `Tower 03` (kaide, Level 01-03 silah/mermi/Impact) |
+| `images/towers/tesla_*.png` | Spire Tower Pack 1 — `Tower 02` (kaide, Level 01-03 silah/Impact; mermi kullanılmadı) |
+| `images/towers/mage_*.png` | Spire Tower Pack 3 — `Tower 05` (kaide, Level 01-03 silah/mermi/Impact) |
+| `images/towers/missile_*.png` | Spire Tower Pack 4 — `Tower 07` (kaide, Level 01-03 silah, Level X mermi/Impact) |
+| `images/towers/shock_*.png` | Spire Tower Pack 4 — `Tower 08` (kaide, Level 01-03 silah; mermi = yayılan halka) |
 | `images/enemies/{leafbug,scorpion,firebug,magma_crab}.png` | Spire Enemy Pack 2 (Ground) — `Spritesheets/*.png` |
 | `images/enemies/{clampbeetle,firewasp,locust,voidbutterfly}.png` | Spire Enemy Pack 1 (Flying) — `Spritesheets/*.png` |

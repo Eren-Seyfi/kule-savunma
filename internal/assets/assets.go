@@ -27,6 +27,9 @@ type Sheet struct {
 
 // Frame, (satır, sütun) karesini alt-görüntü olarak döndürür.
 // Alt-görüntüler kopyalanmaz; aynı dokuyu paylaşır, bu yüzden ucuzdur.
+// Rows, sayfadaki satır sayısı.
+func (s *Sheet) Rows() int { return len(s.rowFrames) }
+
 func (s *Sheet) Frame(row, col int) *ebiten.Image {
 	x, y := col*s.FrameW, row*s.FrameH
 	return s.Image.SubImage(image.Rect(x, y, x+s.FrameW, y+s.FrameH)).(*ebiten.Image)
@@ -71,17 +74,28 @@ const TowerLevels = 3
 
 // Tower, bir kule türünün görselleri. Dizilerin indeksi seviyedir (0 = I).
 type Tower struct {
-	Base        *Sheet              // sütun = seviye
-	Weapons     [TowerLevels]*Sheet // tek satır ateş animasyonu, yukarı bakar
-	Projectiles [TowerLevels]*Sheet // tek satır, yukarı bakar
-	Impacts     [TowerLevels]*Sheet // tek satır çarpma animasyonu
+	Base *Sheet // sütun = seviye; 64×128 ya da 64×192 (uzun kuleler)
+	// Silah, yukarı bakar. Tek satırsa ateş animasyonudur; iki satırsa
+	// 0. satır bekleme döngüsü, 1. satır ateş animasyonudur.
+	Weapons     [TowerLevels]*Sheet
+	Projectiles [TowerLevels]*Sheet // tek satır; olmayabilir (nil)
+	Impacts     [TowerLevels]*Sheet // tek satır çarpma animasyonu; olmayabilir (nil)
+}
+
+// TowerLayout, bir kulenin dosyalarının kare ölçüleri. Paketteki kuleler
+// farklı boyutlarda çizilmiş; yükleyici hepsini bu tabloyla okur.
+type TowerLayout struct {
+	BaseH      int                 // kaide karesinin yüksekliği (genişlik hep 64)
+	Weapon     [TowerLevels]int    // silah karesinin kenarı (kare)
+	Projectile [TowerLevels][2]int // mermi karesi (genişlik, yükseklik); 0 = mermi yok
+	Impact     [TowerLevels]int    // çarpma karesinin kenarı; 0 = çarpma yok
 }
 
 // Art, oyunun tüm görselleri.
 type Art struct {
 	Tiles *Sheet // 64×64 karolu çim/yol karo seti
 
-	Arrow, Cannon Tower
+	Arrow, Cannon, Tesla, Mage, Missile, Shock Tower
 
 	// Yerdekiler
 	Leafbug, Scorpion, Firebug, MagmaCrab Enemy
@@ -93,9 +107,32 @@ type Art struct {
 func Load() (*Art, error) {
 	l := loader{}
 	art := &Art{
-		Tiles:     l.sheet("tiles/grass.png", 64, 64),
-		Arrow:     l.tower("arrow", [TowerLevels]int{8, 15, 22}, 40, 96),
-		Cannon:    l.tower("cannon", [TowerLevels]int{10, 10, 10}, 10, 96),
+		Tiles: l.sheet("tiles/grass.png", 64, 64),
+		Arrow: l.tower("arrow", TowerLayout{
+			BaseH: 128, Weapon: [3]int{96, 96, 96},
+			Projectile: [3][2]int{{8, 40}, {15, 40}, {22, 40}}, Impact: [3]int{64, 64, 64},
+		}),
+		Cannon: l.tower("cannon", TowerLayout{
+			BaseH: 128, Weapon: [3]int{96, 96, 96},
+			Projectile: [3][2]int{{10, 10}, {10, 10}, {10, 10}}, Impact: [3]int{64, 64, 64},
+		}),
+		// Şimşek: mermisi yok, yıldırım kodla çizilir.
+		Tesla: l.tower("tesla", TowerLayout{
+			BaseH: 192, Weapon: [3]int{48, 64, 64}, Impact: [3]int{64, 64, 64},
+		}),
+		Mage: l.tower("mage", TowerLayout{
+			BaseH: 128, Weapon: [3]int{96, 96, 96},
+			Projectile: [3][2]int{{32, 32}, {64, 64}, {96, 96}}, Impact: [3]int{64, 64, 96},
+		}),
+		Missile: l.tower("missile", TowerLayout{
+			BaseH: 128, Weapon: [3]int{64, 64, 64},
+			Projectile: [3][2]int{{32, 32}, {32, 32}, {32, 32}}, Impact: [3]int{64, 64, 64},
+		}),
+		// Şok: "mermi" kuleden yayılan halkadır; çarpması yok.
+		Shock: l.tower("shock", TowerLayout{
+			BaseH: 192, Weapon: [3]int{48, 48, 64},
+			Projectile: [3][2]int{{256, 256}, {320, 320}, {320, 320}},
+		}),
 		Leafbug:   l.enemy("enemies/leafbug.png", 64, 64, AnimWalk, false),
 		Scorpion:  l.enemy("enemies/scorpion.png", 64, 64, AnimWalk, true),
 		Firebug:   l.enemy("enemies/firebug.png", 128, 64, AnimWalk, false),
@@ -136,22 +173,31 @@ func (l *loader) sheet(name string, fw, fh int) *Sheet {
 // tower, "<ad>_base.png", "<ad>_weapon_<n>.png", "<ad>_projectile_<n>.png"
 // ve "<ad>_impact[_<n>].png" dosyalarını yükler. Okçunun tüm seviyeleri
 // aynı çarpma animasyonunu paylaşır (tek dosya).
-func (l *loader) tower(name string, projW [TowerLevels]int, projH, weaponSize int) Tower {
-	t := Tower{Base: l.sheet("towers/"+name+"_base.png", 64, 128)}
-	var shared *Sheet
-	if _, err := files.Open("images/towers/" + name + "_impact.png"); err == nil {
-		shared = l.sheet("towers/"+name+"_impact.png", 64, 64)
-	}
+// tower, "<name>_base.png" ve seviye dosyalarını okur. Mermi ve çarpma
+// görselleri ya tüm seviyelerde ortak ("<name>_impact.png") ya da seviye
+// başına ("<name>_impact_1.png" ...) olabilir.
+func (l *loader) tower(name string, lay TowerLayout) Tower {
+	t := Tower{Base: l.sheet("towers/"+name+"_base.png", 64, lay.BaseH)}
 	for i := range TowerLevels {
 		n := fmt.Sprint(i + 1)
-		t.Weapons[i] = l.sheet("towers/"+name+"_weapon_"+n+".png", weaponSize, weaponSize)
-		t.Projectiles[i] = l.sheet("towers/"+name+"_projectile_"+n+".png", projW[i], projH)
-		t.Impacts[i] = shared
-		if shared == nil {
-			t.Impacts[i] = l.sheet("towers/"+name+"_impact_"+n+".png", 64, 64)
+		t.Weapons[i] = l.sheet("towers/"+name+"_weapon_"+n+".png", lay.Weapon[i], lay.Weapon[i])
+		if p := lay.Projectile[i]; p[0] > 0 {
+			t.Projectiles[i] = l.levelSheet(name+"_projectile", n, p[0], p[1])
+		}
+		if s := lay.Impact[i]; s > 0 {
+			t.Impacts[i] = l.levelSheet(name+"_impact", n, s, s)
 		}
 	}
 	return t
+}
+
+// levelSheet, seviyeye özel dosya varsa onu, yoksa ortak dosyayı okur.
+func (l *loader) levelSheet(base, level string, fw, fh int) *Sheet {
+	name := "towers/" + base + "_" + level + ".png"
+	if _, err := files.Open("images/" + name); err != nil {
+		name = "towers/" + base + ".png"
+	}
+	return l.sheet(name, fw, fh)
 }
 
 func (l *loader) enemy(name string, fw, fh, moveAnim int, sideFacesLeft bool) Enemy {
@@ -171,18 +217,21 @@ func decode(name string) (image.Image, error) {
 	return img, nil
 }
 
-// countFrames, her satırda soldan itibaren kaç dolu (tamamen saydam
-// olmayan) kare olduğunu sayar. İlk boş karede satır biter.
+// countFrames, her satırın animasyon uzunluğunu bulur: son dolu (tamamen
+// saydam olmayan) kareye kadarki kare sayısı. Satır sonundaki boşluk
+// sayılmaz.
 func countFrames(img image.Image, fw, fh int) []int {
 	b := img.Bounds()
 	rows := make([]int, b.Dy()/fh)
 	for r := range rows {
+		// Satırın son dolu karesine kadar say: bazı animasyonlar bilerek
+		// boş karelerle başlar (ör. çarpma parlamasından önceki an), o
+		// boşluklar da animasyonun zamanlamasına dahildir.
 		for c := 0; c < b.Dx()/fw; c++ {
 			cell := image.Rect(c*fw, r*fh, (c+1)*fw, (r+1)*fh).Add(b.Min)
-			if !hasPixels(img, cell) {
-				break
+			if hasPixels(img, cell) {
+				rows[r] = c + 1
 			}
-			rows[r]++
 		}
 	}
 	return rows

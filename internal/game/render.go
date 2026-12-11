@@ -3,6 +3,7 @@ package game
 import (
 	"image/color"
 	"math"
+	"math/rand/v2"
 	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -22,6 +23,7 @@ var (
 	colHPBorder = color.RGBA{20, 10, 10, 255}
 	colHPBack   = color.RGBA{90, 20, 20, 255}
 	colHP       = color.RGBA{80, 230, 80, 255}
+	colHPSlow   = color.RGBA{110, 200, 255, 255}
 	colShadow   = color.RGBA{0, 0, 0, 70}
 	colPathEdge = color.RGBA{189, 106, 98, 255} // karo setindeki yol kenarı
 )
@@ -67,6 +69,12 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			g.drawShadow(screen, e.Pos)
 		}
 	}
+	// Şok dalgası yerde yayılır: kulelerin ve düşmanların altında kalır.
+	for _, fx := range g.effects {
+		if fx.Style == effectPulse {
+			g.drawEffect(screen, fx)
+		}
+	}
 	g.drawSorted(screen)
 	// Uçanlar havada: kulelerin ve yerdekilerin üstünde çizilir.
 	for _, e := range g.enemies {
@@ -78,7 +86,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.drawProjectile(screen, p)
 	}
 	for _, fx := range g.effects {
-		g.drawEffect(screen, fx)
+		if fx.Style != effectPulse {
+			g.drawEffect(screen, fx)
+		}
 	}
 	g.drawRanges(screen)
 
@@ -275,6 +285,14 @@ func (g *Game) towerArt(k TowerKind) *assets.Tower {
 	switch k {
 	case TowerCannon:
 		return &g.art.Cannon
+	case TowerTesla:
+		return &g.art.Tesla
+	case TowerMage:
+		return &g.art.Mage
+	case TowerMissile:
+		return &g.art.Missile
+	case TowerShock:
+		return &g.art.Shock
 	default:
 		return &g.art.Arrow
 	}
@@ -311,15 +329,31 @@ func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
 	op.ColorScale.ScaleAlpha(alpha)
 	screen.DrawImage(art.Base.Frame(0, t.Level), op)
 
-	// Silah: atıştan sonra animasyon bir kez oynar, sonra 0. karede bekler.
 	weapon := art.Weapons[t.Level]
-	n := weapon.Frames(0)
-	frame := 0
-	if t.FireAge < fireAnimTicks {
-		frame = t.FireAge * n / fireAnimTicks
-	}
+	row, frame := weaponFrame(t, weapon)
 	// Sprite yukarı bakıyor; açı 0 sağı gösterdiği için +90° döndürüyoruz.
-	drawSprite(screen, weapon.Frame(0, frame), t.WeaponPos(), t.Angle+math.Pi/2, 1, false, alpha)
+	angle := 0.0
+	if t.Kind.Spec().AimsWeapon {
+		angle = t.Angle + math.Pi/2
+	}
+	drawSprite(screen, weapon.Frame(row, frame), t.WeaponPos(), angle, 1, false, alpha)
+}
+
+// weaponFrame, silahın o anki karesi. Paketteki silahlar üç türlü:
+//   - iki satırlı (kristal, rün): 0. satır bekleme döngüsü, ateşte 1. satır;
+//   - tek satırlı ve dönmeyen (şok piramidi): sürekli döngü;
+//   - tek satırlı ve dönen (ok, mancınık, füze): atıştan sonra bir kez oynar.
+func weaponFrame(t *Tower, w *assets.Sheet) (row, col int) {
+	firing := t.FireAge < fireAnimTicks
+	switch {
+	case w.Rows() >= 2 && firing:
+		return 1, t.FireAge * w.Frames(1) / fireAnimTicks
+	case w.Rows() >= 2, !t.Kind.Spec().AimsWeapon:
+		return 0, (t.Age / animFrameTicks) % w.Frames(0)
+	case firing:
+		return 0, t.FireAge * w.Frames(0) / fireAnimTicks
+	}
+	return 0, 0
 }
 
 func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
@@ -327,7 +361,11 @@ func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
 	face, flip := facing(e.Dir, art.SideFacesLeft)
 	row := assets.EnemyRow(art.MoveAnim, face)
 	col := (e.Age / animFrameTicks) % art.Sheet.Frames(row) // döngü
-	drawSprite(screen, art.Sheet.Frame(row, col), e.HitPos(), 0, 1, flip, 1)
+	var cs ebiten.ColorScale
+	if e.Slowed() {
+		cs.Scale(0.75, 0.9, 1.2, 1) // yavaşlatılmış: buz mavisine çalar
+	}
+	drawSpriteCS(screen, art.Sheet.Frame(row, col), e.HitPos(), 0, 1, flip, cs)
 	drawHPBar(screen, e)
 }
 
@@ -383,21 +421,39 @@ func drawHPBar(screen *ebiten.Image, e *Enemy) {
 	x, y := float32(hp.X)-w/2, float32(hp.Y)-30
 	vector.FillRect(screen, x-1, y-1, w+2, h+2, colHPBorder, false)
 	vector.FillRect(screen, x, y, w, h, colHPBack, false)
-	vector.FillRect(screen, x, y, w*float32(e.HP/e.MaxHP), h, colHP, false)
+	fill := colHP
+	if e.Slowed() {
+		fill = colHPSlow // yavaşlatılanın can çubuğu buz mavisi
+	}
+	vector.FillRect(screen, x, y, w*float32(e.HP/e.MaxHP), h, fill, false)
 }
 
 func (g *Game) drawProjectile(screen *ebiten.Image, p *Projectile) {
 	sheet := g.towerArt(p.Kind).Projectiles[p.Level]
+	if sheet == nil {
+		return
+	}
 	frame := sheet.Frame(0, (p.Age/animFrameTicks)%sheet.Frames(0))
 	angle := 0.0
-	if p.Kind == TowerArrow {
-		angle = p.Angle + math.Pi/2 // ok sprite'ı yukarı bakıyor
+	if p.Kind.Spec().AimsProjectile {
+		angle = p.Angle + math.Pi/2 // ok/füze sprite'ı yukarı bakıyor
 	}
 	drawSprite(screen, frame, p.Pos, angle, 1, false, 1)
 }
 
 func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
+	switch fx.Style {
+	case effectBolt:
+		drawBolt(screen, fx)
+		return
+	case effectPulse:
+		g.drawPulse(screen, fx)
+		return
+	}
 	sheet := g.towerArt(fx.Kind).Impacts[fx.Level]
+	if sheet == nil {
+		return
+	}
 	n := sheet.Frames(0)
 	col := min(fx.Age*n/impactDuration, n-1)
 	// Alan hasarında patlama, hasar alanı kadar büyük görünsün.
@@ -412,6 +468,13 @@ func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
 // ölçekleyerek çizer. Dönüşüm sırası önemli: önce merkezi orijine
 // taşı, sonra çevir/ölçekle/döndür, en son yerine taşı.
 func drawSprite(dst, img *ebiten.Image, pos geom.Vec, angle, scale float64, flipX bool, alpha float32) {
+	var cs ebiten.ColorScale
+	cs.ScaleAlpha(alpha)
+	drawSpriteCS(dst, img, pos, angle, scale, flipX, cs)
+}
+
+// drawSpriteCS, drawSprite'ın renk ölçekli hâli (ör. yavaşlayan düşmanı boyamak için).
+func drawSpriteCS(dst, img *ebiten.Image, pos geom.Vec, angle, scale float64, flipX bool, cs ebiten.ColorScale) {
 	b := img.Bounds()
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
@@ -421,6 +484,59 @@ func drawSprite(dst, img *ebiten.Image, pos geom.Vec, angle, scale float64, flip
 	op.GeoM.Scale(scale, scale)
 	op.GeoM.Rotate(angle)
 	op.GeoM.Translate(pos.X, pos.Y)
-	op.ColorScale.ScaleAlpha(alpha)
+	op.ColorScale = cs
 	dst.DrawImage(img, op)
+}
+
+// Şimşek kristalinin seviye renkleri (kaide ve kristalle uyumlu).
+var boltColors = [maxLevel]color.RGBA{
+	{150, 230, 255, 255}, // I: buz mavisi
+	{255, 175, 80, 255},  // II: turuncu
+	{215, 255, 90, 255},  // III: sarı-yeşil
+}
+
+// drawBolt, From'dan Pos'a zikzak bir yıldırım çizer: renkli kalın bir
+// parıltı ve üstünde beyaz ince bir çekirdek. Zikzak her 2 tickte bir
+// değişir, böylece yıldırım titrer; ömrü bitirken solar.
+func drawBolt(dst *ebiten.Image, fx *Effect) {
+	seg := fx.Pos.Sub(fx.From)
+	n := max(2, int(seg.Len()/14))
+	normal := geom.Vec{X: -seg.Y, Y: seg.X}.Normalize()
+	rng := rand.New(rand.NewPCG(uint64(fx.From.X*131+fx.Pos.Y*7), uint64(fx.Age/2)))
+
+	var path vector.Path
+	path.MoveTo(float32(fx.From.X), float32(fx.From.Y))
+	for i := 1; i < n; i++ {
+		p := fx.From.Add(seg.Scale(float64(i) / float64(n))).Add(normal.Scale((rng.Float64() - 0.5) * 18))
+		path.LineTo(float32(p.X), float32(p.Y))
+	}
+	path.LineTo(float32(fx.Pos.X), float32(fx.Pos.Y))
+
+	fade := 1 - float32(fx.Age)/float32(boltTicks)
+	stroke := func(width float32, clr color.RGBA, alpha float32) {
+		op := &vector.DrawPathOptions{AntiAlias: true}
+		op.ColorScale.ScaleWithColor(clr)
+		op.ColorScale.ScaleAlpha(alpha * fade)
+		vector.StrokePath(dst, &path, &vector.StrokeOptions{Width: width, LineJoin: vector.LineJoinRound}, op)
+	}
+	stroke(6, boltColors[fx.Level], 0.55)
+	stroke(2, color.RGBA{255, 255, 255, 255}, 1)
+}
+
+// drawPulse, şok kulesinin dalgası: paketteki genişleyen halka
+// animasyonu, kulenin menzili kadar büyütülür; altında solan bir alan.
+func (g *Game) drawPulse(dst *ebiten.Image, fx *Effect) {
+	t := float32(fx.Age) / float32(pulseTicks)
+	cx, cy := float32(fx.Pos.X), float32(fx.Pos.Y)
+	vector.FillCircle(dst, cx, cy, float32(fx.Radius)*min(1, t*1.5), color.NRGBA{120, 200, 255, uint8(60 * (1 - t))}, true)
+
+	sheet := g.towerArt(fx.Kind).Projectiles[fx.Level]
+	if sheet == nil {
+		return
+	}
+	n := sheet.Frames(0)
+	col := min(fx.Age*n/pulseTicks, n-1)
+	// Halkanın en büyük karesi, karenin ~%90'ını kaplıyor.
+	scale := 2 * fx.Radius / (float64(sheet.FrameW) * 0.9)
+	drawSprite(dst, sheet.Frame(0, col), fx.Pos, 0, scale, false, 0.6)
 }

@@ -7,19 +7,47 @@ import (
 )
 
 // TowerKind, kule türü. Yeni bir kule eklemek için:
-// buraya sabit, towerSpecs'e özellik, input.go'daki towerHotkeys'e tuş,
+// buraya sabit, towerSpecs'e özellik, ui.go'daki towerHotkeys'e tuş,
 // render.go'daki towerArt'a görsel ekle.
 type TowerKind int
 
 const (
-	TowerArrow  TowerKind = iota // hızlı, tek hedef, havayı da vurur
-	TowerCannon                  // yavaş, alan hasarı, sadece yer
+	TowerArrow   TowerKind = iota // hızlı, tek hedef, havayı da vurur
+	TowerCannon                   // yavaş, alan hasarı, sadece yer
+	TowerTesla                    // anında vurur, yakındakilere zincirleme seker
+	TowerMage                     // çok uzun menzil, çok yüksek hasar, yavaş
+	TowerMissile                  // sadece hava; alan hasarlı füze
+	TowerShock                    // çevresine dalga yayar: az hasar + yavaşlatma
 
 	towerKindCount // her zaman en sonda kalmalı
 )
 
 // maxLevel: kulelerin seviye sayısı (I, II, III). Görsel paketiyle aynı.
 const maxLevel = 3
+
+// attackKind, kulenin nasıl saldırdığı.
+type attackKind int
+
+const (
+	attackBullet attackKind = iota // hedefe uçan mermi (alan hasarlı olabilir)
+	attackChain                    // anında vuran, düşmandan düşmana seken yıldırım
+	attackPulse                    // kulenin çevresindeki herkesi etkileyen dalga
+)
+
+// hitMask, kulenin hangi düşmanlara hasar verebildiği (bit maskesi).
+type hitMask uint8
+
+const (
+	hitGround hitMask = 1 << iota
+	hitAir
+	hitBoth = hitGround | hitAir
+)
+
+// Zincir yıldırımın sekme kuralları.
+const (
+	chainRange   = 1.6 * TileSize // bir sonraki hedef en çok bu kadar uzakta olabilir
+	chainFalloff = 0.75           // her sekmede hasar bu oranla azalır
+)
 
 // TowerLevel, bir kulenin tek bir seviyedeki değerleri.
 type TowerLevel struct {
@@ -28,21 +56,32 @@ type TowerLevel struct {
 	Cooldown int     // atışlar arası tick (TPS = 1 saniye)
 	Damage   float64
 	Splash   float64 // alan hasarı yarıçapı (piksel); 0 ise tek hedef
+
+	Chain     int     // zincir: en çok kaç düşmana seker (ilk hedef dahil)
+	Slow      float64 // yavaşlatma: düşman hızı bu oranla çarpılır (0 = yok)
+	SlowTicks int     // yavaşlatmanın süresi
 }
 
 // TowerSpec, bir kule türünün sabit özellikleri.
 type TowerSpec struct {
 	Name        string
-	BulletSpeed float64 // piksel / tick
-	HitsAir     bool    // uçan düşmanları vurabilir mi?
-	Levels      [maxLevel]TowerLevel
+	Desc        string // panelde görünen kısa açıklama
+	Attack      attackKind
+	Hits        hitMask
+	BulletSpeed float64 // piksel / tick (sadece attackBullet)
+
+	AimsWeapon     bool // silah hedefe döner (kristal/piramit dönmez)
+	AimsProjectile bool // mermi uçuş yönüne döner (ok, füze)
+
+	Levels [maxLevel]TowerLevel
 }
 
 // Dizi (map değil): indeksler sabit, sıralı gezilir ve derleyici
 // eksik/fazla eleman sayısını yakalar. Mesafeler karo cinsinden yazılır.
 var towerSpecs = [towerKindCount]TowerSpec{
 	TowerArrow: {
-		Name: "Okçu", BulletSpeed: 11 * tilesPerSec, HitsAir: true,
+		Name: "Okçu", Desc: "Hızlı atış, yer + hava",
+		Hits: hitBoth, BulletSpeed: 11 * tilesPerSec, AimsWeapon: true, AimsProjectile: true,
 		Levels: [maxLevel]TowerLevel{
 			{Cost: 50, Range: 3 * TileSize, Cooldown: 24, Damage: 10},
 			{Cost: 60, Range: 3.5 * TileSize, Cooldown: 20, Damage: 16},
@@ -50,11 +89,48 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerCannon: {
-		Name: "Mancınık", BulletSpeed: 6.5 * tilesPerSec,
+		Name: "Mancınık", Desc: "Alan hasarı, sadece yer",
+		Hits: hitGround, BulletSpeed: 6.5 * tilesPerSec, AimsWeapon: true,
 		Levels: [maxLevel]TowerLevel{
 			{Cost: 100, Range: 2.5 * TileSize, Cooldown: 70, Damage: 22, Splash: 1.125 * TileSize},
 			{Cost: 110, Range: 2.75 * TileSize, Cooldown: 62, Damage: 36, Splash: 1.25 * TileSize},
 			{Cost: 170, Range: 3 * TileSize, Cooldown: 54, Damage: 55, Splash: 1.4 * TileSize},
+		},
+	},
+	TowerTesla: {
+		Name: "Şimşek", Desc: "Zincirleme seker, yer + hava",
+		Attack: attackChain, Hits: hitBoth,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 125, Range: 2.75 * TileSize, Cooldown: 54, Damage: 16, Chain: 3},
+			{Cost: 120, Range: 3 * TileSize, Cooldown: 48, Damage: 24, Chain: 4},
+			{Cost: 190, Range: 3.25 * TileSize, Cooldown: 42, Damage: 36, Chain: 5},
+		},
+	},
+	TowerMage: {
+		Name: "Büyücü", Desc: "Çok uzun menzil, ağır vuruş",
+		Hits: hitBoth, BulletSpeed: 10 * tilesPerSec,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 150, Range: 4.5 * TileSize, Cooldown: 100, Damage: 65},
+			{Cost: 160, Range: 5 * TileSize, Cooldown: 90, Damage: 110},
+			{Cost: 260, Range: 5.5 * TileSize, Cooldown: 80, Damage: 180},
+		},
+	},
+	TowerMissile: {
+		Name: "Füze", Desc: "Sadece hava, alan hasarı",
+		Hits: hitAir, BulletSpeed: 8 * tilesPerSec, AimsWeapon: true, AimsProjectile: true,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 90, Range: 3.5 * TileSize, Cooldown: 36, Damage: 18, Splash: 0.9 * TileSize},
+			{Cost: 100, Range: 4 * TileSize, Cooldown: 30, Damage: 28, Splash: 1 * TileSize},
+			{Cost: 160, Range: 4.5 * TileSize, Cooldown: 26, Damage: 44, Splash: 1.15 * TileSize},
+		},
+	},
+	TowerShock: {
+		Name: "Şok", Desc: "Çevresini yavaşlatır",
+		Attack: attackPulse, Hits: hitBoth,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 80, Range: 1.75 * TileSize, Cooldown: 80, Damage: 5, Slow: 0.6, SlowTicks: TPS * 3 / 2},
+			{Cost: 90, Range: 2 * TileSize, Cooldown: 72, Damage: 9, Slow: 0.5, SlowTicks: TPS * 2},
+			{Cost: 150, Range: 2.25 * TileSize, Cooldown: 64, Damage: 15, Slow: 0.4, SlowTicks: TPS * 5 / 2},
 		},
 	},
 }
@@ -65,10 +141,13 @@ func (k TowerKind) Spec() TowerSpec { return towerSpecs[k] }
 // BuildCost, türün kurulum bedeli (I. seviye).
 func (k TowerKind) BuildCost() int { return towerSpecs[k].Levels[0].Cost }
 
-// CanHit, bu türün mermisi düşmana hasar verebilir mi? Hem hedef
-// seçiminde hem alan hasarında kullanılır; kural tek yerde durur.
+// CanHit, bu türün saldırısı düşmana hasar verebilir mi? Hem hedef
+// seçiminde hem alan/zincir/dalga hasarında kullanılır; kural tek yerde durur.
 func (k TowerKind) CanHit(e *Enemy) bool {
-	return !e.Flying() || k.Spec().HitsAir
+	if e.Flying() {
+		return k.Spec().Hits&hitAir != 0
+	}
+	return k.Spec().Hits&hitGround != 0
 }
 
 // Tower, haritaya yerleştirilmiş bir kule.
@@ -79,6 +158,7 @@ type Tower struct {
 	Pos      geom.Vec // karonun merkezi; menzil buradan ölçülür
 	Angle    float64  // silahın baktığı yön (radyan)
 	FireAge  int      // son atıştan beri geçen tick (animasyon için)
+	Age      int      // kurulduğundan beri geçen tick (bekleme animasyonu için)
 	Invested int      // kuruluş + yükseltmelere harcanan toplam altın
 
 	cooldown int
@@ -125,28 +205,40 @@ func (t *Tower) SellValue() int {
 // WeaponPos, silahın (ve merminin çıktığı noktanın) dünya konumu.
 func (t *Tower) WeaponPos() geom.Vec { return t.Pos.Add(geom.Vec{Y: weaponOffsetY}) }
 
-// Update, hedefe döner ve hazırsa ateş eder. Ateş ettiyse yeni mermiyi döndürür.
-func (t *Tower) Update(enemies []*Enemy) *Projectile {
+// Update, hedefe döner ve hazırsa saldırır. Mermi atan kuleler yeni
+// mermiyi, anında etki eden kuleler (zincir, dalga) çizilecek efektleri
+// döndürür; hasarı da kendileri uygular.
+func (t *Tower) Update(enemies []*Enemy) (*Projectile, []*Effect) {
+	t.Age++
 	if t.cooldown > 0 {
 		t.cooldown--
 	}
 	if t.FireAge < fireAnimTicks {
 		t.FireAge++
 	}
-	stats := t.Stats()
+	spec, stats := t.Kind.Spec(), t.Stats()
 
 	target := t.findTarget(enemies, stats.Range)
 	if target == nil {
-		return nil
+		return nil, nil
 	}
-	t.Angle = target.HitPos().Sub(t.WeaponPos()).Angle()
+	if spec.AimsWeapon {
+		t.Angle = target.HitPos().Sub(t.WeaponPos()).Angle()
+	}
 
 	if t.cooldown > 0 {
-		return nil
+		return nil, nil
 	}
 	t.cooldown = stats.Cooldown
 	t.FireAge = 0
-	return newProjectile(t.WeaponPos(), target, t)
+	switch spec.Attack {
+	case attackChain:
+		return nil, t.chain(target, enemies)
+	case attackPulse:
+		return nil, t.pulse(enemies)
+	default:
+		return newProjectile(t.WeaponPos(), target, t), nil
+	}
 }
 
 // findTarget, menzildeki ve vurulabilen en önde giden düşmanı bulur.
@@ -162,4 +254,52 @@ func (t *Tower) findTarget(enemies []*Enemy, rng float64) *Enemy {
 		}
 	}
 	return target
+}
+
+// chain, yıldırımı ilk hedeften başlatıp en yakın vurulmamış düşmana
+// sektirir. Her düşman en çok bir kez vurulur; her sekmede hasar azalır.
+func (t *Tower) chain(first *Enemy, enemies []*Enemy) []*Effect {
+	stats := t.Stats()
+	var fx []*Effect
+	hit := make(map[*Enemy]bool, stats.Chain)
+	from, dmg := t.WeaponPos(), stats.Damage
+	for e := first; e != nil && len(hit) < stats.Chain; e = t.nextInChain(e, enemies, hit) {
+		hit[e] = true
+		to := e.HitPos()
+		e.Hit(dmg)
+		fx = append(fx,
+			&Effect{Style: effectBolt, From: from, Pos: to, Kind: t.Kind, Level: t.Level, Life: boltTicks},
+			&Effect{Style: effectImpact, Pos: to, Kind: t.Kind, Level: t.Level},
+		)
+		from, dmg = to, dmg*chainFalloff
+	}
+	return fx
+}
+
+// nextInChain, from'a chainRange içinde en yakın, vurulabilen ve henüz
+// vurulmamış düşman (yoksa nil).
+func (t *Tower) nextInChain(from *Enemy, enemies []*Enemy, hit map[*Enemy]bool) *Enemy {
+	var next *Enemy
+	best := chainRange
+	for _, e := range enemies {
+		if hit[e] || !e.Active() || !t.Kind.CanHit(e) {
+			continue
+		}
+		if d := e.HitPos().Dist(from.HitPos()); d <= best {
+			best, next = d, e
+		}
+	}
+	return next
+}
+
+// pulse, menzildeki bütün düşmanlara hasar verir ve onları yavaşlatır.
+func (t *Tower) pulse(enemies []*Enemy) []*Effect {
+	stats := t.Stats()
+	for _, e := range enemies {
+		if e.Active() && t.Kind.CanHit(e) && t.Pos.Dist(e.Pos) <= stats.Range {
+			e.Hit(stats.Damage)
+			e.Slow(stats.Slow, stats.SlowTicks)
+		}
+	}
+	return []*Effect{{Style: effectPulse, Pos: t.Pos, Radius: stats.Range, Kind: t.Kind, Level: t.Level, Life: pulseTicks}}
 }

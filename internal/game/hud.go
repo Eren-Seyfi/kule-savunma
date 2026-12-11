@@ -8,6 +8,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
 
 // drawUI, haritanın üstündeki her şeyi çizer: alt panel, bildirim ve
@@ -40,11 +42,12 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 }
 
 var helpLines = []string{
-	"Sol tık / [1] [2]: kule seç, haritaya kur",
+	"Sol tık / [1]-[6]: kule seç, haritaya kur",
 	"Sol tık kuleye: seç  -  [U] yükselt, [S] sat",
 	"Sağ tık / Esc: iptal  -  Esc: menü",
 	"Boşluk: sıradaki dalgayı başlat",
-	"Okçu havayı da vurur, mancınık sadece yeri.",
+	"Mancınık sadece yeri, füze sadece havayı vurur.",
+	"Şimşek zincirleme seker, şok düşmanı yavaşlatır.",
 	"Ağaç ve kayaların üstüne kule kurulamaz.",
 }
 
@@ -152,27 +155,43 @@ func (g *Game) drawEnemyLine(dst *ebiten.Image, w WaveSpec, prefix string, x, y 
 // drawSelectionInfo, 3. sütun: seçili kule, kurma modu ya da ipucu.
 func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 	x, y := float64(col3X), float64(hudTop+panelPad)
+	row := func(n int) float64 { return y + float64(n*(lineH+4)) }
+	hover, hovering := g.hoveredBuildKind()
 	switch {
 	case g.selected != nil:
+		// Alt kısımda Yükselt/Sat düğmeleri var: iki satır.
 		t := g.selected
-		s := t.Stats()
-		drawText(dst, fmt.Sprintf("%s  Seviye %s", t.Kind.Spec().Name, roman(t.Level+1)), x, y, textBody, colGold, text.AlignStart)
-		perSec := float64(TPS) / float64(s.Cooldown)
-		line := fmt.Sprintf("Hasar %.0f  Menzil %.1f  %.1f/sn", s.Damage, s.Range/TileSize, perSec)
-		drawText(dst, line, x, y+lineH+4, textBody, colText, text.AlignStart)
+		drawText(dst, fmt.Sprintf("%s  Seviye %s", t.Kind.Spec().Name, roman(t.Level+1)), x, row(0), textBody, colGold, text.AlignStart)
+		drawText(dst, statLine(t.Kind, t.Level), x, row(1), textBody, colText, text.AlignStart)
+	case hovering:
+		spec := hover.Spec()
+		drawText(dst, fmt.Sprintf("%s  %d altın", spec.Name, hover.BuildCost()), x, row(0), textBody, colGold, text.AlignStart)
+		drawText(dst, spec.Desc, x, row(1), textBody, colText, text.AlignStart)
+		drawText(dst, statLine(hover, 0), x, row(2), textBody, colDim, text.AlignStart)
 	case g.building:
 		spec := g.buildKind.Spec()
-		drawText(dst, spec.Name+" kuruluyor", x, y, textBody, colGold, text.AlignStart)
-		drawText(dst, "Sol tık: kur   Sağ tık: iptal", x, y+lineH+4, textBody, colText, text.AlignStart)
-		target := "Hedef: sadece yer"
-		if spec.HitsAir {
-			target = "Hedef: yer + hava"
-		}
-		drawText(dst, target, x, y+2*(lineH+4), textBody, colDim, text.AlignStart)
+		drawText(dst, spec.Name+" kuruluyor", x, row(0), textBody, colGold, text.AlignStart)
+		drawText(dst, "Sol tık: kur   Sağ tık: iptal", x, row(1), textBody, colText, text.AlignStart)
+		drawText(dst, spec.Desc, x, row(2), textBody, colDim, text.AlignStart)
 	default:
-		drawText(dst, "Kuleye tıkla: seç", x, y+lineH+4, textBody, colDim, text.AlignStart)
-		drawText(dst, "Esc: menü", x, y+2*(lineH+4), textBody, colDim, text.AlignStart)
+		drawText(dst, "Kuleye tıkla: seç", x, row(1), textBody, colDim, text.AlignStart)
+		drawText(dst, "Esc: menü", x, row(2), textBody, colDim, text.AlignStart)
 	}
+}
+
+// statLine, kulenin bir seviyedeki değerlerini tek satırda özetler; her
+// saldırı türü kendi önemli değerini gösterir.
+func statLine(k TowerKind, level int) string {
+	s := k.Spec().Levels[level]
+	rng := s.Range / TileSize
+	perSec := float64(TPS) / float64(s.Cooldown)
+	switch k.Spec().Attack {
+	case attackChain:
+		return fmt.Sprintf("Hasar %.0f ×%d  Menzil %.1f", s.Damage, s.Chain, rng)
+	case attackPulse:
+		return fmt.Sprintf("Yavaş %%%.0f %.1fsn  Menzil %.1f", (1-s.Slow)*100, float64(s.SlowTicks)/TPS, rng)
+	}
+	return fmt.Sprintf("Hasar %.0f  Menzil %.1f  %.1f/sn", s.Damage, rng, perSec)
 }
 
 func roman(n int) string {
@@ -180,21 +199,49 @@ func roman(n int) string {
 }
 
 // drawTowerIcon, kule düğmesinin solundaki küçük kule resmi.
-func (g *Game) drawTowerIcon(dst *ebiten.Image, kind TowerKind, r image.Rectangle) {
+// drawBuildButton, kurma düğmesinin içi: üstte kulenin küçük resmi,
+// sol üstte tuşu, altta bedeli.
+func (g *Game) drawBuildButton(dst *ebiten.Image, kind TowerKind, r image.Rectangle, enabled bool) {
+	alpha := float32(1)
+	if !enabled {
+		alpha = 0.4
+	}
+	g.drawTowerIcon(dst, kind, image.Pt(r.Min.X+r.Dx()/2, r.Min.Y+4), alpha)
+
+	fg, cost := color.Color(colText), color.Color(colGold)
+	if !enabled {
+		fg, cost = colDim, colDim
+	}
+	drawText(dst, towerHotkeys[kind].label, float64(r.Min.X+5), float64(r.Min.Y+3), 1, fg, text.AlignStart)
+	drawText(dst, fmt.Sprint(kind.BuildCost()), float64(r.Min.X+r.Dx()/2), float64(r.Max.Y-lineH-3),
+		textBody, cost, text.AlignCenter)
+}
+
+// drawTowerIcon, kulenin silah çevresindeki kısmını yarı boyutta çizer
+// (top: simgenin üst orta noktası). Kaideler farklı boylarda olduğundan
+// hepsi silahın oturduğu noktaya göre hizalanır.
+func (g *Game) drawTowerIcon(dst *ebiten.Image, kind TowerKind, top image.Point, alpha float32) {
 	if g.art == nil {
 		return
 	}
 	art := g.towerArt(kind)
+	// Silahın kaide karesindeki yüksekliği: karo merkezi kaidenin altından
+	// yarım karo yukarıda, silah da ondan weaponOffsetY kadar yukarıda.
+	anchor := art.Base.FrameH - TileSize/2 + weaponOffsetY
+	const above, below = 40, 56 // silahın üstünde/altında gösterilen kısım
+	base := art.Base.Frame(0, 0)
+	b := base.Bounds()
+	crop := base.SubImage(image.Rect(b.Min.X, b.Min.Y+anchor-above, b.Max.X, b.Min.Y+anchor+below)).(*ebiten.Image)
+
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Scale(0.5, 0.5) // 64×128 → 32×64
-	op.GeoM.Translate(float64(r.Min.X+12), float64(r.Min.Y+r.Dy()/2-32))
-	dst.DrawImage(art.Base.Frame(0, 0), op)
-	w := art.Weapons[0].Frame(0, 0)
-	op = &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(-48, -48)
 	op.GeoM.Scale(0.5, 0.5)
-	op.GeoM.Translate(float64(r.Min.X+12+16), float64(r.Min.Y+r.Dy()/2-32+28))
-	dst.DrawImage(w, op)
+	op.GeoM.Translate(float64(top.X-TileSize/4), float64(top.Y))
+	op.ColorScale.ScaleAlpha(alpha)
+	dst.DrawImage(crop, op)
+
+	weapon := art.Weapons[0].Frame(0, 0)
+	pos := geom.Vec{X: float64(top.X), Y: float64(top.Y + above/2)}
+	drawSprite(dst, weapon, pos, 0, 0.5, false, alpha)
 }
 
 // drawMapCard, harita seçim kartının içeriği: solda küçük harita, sağda

@@ -64,14 +64,14 @@ func TestTowerTargetsFurthestEnemyInRange(t *testing.T) {
 	ahead := &Enemy{Pos: tw.Pos.Add(geom.Vec{Y: 40}), traveled: 300}
 	outOfRange := &Enemy{Pos: tw.Pos.Add(geom.Vec{X: 500}), traveled: 900}
 
-	p := tw.Update([]*Enemy{near, ahead, outOfRange})
+	p, _ := tw.Update([]*Enemy{near, ahead, outOfRange})
 	if p == nil {
 		t.Fatal("kule ateş etmedi")
 	}
 	if p.target != ahead {
 		t.Fatal("kule menzildeki en öndeki düşmanı hedeflemeli")
 	}
-	if tw.Update([]*Enemy{ahead}) != nil {
+	if p, _ := tw.Update([]*Enemy{ahead}); p != nil {
 		t.Fatal("bekleme süresi dolmadan ikinci atış yapılmamalı")
 	}
 }
@@ -257,7 +257,7 @@ func TestCannonIgnoresFlyers(t *testing.T) {
 	// Menzilde sadece uçan varsa top ateş etmemeli.
 	tw := NewTower(TowerCannon, 5, 5)
 	air.Pos = tw.Pos
-	if tw.Update([]*Enemy{air}) != nil {
+	if p, _ := tw.Update([]*Enemy{air}); p != nil {
 		t.Error("top uçana ateş etmemeli")
 	}
 }
@@ -679,4 +679,172 @@ func TestMapIDsAreUniqueAndSet(t *testing.T) {
 		}
 		seen[m.ID] = true
 	}
+}
+
+// Hangi kule kimi vurabilir: tek kural CanHit'te.
+func TestTowerTargetMatrix(t *testing.T) {
+	ground := &Enemy{Kind: EnemyLeafbug}
+	air := &Enemy{Kind: EnemyFirewasp}
+	want := map[TowerKind][2]bool{ // {yer, hava}
+		TowerArrow:   {true, true},
+		TowerCannon:  {true, false},
+		TowerTesla:   {true, true},
+		TowerMage:    {true, true},
+		TowerMissile: {false, true},
+		TowerShock:   {true, true},
+	}
+	for k := range towerKindCount {
+		w, ok := want[k]
+		if !ok {
+			t.Errorf("%s: beklenen hedef türü yazılmamış", k.Spec().Name)
+			continue
+		}
+		if got := [2]bool{k.CanHit(ground), k.CanHit(air)}; got != w {
+			t.Errorf("%s: yer/hava = %v, beklenen %v", k.Spec().Name, got, w)
+		}
+	}
+}
+
+// Her kule türünün adı, açıklaması, tuşu ve mantıklı değerleri olmalı.
+func TestTowerSpecsAreComplete(t *testing.T) {
+	for k := range towerKindCount {
+		s := k.Spec()
+		if s.Name == "" || s.Desc == "" || towerHotkeys[k].label == "" {
+			t.Errorf("tür %d: ad/açıklama/tuş eksik", k)
+		}
+		for i, lv := range s.Levels {
+			if lv.Cost <= 0 || lv.Range <= 0 || lv.Cooldown <= 0 {
+				t.Errorf("%s seviye %d: bedel/menzil/bekleme geçersiz", s.Name, i+1)
+			}
+			if i > 0 && lv.Range < s.Levels[i-1].Range {
+				t.Errorf("%s seviye %d: yükseltme menzili küçültmemeli", s.Name, i+1)
+			}
+		}
+		if s.Attack == attackBullet && s.BulletSpeed <= 0 {
+			t.Errorf("%s: mermi hızı yok", s.Name)
+		}
+		if s.Attack == attackChain && s.Levels[0].Chain < 2 {
+			t.Errorf("%s: zincir en az iki hedefe sekmeli", s.Name)
+		}
+	}
+}
+
+func TestTeslaChainsToNearbyEnemiesOnce(t *testing.T) {
+	tw := NewTower(TowerTesla, 5, 5)
+	stats := tw.Stats()
+	at := func(dx float64, traveled float64) *Enemy {
+		return &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos.Add(geom.Vec{X: dx}), HP: 1000, MaxHP: 1000, traveled: traveled}
+	}
+	first := at(TileSize, 500) // en önde: ilk hedef
+	second := at(2*TileSize, 100)
+	third := at(3*TileSize, 50)
+	far := at(3*TileSize+chainRange+1, 10) // zincirin erişemeyeceği kadar uzak
+
+	p, fx := tw.Update([]*Enemy{second, first, third, far})
+	if p != nil {
+		t.Fatal("şimşek mermi atmamalı, anında vurmalı")
+	}
+	dmg := stats.Damage
+	for i, e := range []*Enemy{first, second, third} {
+		if want := 1000 - dmg; e.HP != want {
+			t.Errorf("%d. hedef: can = %v, beklenen %v", i+1, e.HP, want)
+		}
+		dmg *= chainFalloff
+	}
+	if far.HP != 1000 {
+		t.Error("zincir menzili dışındaki düşman vurulmamalı")
+	}
+	if bolts := countStyle(fx, effectBolt); bolts != 3 {
+		t.Errorf("yıldırım sayısı = %d, beklenen 3", bolts)
+	}
+}
+
+func TestTeslaChainStopsAtMaxTargets(t *testing.T) {
+	tw := NewTower(TowerTesla, 5, 5)
+	var enemies []*Enemy
+	for i := range 10 {
+		enemies = append(enemies, &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos.Add(geom.Vec{X: float64(i * 20)}), HP: 1000, MaxHP: 1000})
+	}
+	tw.Update(enemies)
+	hit := 0
+	for _, e := range enemies {
+		if e.HP < 1000 {
+			hit++
+		}
+	}
+	if hit != tw.Stats().Chain {
+		t.Fatalf("%d düşman vuruldu, en çok %d olmalı", hit, tw.Stats().Chain)
+	}
+}
+
+func TestMissileIgnoresGroundEnemies(t *testing.T) {
+	tw := NewTower(TowerMissile, 5, 5)
+	ground := &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos, HP: 100, MaxHP: 100}
+	if p, _ := tw.Update([]*Enemy{ground}); p != nil {
+		t.Fatal("füze yerdekine ateş etmemeli")
+	}
+	air := &Enemy{Kind: EnemyFirewasp, Pos: tw.Pos, HP: 100, MaxHP: 100}
+	if p, _ := tw.Update([]*Enemy{ground, air}); p == nil || p.target != air {
+		t.Fatal("füze uçana ateş etmeli")
+	}
+}
+
+func TestShockPulseDamagesAndSlowsEveryoneInRange(t *testing.T) {
+	tw := NewTower(TowerShock, 5, 5)
+	stats := tw.Stats()
+	in1 := &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos, HP: 100, MaxHP: 100, Speed: 2}
+	in2 := &Enemy{Kind: EnemyFirewasp, Pos: tw.Pos.Add(geom.Vec{X: stats.Range - 1}), HP: 100, MaxHP: 100, Speed: 2}
+	out := &Enemy{Kind: EnemyLeafbug, Pos: tw.Pos.Add(geom.Vec{X: stats.Range + 1}), HP: 100, MaxHP: 100, Speed: 2}
+
+	_, fx := tw.Update([]*Enemy{in1, in2, out})
+	for _, e := range []*Enemy{in1, in2} {
+		if e.HP != 100-stats.Damage || !e.Slowed() {
+			t.Errorf("menzildeki düşman: can = %v, yavaş = %v", e.HP, e.Slowed())
+		}
+	}
+	if out.HP != 100 || out.Slowed() {
+		t.Error("menzil dışındaki etkilenmemeli")
+	}
+	if countStyle(fx, effectPulse) != 1 {
+		t.Error("bir dalga efekti çıkmalı")
+	}
+}
+
+func TestSlowReducesSpeedThenWearsOff(t *testing.T) {
+	l := NewLevel(maps[0].Path)
+	e := NewEnemy(l, WaveSpec{EnemyHP: 10, EnemySpeed: 2})
+	e.Slow(0.5, 3)
+	before := e.Progress()
+	e.Update(l)
+	if got := e.Progress() - before; got != 1 {
+		t.Fatalf("yavaşken adım = %v, beklenen 1", got)
+	}
+	e.Update(l)
+	e.Update(l)
+	before = e.Progress()
+	e.Update(l)
+	if got := e.Progress() - before; got != 2 || e.Slowed() {
+		t.Fatalf("yavaşlık bitince adım = %v (yavaş=%v), beklenen 2", got, e.Slowed())
+	}
+}
+
+// Üst üste yavaşlatma çarpılmaz: en güçlüsü geçerli, süre en uzunu.
+func TestSlowDoesNotStack(t *testing.T) {
+	e := &Enemy{}
+	e.Slow(0.5, 60)
+	e.Slow(0.5, 30)
+	e.Slow(0.7, 90)
+	if e.slowFactor != 0.5 || e.slowTicks != 90 {
+		t.Fatalf("çarpan = %v, süre = %d", e.slowFactor, e.slowTicks)
+	}
+}
+
+func countStyle(fx []*Effect, s effectStyle) int {
+	n := 0
+	for _, f := range fx {
+		if f.Style == s {
+			n++
+		}
+	}
+	return n
 }

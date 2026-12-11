@@ -147,9 +147,11 @@ func (g *Game) step() {
 		e.Update(g.level)
 	}
 	for _, t := range g.towers {
-		if p := t.Update(g.enemies); p != nil {
+		p, fx := t.Update(g.enemies)
+		if p != nil {
 			g.projectiles = append(g.projectiles, p)
 		}
+		g.effects = append(g.effects, fx...)
 	}
 	for _, p := range g.projectiles {
 		if fx := p.Update(g.enemies); fx != nil {

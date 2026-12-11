@@ -57,6 +57,9 @@ type Enemy struct {
 	Age      int     // doğduğundan beri geçen tick (animasyon için)
 	next     int     // sıradaki yol noktasının indeksi
 	traveled float64 // yolda katedilen toplam mesafe (piksel)
+
+	slowFactor float64 // yavaşken hız çarpanı (0..1)
+	slowTicks  int     // yavaşlığın kalan süresi
 }
 
 // NewEnemy, düşmanı yolun başına koyar.
@@ -96,9 +99,15 @@ func (e *Enemy) Update(l *Level) {
 	}
 	e.Age++
 
+	speed := e.Speed
+	if e.slowTicks > 0 {
+		e.slowTicks--
+		speed *= e.slowFactor
+	}
+
 	prev := e.Pos
 	var arrived bool
-	e.Pos, arrived = e.Pos.MoveToward(l.Waypoints[e.next], e.Speed)
+	e.Pos, arrived = e.Pos.MoveToward(l.Waypoints[e.next], speed)
 	step := e.Pos.Sub(prev)
 	e.traveled += step.Len()
 	if step != (geom.Vec{}) {
@@ -127,6 +136,23 @@ func (e *Enemy) Hit(dmg float64) {
 		e.Dead = true
 	}
 }
+
+// Slow, düşmanı ticks boyunca factor hızına düşürür (0.5 = yarı hız).
+// Birden çok şok kulesi aynı düşmanı vurursa etkiler çarpılmaz: en güçlü
+// yavaşlatma geçerli olur, süresi en uzun olana uzar. Böylece düşman
+// asla tamamen durdurulamaz.
+func (e *Enemy) Slow(factor float64, ticks int) {
+	if factor <= 0 || factor >= 1 || ticks <= 0 {
+		return
+	}
+	if e.slowTicks == 0 || factor < e.slowFactor {
+		e.slowFactor = factor
+	}
+	e.slowTicks = max(e.slowTicks, ticks)
+}
+
+// Slowed, düşman şu an yavaşlatılmış mı? (çizimde mavi görünür)
+func (e *Enemy) Slowed() bool { return e.slowTicks > 0 }
 
 // Corpse, ölen düşmanın ölüm animasyonu bitene kadar yerde kalan izi.
 // Oyun mantığına katılmaz (hedef alınmaz, dalga bitişini geciktirmez).

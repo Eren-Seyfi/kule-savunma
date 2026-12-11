@@ -222,20 +222,17 @@ func menuTop(n, lines int) int { return hudTop/2 - menuHeight(n, lines)/2 }
 func (g *Game) hudButtons() []button {
 	var bs []button
 
-	// Kule kurma düğmeleri.
-	const bw, bh = 200, 84
-	for i := range towerKindCount {
-		kind := i
-		x := col1X + int(i)*(bw+panelPad)
-		y := hudTop + 36
+	// Kule kurma düğmeleri: simge + tuş + bedel. Adı ve açıklaması,
+	// üstüne gelince sağ sütunda görünür (drawSelectionInfo).
+	for kind := range towerKindCount {
+		enabled := g.money >= kind.BuildCost() || (g.building && g.buildKind == kind)
 		bs = append(bs, button{
-			rect:    image.Rect(x, y, x+bw, y+bh),
-			label:   fmt.Sprintf("%s [%s]", kind.Spec().Name, towerHotkeys[kind].label),
-			sub:     fmt.Sprintf("%d altın", kind.BuildCost()),
+			rect:    buildButtonRect(kind),
+			label:   kind.Spec().Name,
 			keys:    []ebiten.Key{towerHotkeys[kind].key},
-			enabled: g.money >= kind.BuildCost() || (g.building && g.buildKind == kind),
+			enabled: enabled,
 			active:  g.building && g.buildKind == kind,
-			icon:    func(dst *ebiten.Image, r image.Rectangle) { g.drawTowerIcon(dst, kind, r) },
+			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawBuildButton(dst, kind, r, enabled) },
 			action:  func() { g.toggleBuild(kind) },
 		})
 	}
@@ -294,8 +291,37 @@ type hotkey struct {
 
 // Her kule türünü seçen tuş.
 var towerHotkeys = [towerKindCount]hotkey{
-	TowerArrow:  {ebiten.Key1, "1"},
-	TowerCannon: {ebiten.Key2, "2"},
+	TowerArrow:   {ebiten.Key1, "1"},
+	TowerCannon:  {ebiten.Key2, "2"},
+	TowerTesla:   {ebiten.Key3, "3"},
+	TowerMage:    {ebiten.Key4, "4"},
+	TowerMissile: {ebiten.Key5, "5"},
+	TowerShock:   {ebiten.Key6, "6"},
+}
+
+// Kurma düğmeleri: 1. sütunda yan yana, kaynak satırının altında.
+const (
+	buildBtnW, buildBtnH = 66, 84
+	buildBtnGap          = 4
+)
+
+func buildButtonRect(k TowerKind) image.Rectangle {
+	x := col1X + int(k)*(buildBtnW+buildBtnGap)
+	y := hudTop + 36
+	return image.Rect(x, y, x+buildBtnW, y+buildBtnH)
+}
+
+// hoveredBuildKind, fare bir kurma düğmesinin üstündeyse onun türü.
+func (g *Game) hoveredBuildKind() (TowerKind, bool) {
+	if g.screen != screenPlaying {
+		return 0, false
+	}
+	for k := range towerKindCount {
+		if image.Pt(g.mouseX, g.mouseY).In(buildButtonRect(k)) {
+			return k, true
+		}
+	}
+	return 0, false
 }
 
 // Harita seçim ekranı: 2 sütunlu kart ızgarası ve altında "Geri".

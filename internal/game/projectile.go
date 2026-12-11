@@ -64,17 +64,36 @@ func (p *Projectile) Update(enemies []*Enemy) *Effect {
 	} else {
 		p.target.Hit(p.damage) // ölmüş hedefe Hit etkisizdir
 	}
-	return &Effect{Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}
+	return &Effect{Style: effectImpact, Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}
 }
 
-// Effect, çarpma/patlama gibi kısa süreli görsel efekt.
+// effectStyle, efektin nasıl çizileceği.
+type effectStyle int
+
+const (
+	effectImpact effectStyle = iota // kulenin çarpma animasyonu, Pos'ta
+	effectBolt                      // From'dan Pos'a yıldırım
+	effectPulse                     // Pos merkezli, Radius'a yayılan halka
+)
+
+// Effect, çarpma/patlama gibi kısa süreli görsel efekt. Oyunu etkilemez.
 type Effect struct {
+	Style  effectStyle
 	Pos    geom.Vec
-	Kind   TowerKind // hangi kulenin çarpma animasyonu
+	From   geom.Vec  // sadece effectBolt
+	Kind   TowerKind // hangi kulenin görselleri
 	Level  int
-	Radius float64 // alan hasarı yarıçapı; 0 ise tek hedef vuruşu
+	Radius float64 // alan hasarı / dalga yarıçapı; 0 ise tek hedef vuruşu
+	Life   int     // ömrü (tick); 0 ise impactDuration
 	Age    int
 }
 
-func (fx *Effect) Update()    { fx.Age++ }
-func (fx *Effect) Done() bool { return fx.Age >= impactDuration }
+func (fx *Effect) Update() { fx.Age++ }
+
+func (fx *Effect) Done() bool {
+	life := fx.Life
+	if life == 0 {
+		life = impactDuration
+	}
+	return fx.Age >= life
+}
