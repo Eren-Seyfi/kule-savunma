@@ -25,6 +25,7 @@ var (
 	colHPBack   = color.RGBA{90, 20, 20, 255}
 	colHP       = color.RGBA{80, 230, 80, 255}
 	colHPSlow   = color.RGBA{110, 200, 255, 255}
+	colHPPoison = color.RGBA{150, 230, 60, 255}
 	colWork     = color.RGBA{255, 210, 90, 255} // inşaat ilerleme çubuğu
 	colShadow   = color.RGBA{0, 0, 0, 70}
 	colPathEdge = color.RGBA{189, 106, 98, 255} // karo setindeki yol kenarı
@@ -296,6 +297,10 @@ func (g *Game) towerArt(k TowerKind) *assets.Tower {
 		return &g.art.Missile
 	case TowerShock:
 		return &g.art.Shock
+	case TowerPoison:
+		return &g.art.Poison
+	case TowerBallista:
+		return &g.art.Ballista
 	default:
 		return &g.art.Arrow
 	}
@@ -374,6 +379,9 @@ func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
 	if e.Slowed() {
 		cs.Scale(0.75, 0.9, 1.2, 1) // yavaşlatılmış: buz mavisine çalar
 	}
+	if e.Poisoned() {
+		cs.Scale(0.8, 1.15, 0.7, 1) // zehirli: yeşile çalar
+	}
 	drawSpriteCS(screen, art.Sheet.Frame(row, col), e.HitPos(), 0, enemyScale(e.Kind), flip, cs)
 	drawHPBar(screen, e)
 }
@@ -445,7 +453,10 @@ func drawHPBar(screen *ebiten.Image, e *Enemy) {
 	vector.FillRect(screen, x-1, y-1, w+2, h+2, colHPBorder, false)
 	vector.FillRect(screen, x, y, w, h, colHPBack, false)
 	fill := colHP
-	if e.Slowed() {
+	switch {
+	case e.Poisoned():
+		fill = colHPPoison // zehirlinin can çubuğu zehir yeşili
+	case e.Slowed():
 		fill = colHPSlow // yavaşlatılanın can çubuğu buz mavisi
 	}
 	vector.FillRect(screen, x, y, w*float32(e.HP/e.MaxHP), h, fill, false)
@@ -494,7 +505,11 @@ func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
 	if fx.Radius > 0 {
 		scale = max(1, math.Round(fx.Radius*2/float64(sheet.FrameW)))
 	}
-	drawSprite(screen, sheet.Frame(0, col), fx.Pos, 0, scale, false, 1)
+	var cs ebiten.ColorScale
+	if t := fx.Kind.Spec().ImpactTint; t != [3]float32{} {
+		cs.Scale(t[0], t[1], t[2], 0.85)
+	}
+	drawSpriteCS(screen, sheet.Frame(0, col), fx.Pos, 0, scale, false, cs)
 }
 
 // drawSprite, görüntüyü merkezi pos'a gelecek şekilde döndürüp

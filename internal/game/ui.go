@@ -142,6 +142,7 @@ func (g *Game) buttons() []button {
 		return menuButtons(0, []menuItem{
 			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
 			{"Nasıl Oynanır?", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
+			{g.testModeLabel(), []ebiten.Key{ebiten.KeyT}, func() { g.testMode = !g.testMode }},
 			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
 		})
 	case screenHelp:
@@ -175,6 +176,14 @@ func (g *Game) buttons() []button {
 		return g.mapSelectButtons()
 	}
 	return g.hudButtons()
+}
+
+// testModeLabel, ana menüdeki test modu düğmesinin yazısı.
+func (g *Game) testModeLabel() string {
+	if g.testMode {
+		return "Test Modu: Açık"
+	}
+	return "Test Modu: Kapalı"
 }
 
 type menuItem struct {
@@ -225,7 +234,7 @@ func (g *Game) hudButtons() []button {
 	// Kule kurma düğmeleri: simge + tuş + bedel. Adı ve açıklaması,
 	// üstüne gelince sağ sütunda görünür (drawSelectionInfo).
 	for kind := range towerKindCount {
-		enabled := g.money >= kind.BuildCost() || (g.building && g.buildKind == kind)
+		enabled := g.canAfford(kind.BuildCost()) || (g.building && g.buildKind == kind)
 		bs = append(bs, button{
 			rect:    buildButtonRect(kind),
 			label:   kind.Spec().Name,
@@ -264,7 +273,7 @@ func (g *Game) hudButtons() []button {
 			up.sub = fmt.Sprintf("%.1f sn", float64(t.WorkLeft())/TPS)
 		case t.CanUpgrade():
 			up.sub = fmt.Sprintf("%d altın", t.UpgradeCost())
-			up.enabled = g.money >= t.UpgradeCost()
+			up.enabled = g.canAfford(t.UpgradeCost())
 		}
 		sell := "Sat [S]"
 		if t.Busy() && !t.Upgrading() {
@@ -299,18 +308,20 @@ type hotkey struct {
 
 // Her kule türünü seçen tuş.
 var towerHotkeys = [towerKindCount]hotkey{
-	TowerArrow:   {ebiten.Key1, "1"},
-	TowerCannon:  {ebiten.Key2, "2"},
-	TowerTesla:   {ebiten.Key3, "3"},
-	TowerMage:    {ebiten.Key4, "4"},
-	TowerMissile: {ebiten.Key5, "5"},
-	TowerShock:   {ebiten.Key6, "6"},
+	TowerArrow:    {ebiten.Key1, "1"},
+	TowerCannon:   {ebiten.Key2, "2"},
+	TowerTesla:    {ebiten.Key3, "3"},
+	TowerMage:     {ebiten.Key4, "4"},
+	TowerMissile:  {ebiten.Key5, "5"},
+	TowerShock:    {ebiten.Key6, "6"},
+	TowerPoison:   {ebiten.Key7, "7"},
+	TowerBallista: {ebiten.Key8, "8"},
 }
 
 // Kurma düğmeleri: 1. sütunda yan yana, kaynak satırının altında.
 const (
-	buildBtnW, buildBtnH = 66, 84
-	buildBtnGap          = 4
+	buildBtnW, buildBtnH = 49, 84 // 8 düğme 1. sütuna (col2X'e kadar) sığmalı
+	buildBtnGap          = 3
 )
 
 func buildButtonRect(k TowerKind) image.Rectangle {
@@ -358,6 +369,18 @@ func (g *Game) mapSelectButtons() []button {
 	rows := (len(maps) + 1) / 2
 	y := cardsTop + rows*(cardH+cardGap)
 	x := ScreenWidth/2 - menuBtnW/2
+	if g.testMode {
+		// Test modunda "Geri"nin soluna test haritası düğmesi gelir.
+		x = ScreenWidth/2 + cardGap/2
+		tx := ScreenWidth/2 - cardGap/2 - menuBtnW
+		bs = append(bs, button{
+			rect:    image.Rect(tx, y, tx+menuBtnW, y+menuBtnH),
+			label:   "Test Haritası [T]",
+			keys:    []ebiten.Key{ebiten.KeyT},
+			enabled: true,
+			action:  func() { g.loadMap(testMapIndex) },
+		})
+	}
 	return append(bs, button{
 		rect:    image.Rect(x, y, x+menuBtnW, y+menuBtnH),
 		label:   "Geri",

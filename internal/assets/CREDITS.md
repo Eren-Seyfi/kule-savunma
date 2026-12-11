@@ -15,6 +15,8 @@ Ticari kullanım dahil serbesttir, atıf zorunlu değildir.
 | `images/towers/mage_*.png` | Spire Tower Pack 3 — `Tower 05` (kaide, Level 01-03 silah/mermi/Impact) |
 | `images/towers/missile_*.png` | Spire Tower Pack 4 — `Tower 07` (kaide, Level 01-03 silah, Level X mermi/Impact) |
 | `images/towers/shock_*.png` | Spire Tower Pack 4 — `Tower 08` (kaide, Level 01-03 silah; mermi = yayılan halka) |
+| `images/towers/poison_*.png` | Spire Tower Pack 2 — `Tower 04` (kaide, Level 01-03 silah/mermi/Impact; Impact oyunda yeşile boyanır) |
+| `images/towers/ballista_*.png` | Spire Tower Pack 3 — `Tower 06` (kaide, Level 01-03 silah/mermi, ortak Weapon - Impact) |
 | `images/enemies/{leafbug,scorpion,firebug,magma_crab}.png` | Spire Enemy Pack 2 (Ground) — `Spritesheets/*.png` |
 | `images/enemies/{clampbeetle,firewasp,locust,voidbutterfly}.png` | Spire Enemy Pack 1 (Flying) — `Spritesheets/*.png` |
 | `images/builder/construction.png` | Spire Builder Pack — `Building Animations/PNGs/Tower Construction.png` (inşaat iskelesi, geçiş ve bitiş tozu) |

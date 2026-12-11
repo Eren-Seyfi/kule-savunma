@@ -21,7 +21,45 @@ type MapDef struct {
 
 	Waves      int     // bu kadar dalga atlatılınca bölüm kazanılır
 	StartMoney int     // başlangıç altını
+	StartLives int     // başlangıç canı (0 = startLives)
 	HPScale    float64 // düşman canı çarpanı (zorluk)
+}
+
+// testMapIndex, test haritasının mapIndex değeri. Test haritası maps
+// listesinde değildir: seçim kartlarında, kilit sırasında ve kayıtta
+// yer almaz; sadece test modunda açılır.
+const testMapIndex = -1
+
+// Test haritasında kuleler sıralar hâlinde durur: her seviye bir sıra,
+// her tür bir sütun. Her sıranın hemen altından yol geçer, böylece en
+// kısa menzilli kule de yola yetişir; kaidelerin yukarı taşan kısmı da
+// yola değil çimene denk gelir.
+var (
+	testTowerRows = [maxLevel]int{2, 5, 8} // I, II, III
+	testMap       = MapDef{
+		ID:   "test",
+		Name: "Test Haritası",
+		Desc: "Bütün kuleler, bütün seviyeler.",
+		Path: [][2]int{
+			{-1, 3}, {18, 3}, {18, 6}, {1, 6}, {1, 9}, {20, 9},
+		},
+		Seed:  1,
+		Theme: Theme{Tuft: 0.12, Ground: [3]float32{1, 1, 1}}, // ağaç/kaya yok: her yer boş
+		Waves: 30, StartMoney: 1000, StartLives: 999, HPScale: 1,
+	}
+)
+
+// testTowerTile, test haritasında k türünün level seviyesindeki kulesinin karosu.
+func testTowerTile(k TowerKind, level int) (tx, ty int) {
+	return 2 + 2*int(k), testTowerRows[level]
+}
+
+// mapAt, i. haritanın tanımı (testMapIndex ise test haritası).
+func mapAt(i int) MapDef {
+	if i == testMapIndex {
+		return testMap
+	}
+	return maps[i]
 }
 
 var (

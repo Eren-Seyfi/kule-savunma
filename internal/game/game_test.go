@@ -4,6 +4,8 @@ import (
 	"errors"
 	"image"
 	"math"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -623,7 +625,7 @@ func TestMenuButtonsDriveScreens(t *testing.T) {
 // Haritaların yolları çizim ve oyun kurallarına uymalı (bkz. maps.go).
 func TestMapPathsAreValid(t *testing.T) {
 	outside := func(c [2]int) bool { return !inBounds(c[0], c[1]) }
-	for _, m := range maps {
+	for _, m := range append(slices.Clone(maps), testMap) {
 		p := m.Path
 		if len(p) < 2 || !outside(p[0]) || !outside(p[len(p)-1]) {
 			t.Errorf("%s: yol harita dışından girip harita dışına çıkmalı", m.Name)
@@ -799,12 +801,14 @@ func TestTowerTargetMatrix(t *testing.T) {
 	ground := &Enemy{Kind: EnemyLeafbug}
 	air := &Enemy{Kind: EnemyFirewasp}
 	want := map[TowerKind][2]bool{ // {yer, hava}
-		TowerArrow:   {true, true},
-		TowerCannon:  {true, false},
-		TowerTesla:   {true, true},
-		TowerMage:    {true, true},
-		TowerMissile: {false, true},
-		TowerShock:   {true, true},
+		TowerArrow:    {true, true},
+		TowerCannon:   {true, false},
+		TowerTesla:    {true, true},
+		TowerMage:     {true, true},
+		TowerMissile:  {false, true},
+		TowerShock:    {true, true},
+		TowerPoison:   {true, true},
+		TowerBallista: {true, true},
 	}
 	for k := range towerKindCount {
 		w, ok := want[k]
@@ -1025,5 +1029,234 @@ func TestCancellingConstructionRefundsEverything(t *testing.T) {
 	}
 	if len(g.effects) != 1 || g.effects[0].Style != effectCollapse {
 		t.Fatal("satılan kule yıkılış efekti bırakmalı")
+	}
+}
+
+func TestPoisonDamagesOverTimeAndIgnoresArmor(t *testing.T) {
+	l := testLevel()
+	e := &Enemy{Kind: EnemyArmored, HP: 100, MaxHP: 100, Speed: 0, next: 1}
+	e.Poison(30, TPS)   // saniyede 30, 1 saniye
+	e.Poison(10, 2*TPS) // zayıf zehir güçlüyü ezmez, sadece süreyi uzatır
+	for range TPS {
+		e.Update(l)
+	}
+	if math.Abs(e.HP-70) > 1e-6 {
+		t.Errorf("1 sn sonra can = %v, beklenen 70 (zehir zırhı delmeli)", e.HP)
+	}
+	for range TPS * 3 {
+		e.Update(l)
+	}
+	if e.Poisoned() || math.Abs(e.HP-40) > 1e-6 {
+		t.Errorf("zehir 2 sn sürmeli: can %v, zehirli %v", e.HP, e.Poisoned())
+	}
+}
+
+func TestPoisonCanKill(t *testing.T) {
+	g := New(nil)
+	e := &Enemy{Kind: EnemyLeafbug, HP: 5, MaxHP: 5, Reward: 7, next: 1}
+	e.Poison(60, TPS)
+	g.enemies = []*Enemy{e}
+	money := g.money
+	for range TPS {
+		e.Update(testLevel())
+	}
+	g.removeFinished()
+	if !e.Dead || g.money != money+7 {
+		t.Errorf("zehirle ölen düşman ödül vermeli: ölü %v, altın +%d", e.Dead, g.money-money)
+	}
+}
+
+func TestPoisonTowerPoisonsSplashArea(t *testing.T) {
+	tw := NewTower(TowerPoison, 0, 0)
+	center := geom.Vec{X: 300, Y: 300}
+	target := &Enemy{Kind: EnemyLeafbug, Pos: center, HP: 100, MaxHP: 100}
+	near := &Enemy{Kind: EnemyFirewasp, Pos: center.Add(geom.Vec{Y: flyHeight}), HP: 100, MaxHP: 100}
+	far := &Enemy{Kind: EnemyLeafbug, Pos: center.Add(geom.Vec{X: 4 * TileSize}), HP: 100, MaxHP: 100}
+	p := newProjectile(center, target, tw)
+	p.Update([]*Enemy{target, near, far})
+	if !target.Poisoned() || !near.Poisoned() || far.Poisoned() {
+		t.Errorf("zehirli: hedef %v, yakın uçan %v, uzak %v", target.Poisoned(), near.Poisoned(), far.Poisoned())
+	}
+}
+
+func TestBallistaPiercesALine(t *testing.T) {
+	tw := NewTower(TowerBallista, 0, 0)
+	stats := tw.Stats()
+	from := geom.Vec{X: 100, Y: 100}
+	var line []*Enemy
+	for i := range stats.Pierce + 2 { // hakkından fazla düşman sırada
+		line = append(line, &Enemy{Kind: EnemyLeafbug, Pos: from.Add(geom.Vec{X: float64(40 + i*20)}), HP: 1000, MaxHP: 1000})
+	}
+	aside := &Enemy{Kind: EnemyLeafbug, Pos: from.Add(geom.Vec{X: 80, Y: 2 * TileSize}), HP: 1000, MaxHP: 1000}
+	enemies := append(slices.Clone(line), aside)
+
+	p := newProjectile(from, line[0], tw)
+	for i := 0; !p.Done && i < 1000; i++ {
+		p.Update(enemies)
+	}
+	hit := 0
+	for _, e := range line {
+		switch e.HP {
+		case 1000 - stats.Damage:
+			hit++
+		case 1000:
+		default:
+			t.Errorf("bir düşman birden çok vuruldu: can %v", e.HP)
+		}
+	}
+	if hit != stats.Pierce {
+		t.Errorf("%d düşman vuruldu, beklenen %d (delme hakkı)", hit, stats.Pierce)
+	}
+	if aside.HP != 1000 {
+		t.Error("yolun dışındaki düşman vurulmamalı")
+	}
+}
+
+func TestBallistaBoltStopsAtItsReach(t *testing.T) {
+	tw := NewTower(TowerBallista, 0, 0)
+	from := geom.Vec{X: 100, Y: 100}
+	target := &Enemy{Kind: EnemyLeafbug, Pos: from.Add(geom.Vec{X: 2000}), HP: 10, MaxHP: 10}
+	p := newProjectile(from, target, tw)
+	for i := 0; !p.Done && i < 1000; i++ {
+		p.Update([]*Enemy{target})
+	}
+	if !p.Done || target.HP != 10 {
+		t.Fatalf("ok menzil dışına kadar uçmamalı: bitti %v, can %v", p.Done, target.HP)
+	}
+	if d := p.Pos.Dist(from); math.Abs(d-tw.Stats().Range*pierceReach) > 1e-6 {
+		t.Errorf("ok %v piksel gitti, beklenen %v", d, tw.Stats().Range*pierceReach)
+	}
+}
+
+func testLevel() *Level { return NewLevel(maps[0].Path) }
+
+func TestTestModeGivesUnlimitedGoldAndOpensMaps(t *testing.T) {
+	g := New(nil)
+	g.loadMap(0)
+	g.SetTestMode(true)
+	g.money = 0
+	g.buildKind, g.building = TowerBallista, true
+	tx, ty := firstBuildableTile(t, g)
+	g.tryBuild(tx, ty)
+	tw := g.towerAt(tx, ty)
+	if tw == nil || g.money != 0 {
+		t.Fatalf("test modunda parasız kurulabilmeli ve altın azalmamalı: kule %v, altın %d", tw, g.money)
+	}
+	finishWork(g, tw)
+	g.selected = tw
+	g.upgradeSelected()
+	if !tw.Upgrading() || g.money != 0 {
+		t.Errorf("test modunda parasız yükseltilebilmeli: yükseltiliyor %v, altın %d", tw.Upgrading(), g.money)
+	}
+	for i := range maps {
+		if !g.unlocked(i) {
+			t.Errorf("test modunda %s açık olmalı", maps[i].Name)
+		}
+	}
+}
+
+func TestTestModeDoesNotSaveProgress(t *testing.T) {
+	g := New(nil)
+	saved := false
+	g.UseProgress(save.Progress{}, func(save.Progress) error { saved = true; return nil })
+	g.loadMap(0)
+	g.SetTestMode(true)
+	g.win()
+	g.SetTestMode(false)
+	if saved || g.cleared(0) {
+		t.Error("test modunda kazanılan harita ilerlemeye işlenmemeli")
+	}
+}
+
+func firstBuildableTile(t *testing.T, g *Game) (int, int) {
+	t.Helper()
+	for tx := range GridW {
+		for ty := range GridH {
+			if g.canBuild(tx, ty) {
+				return tx, ty
+			}
+		}
+	}
+	t.Fatal("kurulabilir karo yok")
+	return 0, 0
+}
+
+// Test modu menüde açılır, sonra harita seçilir: yeni harita modu korumalı.
+func TestTestModeSurvivesMapLoadAndRestart(t *testing.T) {
+	g := New(nil)
+	g.SetTestMode(true) // ana menüde
+	g.loadMap(1)        // harita seçimi
+	if !g.testMode {
+		t.Fatal("harita yüklenince test modu kapanmamalı")
+	}
+	g.restart()
+	if !g.testMode {
+		t.Fatal("yeniden başlayınca test modu kapanmamalı")
+	}
+	if !g.canAfford(1_000_000) {
+		t.Error("test modunda her bedel ödenebilmeli")
+	}
+}
+
+func TestTestMapHasEveryTowerAtEveryLevel(t *testing.T) {
+	g := New(nil)
+	g.SetTestMode(true)
+	g.loadMap(testMapIndex)
+	if len(g.towers) != int(towerKindCount)*maxLevel {
+		t.Fatalf("%d kule var, beklenen %d", len(g.towers), int(towerKindCount)*maxLevel)
+	}
+	for k := range towerKindCount {
+		for lvl := range maxLevel {
+			tx, ty := testTowerTile(k, lvl)
+			tw := g.towerAt(tx, ty)
+			if tw == nil || tw.Kind != k || tw.Level != lvl || tw.Busy() {
+				t.Errorf("%s %d. seviye (%d,%d): %+v", k.Spec().Name, lvl+1, tx, ty, tw)
+				continue
+			}
+			if g.level.IsPath(tx, ty) {
+				t.Errorf("%s yolun üstünde", k.Spec().Name)
+			}
+			// En kısa menzilli kule de yola yetişmeli: altındaki karo yol.
+			if !g.level.IsPath(tx, ty+1) {
+				t.Errorf("%s %d. seviye: altından yol geçmiyor", k.Spec().Name, lvl+1)
+			}
+		}
+	}
+	if g.hasNextMap() {
+		t.Error("test haritasından sonra harita olmamalı")
+	}
+	if g.lives != testMap.StartLives {
+		t.Errorf("can = %d, beklenen %d", g.lives, testMap.StartLives)
+	}
+}
+
+func TestTestMapIsOnlyOfferedInTestMode(t *testing.T) {
+	g := New(nil)
+	g.screen = screenMapSelect
+	has := func() bool {
+		for _, b := range g.buttons() {
+			if strings.HasPrefix(b.label, "Test Haritası") {
+				return true
+			}
+		}
+		return false
+	}
+	if has() {
+		t.Error("test modu kapalıyken test haritası görünmemeli")
+	}
+	g.SetTestMode(true)
+	if !has() {
+		t.Error("test modunda test haritası seçilebilmeli")
+	}
+}
+
+func TestWinningTestMapDoesNotSave(t *testing.T) {
+	g := New(nil)
+	saved := false
+	g.UseProgress(save.Progress{}, func(save.Progress) error { saved = true; return nil })
+	g.loadMap(testMapIndex) // test modu kapalı olsa bile
+	g.win()
+	if saved {
+		t.Error("test haritası kayda işlenmemeli")
 	}
 }

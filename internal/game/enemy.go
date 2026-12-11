@@ -143,6 +143,9 @@ type Enemy struct {
 	slowFactor float64 // yavaşken hız çarpanı (0..1)
 	slowTicks  int     // yavaşlığın kalan süresi
 	healTimer  int     // şifacı: bir sonraki iyileştirmeye kalan tick
+
+	poisonDPS   float64 // zehrin saniyelik hasarı
+	poisonTicks int     // zehrin kalan süresi
 }
 
 // NewEnemy, düşmanı yolun başına koyar.
@@ -182,6 +185,14 @@ func (e *Enemy) Update(l *Level) {
 	}
 	e.Age++
 
+	if e.poisonTicks > 0 {
+		e.poisonTicks--
+		e.damage(e.poisonDPS / TPS) // zehir zırhı deler
+		if !e.Active() {
+			return
+		}
+	}
+
 	speed := e.Speed
 	if e.slowTicks > 0 {
 		e.slowTicks--
@@ -216,12 +227,35 @@ func (e *Enemy) Hit(dmg float64) {
 	if armor := e.Kind.Spec().Armor; armor > 0 {
 		dmg = max(dmg-armor, dmg*minArmorDamage)
 	}
+	e.damage(dmg)
+}
+
+// damage, zırhı hesaba katmadan can düşürür.
+func (e *Enemy) damage(dmg float64) {
+	if !e.Active() {
+		return
+	}
 	e.HP -= dmg
 	if e.HP <= 0 {
 		e.HP = 0
 		e.Dead = true
 	}
 }
+
+// Poison, düşmanı ticks boyunca saniyede dps hasarla zehirler. Zehirler
+// üst üste binmez: güçlüsü geçer, süre en uzununa uzar (Slow gibi).
+func (e *Enemy) Poison(dps float64, ticks int) {
+	if dps <= 0 || ticks <= 0 {
+		return
+	}
+	if e.poisonTicks == 0 || dps > e.poisonDPS {
+		e.poisonDPS = dps
+	}
+	e.poisonTicks = max(e.poisonTicks, ticks)
+}
+
+// Poisoned, düşman şu an zehirli mi? (çizimde yeşil görünür)
+func (e *Enemy) Poisoned() bool { return e.poisonTicks > 0 }
 
 // Split, bölünen düşman ölünce yerine çıkan parçalar. Parçalar yolda
 // biraz geride dizilir (üst üste binmesinler) ve kaldığı yerden yürür.

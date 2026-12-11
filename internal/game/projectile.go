@@ -16,29 +16,57 @@ type Projectile struct {
 	speed  float64
 	damage float64
 	splash float64
+
+	poison      float64 // çarpınca alandakileri zehirler (saniyelik hasar)
+	poisonTicks int
+
+	// Delip geçen mermi (attackPierce): hedefi takip etmez, dir yönünde
+	// travel kadar düz gider ve değdiği her düşmanı bir kez vurur.
+	dir    geom.Vec
+	travel float64
+	pierce int
+	hit    map[*Enemy]bool
 }
+
+// Delip geçen merminin kuralları.
+const (
+	pierceRadius = 0.4 * TileSize // mermiye bu kadar yakın düşman vurulur
+	pierceReach  = 1.25           // menzilin bu katı kadar uçar
+)
 
 func newProjectile(from geom.Vec, target *Enemy, t *Tower) *Projectile {
 	stats := t.Stats()
-	return &Projectile{
-		Pos:    from,
-		Kind:   t.Kind,
-		Level:  t.Level,
-		Angle:  target.HitPos().Sub(from).Angle(),
-		target: target,
-		dest:   target.HitPos(),
-		speed:  t.Kind.Spec().BulletSpeed,
-		damage: stats.Damage,
-		splash: stats.Splash,
+	p := &Projectile{
+		Pos:         from,
+		Kind:        t.Kind,
+		Level:       t.Level,
+		Angle:       target.HitPos().Sub(from).Angle(),
+		target:      target,
+		dest:        target.HitPos(),
+		speed:       t.Kind.Spec().BulletSpeed,
+		damage:      stats.Damage,
+		splash:      stats.Splash,
+		poison:      stats.Poison,
+		poisonTicks: stats.PoisonTicks,
 	}
+	if t.Kind.Spec().Attack == attackPierce {
+		p.dir = target.HitPos().Sub(from).Normalize()
+		p.travel = stats.Range * pierceReach
+		p.pierce = stats.Pierce
+		p.hit = make(map[*Enemy]bool, stats.Pierce)
+	}
+	return p
 }
 
-// Update, mermiyi bir tick ilerletir. Hedefe vardıysa çarpma efektini döndürür.
-func (p *Projectile) Update(enemies []*Enemy) *Effect {
+// Update, mermiyi bir tick ilerletir ve çarpma efektlerini döndürür.
+func (p *Projectile) Update(enemies []*Enemy) []*Effect {
 	if p.Done {
 		return nil
 	}
 	p.Age++
+	if p.hit != nil {
+		return p.updatePierce(enemies)
+	}
 	// Hedef yaşıyorsa takip et; öldüyse son bilinen konumuna git.
 	if p.target.Active() {
 		p.dest = p.target.HitPos()
@@ -59,12 +87,39 @@ func (p *Projectile) Update(enemies []*Enemy) *Effect {
 		for _, e := range enemies {
 			if e.Active() && p.Kind.CanHit(e) && e.HitPos().Dist(p.dest) <= p.splash {
 				e.Hit(p.damage)
+				e.Poison(p.poison, p.poisonTicks)
 			}
 		}
 	} else {
 		p.target.Hit(p.damage) // ölmüş hedefe Hit etkisizdir
+		p.target.Poison(p.poison, p.poisonTicks)
 	}
-	return &Effect{Style: effectImpact, Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}
+	return []*Effect{{Style: effectImpact, Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}}
+}
+
+// updatePierce, delip geçen mermiyi düz ilerletir. Bu tick'te değdiği
+// her yeni düşmanı vurur; pierce hakkı ya da yolu bitince yok olur.
+func (p *Projectile) updatePierce(enemies []*Enemy) []*Effect {
+	step := min(p.speed, p.travel)
+	p.Pos = p.Pos.Add(p.dir.Scale(step))
+	p.travel -= step
+
+	var fx []*Effect
+	for _, e := range enemies {
+		if len(p.hit) >= p.pierce {
+			break
+		}
+		if p.hit[e] || !e.Active() || !p.Kind.CanHit(e) || e.HitPos().Dist(p.Pos) > pierceRadius {
+			continue
+		}
+		p.hit[e] = true
+		e.Hit(p.damage)
+		fx = append(fx, &Effect{Style: effectImpact, Pos: e.HitPos(), Kind: p.Kind, Level: p.Level})
+	}
+	if p.travel <= 0 || len(p.hit) >= p.pierce {
+		p.Done = true
+	}
+	return fx
 }
 
 // effectStyle, efektin nasıl çizileceği.

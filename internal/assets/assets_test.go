@@ -69,6 +69,24 @@ func TestFrameLayouts(t *testing.T) {
 		{"towers/shock_projectile_1.png", 256, 256, []int{7}},
 		{"towers/shock_projectile_2.png", 320, 320, []int{12}},
 		{"towers/shock_projectile_3.png", 320, 320, []int{16}},
+		{"towers/poison_base.png", 64, 128, []int{3}},
+		{"towers/poison_weapon_1.png", 128, 128, []int{17}},
+		{"towers/poison_weapon_2.png", 128, 128, []int{17}},
+		{"towers/poison_weapon_3.png", 128, 128, []int{17}},
+		{"towers/poison_projectile_1.png", 8, 8, []int{6}},
+		{"towers/poison_projectile_2.png", 15, 12, []int{6}},
+		{"towers/poison_projectile_3.png", 10, 10, []int{8}},
+		{"towers/poison_impact_1.png", 64, 64, []int{7}}, // 2. kare boş: parlama ile patlama arası
+		{"towers/poison_impact_2.png", 64, 64, []int{7}},
+		{"towers/poison_impact_3.png", 64, 64, []int{7}},
+		{"towers/ballista_base.png", 64, 128, []int{3}},
+		{"towers/ballista_weapon_1.png", 64, 64, []int{6}},
+		{"towers/ballista_weapon_2.png", 96, 96, []int{6}},
+		{"towers/ballista_weapon_3.png", 96, 96, []int{6}},
+		{"towers/ballista_projectile_1.png", 6, 26, []int{3}},
+		{"towers/ballista_projectile_2.png", 8, 34, []int{4}},
+		{"towers/ballista_projectile_3.png", 10, 37, []int{4}},
+		{"towers/ballista_impact.png", 64, 64, []int{5}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -2,6 +2,7 @@
 package main
 
 import (
+	"flag"
 	"log"
 	"os"
 
@@ -13,6 +14,9 @@ import (
 )
 
 func main() {
+	testMode := flag.Bool("test", false, "test modu: sınırsız altın, bütün haritalar açık, ilerleme kaydedilmez")
+	flag.Parse()
+
 	art, err := assets.Load()
 	if err != nil {
 		log.Fatal(err)
@@ -24,6 +28,7 @@ func main() {
 	ebiten.SetTPS(game.TPS)
 
 	g := game.New(art)
+	g.SetTestMode(*testMode)
 	if progress, persist, ok := loadProgress(); ok {
 		g.UseProgress(progress, persist)
 	}

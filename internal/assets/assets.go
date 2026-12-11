@@ -95,7 +95,7 @@ type TowerLayout struct {
 type Art struct {
 	Tiles *Sheet // 64×64 karolu çim/yol karo seti
 
-	Arrow, Cannon, Tesla, Mage, Missile, Shock Tower
+	Arrow, Cannon, Tesla, Mage, Missile, Shock, Poison, Ballista Tower
 
 	// İnşaat (Builder Pack): iskele aşamaları, yıkılış tozu ve inşaatçı.
 	Construction *Sheet // 192×256; satır 0/2/4 = I/II/III. seviye iskelesi (döngü),
@@ -138,6 +138,14 @@ func Load() (*Art, error) {
 		Shock: l.tower("shock", TowerLayout{
 			BaseH: 192, Weapon: [3]int{48, 48, 64},
 			Projectile: [3][2]int{{256, 256}, {320, 320}, {320, 320}},
+		}),
+		Poison: l.tower("poison", TowerLayout{
+			BaseH: 128, Weapon: [3]int{128, 128, 128},
+			Projectile: [3][2]int{{8, 8}, {15, 12}, {10, 10}}, Impact: [3]int{64, 64, 64},
+		}),
+		Ballista: l.tower("ballista", TowerLayout{
+			BaseH: 128, Weapon: [3]int{64, 96, 96},
+			Projectile: [3][2]int{{6, 26}, {8, 34}, {10, 37}}, Impact: [3]int{64, 64, 64},
 		}),
 		Construction: l.sheet("builder/construction.png", 192, 256),
 		Collapse:     l.sheet("builder/collapse.png", 256, 192),

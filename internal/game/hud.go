@@ -42,12 +42,13 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 }
 
 var helpLines = []string{
-	"Sol tık / [1]-[6]: kule seç, haritaya kur",
+	"Sol tık / [1]-[8]: kule seç, haritaya kur",
 	"Sol tık kuleye: seç  -  [U] yükselt, [S] sat",
 	"Sağ tık / Esc: iptal  -  Esc: menü",
 	"Boşluk: sıradaki dalgayı başlat",
 	"Mancınık sadece yeri, füze sadece havayı vurur.",
 	"Şimşek zincirleme seker, şok düşmanı yavaşlatır.",
+	"Zehir zırhı deler; balista sıradakileri deler.",
 	"Kurulan/yükseltilen kule bitene kadar ateş etmez.",
 	"Şifacıyı önce vur. Bölünen, ölünce kıvılcım saçar.",
 	"Her 5. dalgada boss gelir: kaçarsa 5 can götürür.",
@@ -102,7 +103,11 @@ func (g *Game) drawPanel(dst *ebiten.Image) {
 
 	// 1. sütun: kaynaklar (kule düğmeleri buttons()'ta).
 	y := float64(hudTop + panelPad)
-	drawText(dst, fmt.Sprintf("Altın %d", g.money), col1X, y, textBody, colGold, text.AlignStart)
+	if g.testMode {
+		drawText(dst, "Altın sınırsız", col1X, y, textBody, colGood, text.AlignStart)
+	} else {
+		drawText(dst, fmt.Sprintf("Altın %d", g.money), col1X, y, textBody, colGold, text.AlignStart)
+	}
 	livesClr := color.Color(colText)
 	if g.lives <= 5 {
 		livesClr = colWarn

@@ -30,6 +30,10 @@ type Game struct {
 	screen Screen
 	quit   bool // true olunca Update ebiten.Termination döner
 
+	// testMode: denemek için sınırsız altın ve bütün haritalar açık.
+	// Bu modda kazanılan haritalar kayda işlenmez.
+	testMode bool
+
 	mapIndex int // maps içinde oynanan harita
 
 	// Kalıcı ilerleme. saveProgress nil ise (testler) diske yazılmaz.
@@ -83,10 +87,14 @@ func New(art *assets.Art) *Game {
 }
 
 // loadMap, i. haritada sıfırdan bir oyun kurar. Oturum boyunca geçerli
-// olanlar (görseller, kazanılan haritalar) korunur; harita resmi sadece
+// olanlar (görseller, kazanılan haritalar, test modu) korunur; harita resmi sadece
 // harita değiştiyse yeniden çizilir.
 func (g *Game) loadMap(i int) {
-	def := maps[i]
+	def := mapAt(i)
+	lives := startLives
+	if def.StartLives > 0 {
+		lives = def.StartLives
+	}
 	fresh := Game{
 		screen:       screenPlaying,
 		art:          g.art,
@@ -94,15 +102,35 @@ func (g *Game) loadMap(i int) {
 		saveProgress: g.saveProgress,
 		shadowImage:  g.shadowImage,
 		previews:     g.previews,
+		testMode:     g.testMode,
 		mapIndex:     i,
 		level:        def.Level(),
 		money:        def.StartMoney,
-		lives:        startLives,
+		lives:        lives,
 	}
 	if i == g.mapIndex {
 		fresh.mapImage = g.mapImage
 	}
 	*g = fresh
+	if i == testMapIndex {
+		g.placeTestTowers()
+	}
+}
+
+// placeTestTowers, test haritasına her türün her seviyesinden hazır
+// (inşaatı bitmiş) birer kule koyar.
+func (g *Game) placeTestTowers() {
+	for k := range towerKindCount {
+		invested := 0
+		for lvl := range maxLevel {
+			invested += k.Spec().Levels[lvl].Cost
+			tx, ty := testTowerTile(k, lvl)
+			t := NewTower(k, tx, ty)
+			t.Level, t.Invested = lvl, invested
+			g.towers = append(g.towers, t)
+			g.occupied[tx][ty] = true
+		}
+	}
 }
 
 // UseProgress, diskten okunmuş ilerlemeyi yükler. persist, yeni bir
@@ -116,16 +144,29 @@ func (g *Game) cleared(i int) bool { return g.progress.Cleared(maps[i].ID) }
 
 // unlocked, i. harita oynanabilir mi? İlk harita hep açık; diğerleri
 // bir öncekini kazanınca açılır.
-func (g *Game) unlocked(i int) bool { return i == 0 || g.cleared(i-1) }
+func (g *Game) unlocked(i int) bool { return g.testMode || i == 0 || g.cleared(i-1) }
+
+// SetTestMode, test modunu açar ya da kapatır (bkz. testMode).
+func (g *Game) SetTestMode(on bool) { g.testMode = on }
+
+// canAfford, bedel ödenebilir mi? Test modunda her şey ödenebilir.
+func (g *Game) canAfford(cost int) bool { return g.testMode || g.money >= cost }
+
+// spend, bedeli öder. Test modunda altın azalmaz.
+func (g *Game) spend(cost int) {
+	if !g.testMode {
+		g.money -= cost
+	}
+}
 
 // restart, aynı haritayı baştan başlatır.
 func (g *Game) restart() { g.loadMap(g.mapIndex) }
 
 // mapDef, oynanan haritanın tanımı.
-func (g *Game) mapDef() MapDef { return maps[g.mapIndex] }
+func (g *Game) mapDef() MapDef { return mapAt(g.mapIndex) }
 
 // hasNextMap, kazanılan haritadan sonra oynanacak bir harita var mı?
-func (g *Game) hasNextMap() bool { return g.mapIndex+1 < len(maps) }
+func (g *Game) hasNextMap() bool { return g.mapIndex >= 0 && g.mapIndex+1 < len(maps) }
 
 // Update, girdiyi işler ve oyun sürüyorsa dünyayı bir tick ilerletir.
 func (g *Game) Update() error {
@@ -159,9 +200,7 @@ func (g *Game) step() {
 		g.effects = append(g.effects, fx...)
 	}
 	for _, p := range g.projectiles {
-		if fx := p.Update(g.enemies); fx != nil {
-			g.effects = append(g.effects, fx)
-		}
+		g.effects = append(g.effects, p.Update(g.enemies)...)
 	}
 	for _, fx := range g.effects {
 		fx.Update()
@@ -233,11 +272,11 @@ func (g *Game) tryBuild(tx, ty int) {
 		return
 	}
 	cost := g.buildKind.BuildCost()
-	if g.money < cost {
+	if !g.canAfford(cost) {
 		g.showMessage("Yetersiz altın!")
 		return
 	}
-	g.money -= cost
+	g.spend(cost)
 	t := NewTower(g.buildKind, tx, ty)
 	t.StartConstruction()
 	g.towers = append(g.towers, t)
@@ -259,11 +298,11 @@ func (g *Game) upgradeSelected() {
 	if t == nil || !t.CanUpgrade() {
 		return
 	}
-	if g.money < t.UpgradeCost() {
+	if !g.canAfford(t.UpgradeCost()) {
 		g.showMessage("Yetersiz altın!")
 		return
 	}
-	g.money -= t.UpgradeCost()
+	g.spend(t.UpgradeCost())
 	t.Upgrade()
 }
 
@@ -329,6 +368,9 @@ func (g *Game) win() {
 	g.screen = screenVictory
 	g.building, g.selected = false, nil
 
+	if g.testMode || g.mapIndex == testMapIndex {
+		return // test oyunu ilerlemeye sayılmaz
+	}
 	firstWin := !g.cleared(g.mapIndex)
 	if g.progress.Record(g.mapDef().ID, g.lives) && g.saveProgress != nil {
 		if err := g.saveProgress(g.progress); err != nil {

@@ -12,12 +12,14 @@ import (
 type TowerKind int
 
 const (
-	TowerArrow   TowerKind = iota // hızlı, tek hedef, havayı da vurur
-	TowerCannon                   // yavaş, alan hasarı, sadece yer
-	TowerTesla                    // anında vurur, yakındakilere zincirleme seker
-	TowerMage                     // çok uzun menzil, çok yüksek hasar, yavaş
-	TowerMissile                  // sadece hava; alan hasarlı füze
-	TowerShock                    // çevresine dalga yayar: az hasar + yavaşlatma
+	TowerArrow    TowerKind = iota // hızlı, tek hedef, havayı da vurur
+	TowerCannon                    // yavaş, alan hasarı, sadece yer
+	TowerTesla                     // anında vurur, yakındakilere zincirleme seker
+	TowerMage                      // çok uzun menzil, çok yüksek hasar, yavaş
+	TowerMissile                   // sadece hava; alan hasarlı füze
+	TowerShock                     // çevresine dalga yayar: az hasar + yavaşlatma
+	TowerPoison                    // zehir küresi: alanı zehirler, zırhı deler
+	TowerBallista                  // dev ok: yolundaki düşmanları delip geçer
 
 	towerKindCount // her zaman en sonda kalmalı
 )
@@ -32,6 +34,7 @@ const (
 	attackBullet attackKind = iota // hedefe uçan mermi (alan hasarlı olabilir)
 	attackChain                    // anında vuran, düşmandan düşmana seken yıldırım
 	attackPulse                    // kulenin çevresindeki herkesi etkileyen dalga
+	attackPierce                   // düz giden, yolundakileri delip geçen mermi
 )
 
 // hitMask, kulenin hangi düşmanlara hasar verebildiği (bit maskesi).
@@ -60,6 +63,10 @@ type TowerLevel struct {
 	Chain     int     // zincir: en çok kaç düşmana seker (ilk hedef dahil)
 	Slow      float64 // yavaşlatma: düşman hızı bu oranla çarpılır (0 = yok)
 	SlowTicks int     // yavaşlatmanın süresi
+
+	Poison      float64 // zehrin saniyelik hasarı (0 = yok); zırhı deler
+	PoisonTicks int     // zehrin süresi
+	Pierce      int     // delip geçen mermi en çok kaç düşmanı vurur
 }
 
 // TowerSpec, bir kule türünün sabit özellikleri.
@@ -70,8 +77,9 @@ type TowerSpec struct {
 	Hits        hitMask
 	BulletSpeed float64 // piksel / tick (sadece attackBullet)
 
-	AimsWeapon     bool // silah hedefe döner (kristal/piramit dönmez)
-	AimsProjectile bool // mermi uçuş yönüne döner (ok, füze)
+	AimsWeapon     bool       // silah hedefe döner (kristal/piramit dönmez)
+	AimsProjectile bool       // mermi uçuş yönüne döner (ok, füze)
+	ImpactTint     [3]float32 // çarpma görselinin renk çarpanı (R, G, B); sıfırsa boyanmaz
 
 	Levels [maxLevel]TowerLevel
 }
@@ -131,6 +139,26 @@ var towerSpecs = [towerKindCount]TowerSpec{
 			{Cost: 80, Range: 1.75 * TileSize, Cooldown: 80, Damage: 5, Slow: 0.6, SlowTicks: TPS * 3 / 2},
 			{Cost: 90, Range: 2 * TileSize, Cooldown: 72, Damage: 9, Slow: 0.5, SlowTicks: TPS * 2},
 			{Cost: 150, Range: 2.25 * TileSize, Cooldown: 64, Damage: 15, Slow: 0.4, SlowTicks: TPS * 5 / 2},
+		},
+	},
+	TowerPoison: {
+		Name: "Zehir", Desc: "Alanı zehirler, zırhı deler",
+		Hits: hitBoth, BulletSpeed: 6 * tilesPerSec, AimsWeapon: true,
+		ImpactTint: [3]float32{0.55, 1, 0.35}, // paketteki beyaz patlama zehir yeşili olsun
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 110, Range: 2.75 * TileSize, Cooldown: 80, Damage: 6, Splash: 1 * TileSize, Poison: 8, PoisonTicks: TPS * 3},
+			{Cost: 120, Range: 3 * TileSize, Cooldown: 72, Damage: 10, Splash: 1.15 * TileSize, Poison: 14, PoisonTicks: TPS * 3},
+			{Cost: 190, Range: 3.25 * TileSize, Cooldown: 64, Damage: 16, Splash: 1.3 * TileSize, Poison: 22, PoisonTicks: TPS * 4},
+		},
+	},
+	TowerBallista: {
+		Name: "Balista", Desc: "Sıradaki düşmanları deler",
+		Attack: attackPierce, Hits: hitBoth, BulletSpeed: 14 * tilesPerSec,
+		AimsWeapon: true, AimsProjectile: true,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 140, Range: 4 * TileSize, Cooldown: 90, Damage: 40, Pierce: 3},
+			{Cost: 140, Range: 4.5 * TileSize, Cooldown: 80, Damage: 65, Pierce: 4},
+			{Cost: 230, Range: 5 * TileSize, Cooldown: 70, Damage: 100, Pierce: 6},
 		},
 	},
 }
