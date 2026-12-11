@@ -4,9 +4,12 @@ import "github.com/Eren-Seyfi/kule-savunma/internal/geom"
 
 // Projectile, hedefini takip eden mermi.
 type Projectile struct {
-	Pos    geom.Vec
-	Kind   TowerKind
-	Done   bool
+	Pos   geom.Vec
+	Kind  TowerKind
+	Angle float64 // uçuş yönü (radyan); okun çizimi için
+	Age   int     // animasyon için
+	Done  bool
+
 	target *Enemy
 	dest   geom.Vec // hedefin son bilinen konumu
 	speed  float64
@@ -19,6 +22,7 @@ func newProjectile(from geom.Vec, target *Enemy, kind TowerKind) *Projectile {
 	return &Projectile{
 		Pos:    from,
 		Kind:   kind,
+		Angle:  target.Pos.Sub(from).Angle(),
 		target: target,
 		dest:   target.Pos,
 		speed:  spec.BulletSpeed,
@@ -27,18 +31,23 @@ func newProjectile(from geom.Vec, target *Enemy, kind TowerKind) *Projectile {
 	}
 }
 
-// Update, mermiyi bir tick ilerletir. Patlama olduysa efekti döndürür.
+// Update, mermiyi bir tick ilerletir. Hedefe vardıysa çarpma efektini döndürür.
 func (p *Projectile) Update(enemies []*Enemy) *Effect {
 	if p.Done {
 		return nil
 	}
+	p.Age++
 	// Hedef yaşıyorsa takip et; öldüyse son bilinen konumuna git.
 	if p.target.Active() {
 		p.dest = p.target.Pos
 	}
 
+	prev := p.Pos
 	var arrived bool
 	p.Pos, arrived = p.Pos.MoveToward(p.dest, p.speed)
+	if d := p.Pos.Sub(prev); d != (geom.Vec{}) {
+		p.Angle = d.Angle()
+	}
 	if !arrived {
 		return nil
 	}
@@ -50,22 +59,23 @@ func (p *Projectile) Update(enemies []*Enemy) *Effect {
 				e.Hit(p.damage)
 			}
 		}
-		return newExplosion(p.dest, p.splash)
+	} else {
+		p.target.Hit(p.damage) // ölmüş hedefe Hit etkisizdir
 	}
-	p.target.Hit(p.damage) // ölmüş hedefe Hit etkisizdir
-	return nil
+	return newImpact(p.dest, p.Kind, p.splash)
 }
 
-// Effect, patlama halkası gibi kısa süreli görsel efekt.
+// Effect, çarpma/patlama gibi kısa süreli görsel efekt.
 type Effect struct {
-	Pos           geom.Vec
-	Radius        float64
-	Life, MaxLife int
+	Pos    geom.Vec
+	Kind   TowerKind // hangi kulenin çarpma animasyonu
+	Radius float64   // alan hasarı yarıçapı; 0 ise tek hedef vuruşu
+	Age    int
 }
 
-func newExplosion(pos geom.Vec, radius float64) *Effect {
-	return &Effect{Pos: pos, Radius: radius, Life: explosionDuration, MaxLife: explosionDuration}
+func newImpact(pos geom.Vec, kind TowerKind, radius float64) *Effect {
+	return &Effect{Pos: pos, Kind: kind, Radius: radius}
 }
 
-func (fx *Effect) Update()    { fx.Life-- }
-func (fx *Effect) Done() bool { return fx.Life <= 0 }
+func (fx *Effect) Update()    { fx.Age++ }
+func (fx *Effect) Done() bool { return fx.Age >= impactDuration }

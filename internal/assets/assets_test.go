@@ -1,0 +1,50 @@
+package assets
+
+import (
+	"slices"
+	"testing"
+)
+
+// GPU gerektirmeyen kısım: gömülü dosyalar okunabiliyor ve kare
+// düzenleri beklediğimiz gibi mi?
+func TestFrameLayouts(t *testing.T) {
+	tests := []struct {
+		name   string
+		fw, fh int
+		want   []int
+	}{
+		{"enemies/leafbug.png", 64, 64, []int{6, 6, 6, 8, 8, 8, 7, 7, 7}},
+		{"enemies/scorpion.png", 64, 64, []int{8, 8, 8, 8, 8, 8, 8, 8, 8}},
+		{"enemies/firebug.png", 128, 64, []int{6, 6, 6, 8, 8, 8, 11, 11, 11}},
+		{"enemies/magma_crab.png", 64, 64, []int{8, 8, 8, 8, 8, 8, 10, 10, 10}},
+		{"towers/arrow_weapon.png", 96, 96, []int{6}},
+		{"towers/cannon_weapon.png", 96, 96, []int{8}},
+		{"towers/arrow_projectile.png", 8, 40, []int{3}},
+		{"towers/cannon_projectile.png", 10, 10, []int{6}},
+		{"towers/arrow_base.png", 64, 128, []int{3}},
+		{"towers/cannon_base.png", 64, 128, []int{3}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			img, err := decode(tt.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := countFrames(img, tt.fw, tt.fh); !slices.Equal(got, tt.want) {
+				t.Fatalf("kare sayıları = %v, beklenen %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestImpactsHaveFrames(t *testing.T) {
+	for _, name := range []string{"towers/arrow_impact.png", "towers/cannon_impact.png"} {
+		img, err := decode(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := countFrames(img, 64, 64); len(got) != 1 || got[0] < 4 {
+			t.Errorf("%s: kare sayıları = %v", name, got)
+		}
+	}
+}

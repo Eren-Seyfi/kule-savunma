@@ -3,59 +3,103 @@ package game
 import (
 	"image/color"
 	"math"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
+	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
 
-// Tüm renkler tek yerde: paleti değiştirmek oyunun havasını değiştirir.
+// Arayüz renkleri (görsellerin dışında kalan her şey).
 var (
-	colGrassA   = color.RGBA{86, 140, 70, 255}
-	colGrassB   = color.RGBA{78, 130, 64, 255}
-	colPath     = color.RGBA{176, 140, 92, 255}
-	colPathEdge = color.RGBA{140, 106, 66, 255}
 	colHUD      = color.RGBA{30, 30, 40, 255}
 	colOverlay  = color.RGBA{0, 0, 0, 160}
-	colOK       = color.RGBA{255, 255, 255, 60}
+	colOK       = color.RGBA{255, 255, 255, 50}
 	colBad      = color.RGBA{255, 60, 60, 70}
-	colRange    = color.RGBA{255, 255, 255, 90}
-	colStone    = color.RGBA{120, 120, 130, 255}
-	colStoneDk  = color.RGBA{80, 80, 90, 255}
-	colArrow    = color.RGBA{200, 150, 60, 255}
-	colCannon   = color.RGBA{50, 50, 60, 255}
-	colEnemy    = color.RGBA{170, 60, 160, 255}
-	colEnemyDk  = color.RGBA{110, 30, 100, 255}
-	colHPBack   = color.RGBA{60, 0, 0, 255}
+	colRange    = color.RGBA{255, 255, 255, 110}
+	colHPBorder = color.RGBA{20, 10, 10, 255}
+	colHPBack   = color.RGBA{90, 20, 20, 255}
 	colHP       = color.RGBA{80, 230, 80, 255}
-	colWhite    = color.RGBA{255, 255, 255, 255}
-	colBlack    = color.RGBA{0, 0, 0, 255}
-	colBullet   = color.RGBA{255, 230, 120, 255}
-	colBall     = color.RGBA{30, 30, 30, 255}
+)
+
+// animFrameTicks: döngüsel animasyonlarda (yürüme, mermi) bir karenin
+// ekranda kaldığı tick sayısı. 6 tick = saniyede 10 kare.
+const animFrameTicks = 6
+
+// Karo setinde kullanılan karoların (sütun, satır) konumu, 64'lük ızgarada.
+// Yol karoları setteki halka biçimli parçadan alınır.
+var (
+	tileGrass     = [2]int{2, 1}
+	tilePathH     = [2]int{12, 1}
+	tilePathV     = [2]int{11, 2}
+	tileDownRight = [2]int{11, 1} // aşağı ve sağa bağlanan köşe
+	tileDownLeft  = [2]int{14, 1}
+	tileUpRight   = [2]int{11, 4}
+	tileUpLeft    = [2]int{14, 4}
 )
 
 // Draw, ekranı çizer. Durumu değiştirmez; sadece okur.
 func (g *Game) Draw(screen *ebiten.Image) {
+	if g.art == nil {
+		return // görselsiz oyun (testler) çizilemez
+	}
 	screen.DrawImage(g.mapLayer(), nil)
-	g.drawHover(screen)
+	g.drawHoverTile(screen)
 
-	for _, t := range g.towers {
-		drawTower(screen, t)
+	for _, c := range g.corpses {
+		g.drawEnemySprite(screen, c.Kind, c.Pos, c.Dir, assets.AnimDeath, c.Age)
 	}
-	for _, e := range g.enemies {
-		drawEnemy(screen, e)
-	}
+	g.drawSorted(screen)
 	for _, p := range g.projectiles {
-		drawProjectile(screen, p)
+		g.drawProjectile(screen, p)
 	}
 	for _, fx := range g.effects {
-		drawEffect(screen, fx)
+		g.drawEffect(screen, fx)
 	}
+	g.drawHoverRange(screen)
 
 	g.drawHUD(screen)
 }
 
+// drawSorted, kuleleri ve düşmanları yukarıdan aşağıya (Y'ye göre)
+// sıralayıp çizer. Kule kaidesi bir üst karoya taşdığı için, arkadan
+// geçen düşman kulenin altında kalmalıdır ("ressam algoritması").
+func (g *Game) drawSorted(screen *ebiten.Image) {
+	type item struct {
+		y    float64
+		draw func()
+	}
+	items := make([]item, 0, len(g.towers)+len(g.enemies)+1)
+	for _, t := range g.towers {
+		items = append(items, item{t.Pos.Y + TileSize/2, func() { g.drawTower(screen, t, 1) }})
+	}
+	for _, e := range g.enemies {
+		items = append(items, item{e.Pos.Y, func() {
+			g.drawEnemySprite(screen, e.Kind, e.Pos, e.Dir, assets.AnimWalk, e.Age)
+			drawHPBar(screen, e)
+		}})
+	}
+	if ghost := g.ghostTower(); ghost != nil {
+		items = append(items, item{ghost.Pos.Y + TileSize/2, func() { g.drawTower(screen, ghost, 0.5) }})
+	}
+	slices.SortStableFunc(items, func(a, b item) int {
+		switch {
+		case a.y < b.y:
+			return -1
+		case a.y > b.y:
+			return 1
+		}
+		return 0
+	})
+	for _, it := range items {
+		it.draw()
+	}
+}
+
 // mapLayer, değişmeyen haritayı ilk çağrıda bir kez çizer ve saklar.
-// Her karede yüzlerce kareyi yeniden çizmek yerine tek DrawImage yeter.
+// Her karede 220 karoyu yeniden çizmek yerine tek DrawImage yeter.
 func (g *Game) mapLayer() *ebiten.Image {
 	if g.mapImage != nil {
 		return g.mapImage
@@ -63,86 +107,186 @@ func (g *Game) mapLayer() *ebiten.Image {
 	img := ebiten.NewImage(GridW*TileSize, GridH*TileSize)
 	for x := range GridW {
 		for y := range GridH {
-			px, py := float32(x*TileSize), float32(y*TileSize)
+			t := tileGrass
 			if g.level.IsPath(x, y) {
-				vector.FillRect(img, px, py, TileSize, TileSize, colPathEdge, false)
-				vector.FillRect(img, px+2, py+2, TileSize-4, TileSize-4, colPath, false)
-				continue
+				t = pathTile(g.level.Links(x, y))
 			}
-			c := colGrassA
-			if (x+y)%2 == 1 {
-				c = colGrassB
-			}
-			vector.FillRect(img, px, py, TileSize, TileSize, c, false)
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(float64(x*TileSize), float64(y*TileSize))
+			img.DrawImage(g.art.Tiles.Frame(t[1], t[0]), op)
 		}
 	}
 	g.mapImage = img
 	return img
 }
 
-func (g *Game) drawHover(screen *ebiten.Image) {
-	tx, ty := g.hoverTX, g.hoverTY
-	if !inBounds(tx, ty) || g.gameOver {
+// pathTile, bağlantı maskesine uyan yol karosunu seçer.
+func pathTile(links uint8) [2]int {
+	has := func(m uint8) bool { return links&m == m }
+	switch {
+	case has(LinkDown | LinkRight):
+		return tileDownRight
+	case has(LinkDown | LinkLeft):
+		return tileDownLeft
+	case has(LinkUp | LinkRight):
+		return tileUpRight
+	case has(LinkUp | LinkLeft):
+		return tileUpLeft
+	case links&(LinkUp|LinkDown) != 0:
+		return tilePathV
+	}
+	return tilePathH
+}
+
+// --- Fare imleci -------------------------------------------------------
+
+func (g *Game) hoverValid() bool {
+	return inBounds(g.hoverTX, g.hoverTY) && !g.gameOver
+}
+
+// ghostTower, kurulabilecek kareye seçili kulenin yarı saydam önizlemesi.
+func (g *Game) ghostTower() *Tower {
+	if !g.hoverValid() || !g.canBuild(g.hoverTX, g.hoverTY) {
+		return nil
+	}
+	return NewTower(g.selected, g.hoverTX, g.hoverTY)
+}
+
+func (g *Game) drawHoverTile(screen *ebiten.Image) {
+	if !g.hoverValid() {
 		return
 	}
 	c := colBad
-	if g.canBuild(tx, ty) {
+	if g.canBuild(g.hoverTX, g.hoverTY) {
 		c = colOK
-		ctr := tileCenter(tx, ty)
-		vector.StrokeCircle(screen, float32(ctr.X), float32(ctr.Y),
-			float32(g.selected.Spec().Range), 1, colRange, true)
 	}
-	vector.FillRect(screen, float32(tx*TileSize), float32(ty*TileSize), TileSize, TileSize, c, false)
+	vector.FillRect(screen, float32(g.hoverTX*TileSize), float32(g.hoverTY*TileSize),
+		TileSize, TileSize, c, false)
 }
 
-func drawTower(screen *ebiten.Image, t *Tower) {
-	x, y := float32(t.Pos.X), float32(t.Pos.Y)
-	// Taş kaide
-	vector.FillRect(screen, x-12, y-12, 24, 24, colStoneDk, false)
-	vector.FillRect(screen, x-10, y-10, 20, 20, colStone, false)
-
-	// Namlu: hedefe doğru döner
-	bx := x + float32(math.Cos(t.Angle))*14
-	by := y + float32(math.Sin(t.Angle))*14
-	switch t.Kind {
-	case TowerArrow:
-		vector.StrokeLine(screen, x, y, bx, by, 3, colArrow, true)
-		vector.FillCircle(screen, x, y, 6, colArrow, true)
-	case TowerCannon:
-		vector.StrokeLine(screen, x, y, bx, by, 6, colCannon, true)
-		vector.FillCircle(screen, x, y, 8, colCannon, true)
-	}
-}
-
-func drawEnemy(screen *ebiten.Image, e *Enemy) {
-	x := float32(e.Pos.X)
-	y := float32(e.Pos.Y + math.Sin(e.wobble)*1.5) // yürürken hafif zıplama
-	vector.FillCircle(screen, x, y, 9, colEnemyDk, true)
-	vector.FillCircle(screen, x, y, 7, colEnemy, true)
-	// Gözler
-	vector.FillCircle(screen, x-3, y-2, 2.5, colWhite, true)
-	vector.FillCircle(screen, x+3, y-2, 2.5, colWhite, true)
-	vector.FillCircle(screen, x-2.5, y-2, 1, colBlack, true)
-	vector.FillCircle(screen, x+3.5, y-2, 1, colBlack, true)
-	// Can barı
-	const w = 18
-	ratio := float32(e.HP / e.MaxHP)
-	vector.FillRect(screen, x-w/2, y-15, w, 3, colHPBack, false)
-	vector.FillRect(screen, x-w/2, y-15, w*ratio, 3, colHP, false)
-}
-
-func drawProjectile(screen *ebiten.Image, p *Projectile) {
-	x, y := float32(p.Pos.X), float32(p.Pos.Y)
-	if p.Kind == TowerCannon {
-		vector.FillCircle(screen, x, y, 4, colBall, true)
+func (g *Game) drawHoverRange(screen *ebiten.Image) {
+	if !g.hoverValid() || !g.canBuild(g.hoverTX, g.hoverTY) {
 		return
 	}
-	vector.FillCircle(screen, x, y, 2, colBullet, true)
+	ctr := tileCenter(g.hoverTX, g.hoverTY)
+	vector.StrokeCircle(screen, float32(ctr.X), float32(ctr.Y),
+		float32(g.selected.Spec().Range), 2, colRange, true)
 }
 
-func drawEffect(screen *ebiten.Image, fx *Effect) {
-	a := float64(fx.Life) / float64(fx.MaxLife)
-	c := color.RGBA{255, uint8(160 * a), 40, uint8(200 * a)}
-	vector.StrokeCircle(screen, float32(fx.Pos.X), float32(fx.Pos.Y),
-		float32(fx.Radius*(1.2-a*0.4)), 2, c, true)
+// --- Varlıklar ---------------------------------------------------------
+
+// towerArt / enemyArt: oyun türlerini görsellere bağlayan tek yer.
+func (g *Game) towerArt(k TowerKind) *assets.Tower {
+	switch k {
+	case TowerCannon:
+		return &g.art.Cannon
+	default:
+		return &g.art.Arrow
+	}
+}
+
+func (g *Game) enemyArt(k EnemyKind) *assets.Enemy {
+	switch k {
+	case EnemyScorpion:
+		return &g.art.Scorpion
+	case EnemyFirebug:
+		return &g.art.Firebug
+	case EnemyMagmaCrab:
+		return &g.art.MagmaCrab
+	default:
+		return &g.art.Leafbug
+	}
+}
+
+func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
+	art := g.towerArt(t.Kind)
+
+	// Kaide: alt kenarı karonun alt kenarına hizalı, yukarı taşar.
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(float64(t.TX*TileSize), float64((t.TY+1)*TileSize-art.Base.FrameH))
+	op.ColorScale.ScaleAlpha(alpha)
+	screen.DrawImage(art.Base.Frame(0, 0), op) // 0. sütun = seviye I
+
+	// Silah: atıştan sonra animasyon bir kez oynar, sonra 0. karede bekler.
+	n := art.Weapon.Frames(0)
+	frame := 0
+	if t.FireAge < fireAnimTicks {
+		frame = t.FireAge * n / fireAnimTicks
+	}
+	// Sprite yukarı bakıyor; açı 0 sağı gösterdiği için +90° döndürüyoruz.
+	drawSprite(screen, art.Weapon.Frame(0, frame), t.WeaponPos(), t.Angle+math.Pi/2, 1, false, alpha)
+}
+
+func (g *Game) drawEnemySprite(screen *ebiten.Image, kind EnemyKind, pos, dir geom.Vec, anim, age int) {
+	art := g.enemyArt(kind)
+	face, flip := facing(dir, art.SideFacesLeft)
+	row := assets.EnemyRow(anim, face)
+	n := art.Sheet.Frames(row)
+
+	var col int
+	if anim == assets.AnimDeath {
+		col = min(age*n/deathDuration, n-1) // bir kez oynar, son karede kalır
+	} else {
+		col = (age / animFrameTicks) % n // döngü
+	}
+	drawSprite(screen, art.Sheet.Frame(row, col), pos, 0, 1, flip, 1)
+}
+
+// facing, hareket yönüne göre sayfa satırını ve yatay çevirmeyi seçer.
+func facing(dir geom.Vec, sideFacesLeft bool) (face int, flipX bool) {
+	if math.Abs(dir.X) > math.Abs(dir.Y) {
+		movingLeft := dir.X < 0
+		return assets.FaceSide, movingLeft != sideFacesLeft
+	}
+	if dir.Y < 0 {
+		return assets.FaceUp, false
+	}
+	return assets.FaceDown, false
+}
+
+func drawHPBar(screen *ebiten.Image, e *Enemy) {
+	const w, h = 32, 4
+	x, y := float32(e.Pos.X)-w/2, float32(e.Pos.Y)-30
+	vector.FillRect(screen, x-1, y-1, w+2, h+2, colHPBorder, false)
+	vector.FillRect(screen, x, y, w, h, colHPBack, false)
+	vector.FillRect(screen, x, y, w*float32(e.HP/e.MaxHP), h, colHP, false)
+}
+
+func (g *Game) drawProjectile(screen *ebiten.Image, p *Projectile) {
+	sheet := g.towerArt(p.Kind).Projectile
+	frame := sheet.Frame(0, (p.Age/animFrameTicks)%sheet.Frames(0))
+	angle := 0.0
+	if p.Kind == TowerArrow {
+		angle = p.Angle + math.Pi/2 // ok sprite'ı yukarı bakıyor
+	}
+	drawSprite(screen, frame, p.Pos, angle, 1, false, 1)
+}
+
+func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
+	sheet := g.towerArt(fx.Kind).Impact
+	n := sheet.Frames(0)
+	col := min(fx.Age*n/impactDuration, n-1)
+	// Alan hasarında patlama, hasar alanı kadar büyük görünsün.
+	scale := 1.0
+	if fx.Radius > 0 {
+		scale = max(1, math.Round(fx.Radius*2/float64(sheet.FrameW)))
+	}
+	drawSprite(screen, sheet.Frame(0, col), fx.Pos, 0, scale, false, 1)
+}
+
+// drawSprite, görüntüyü merkezi pos'a gelecek şekilde döndürüp
+// ölçekleyerek çizer. Dönüşüm sırası önemli: önce merkezi orijine
+// taşı, sonra çevir/ölçekle/döndür, en son yerine taşı.
+func drawSprite(dst, img *ebiten.Image, pos geom.Vec, angle, scale float64, flipX bool, alpha float32) {
+	b := img.Bounds()
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+	if flipX {
+		op.GeoM.Scale(-1, 1)
+	}
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Rotate(angle)
+	op.GeoM.Translate(pos.X, pos.Y)
+	op.ColorScale.ScaleAlpha(alpha)
+	dst.DrawImage(img, op)
 }

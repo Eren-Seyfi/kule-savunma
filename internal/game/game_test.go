@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
 
@@ -93,7 +94,7 @@ func TestCannonSplashDamage(t *testing.T) {
 }
 
 func TestBuildRules(t *testing.T) {
-	g := New()
+	g := New(nil)
 	g.money = 60
 
 	if g.canBuild(0, 2) {
@@ -118,7 +119,7 @@ func TestBuildRules(t *testing.T) {
 }
 
 func TestWaveLifecycle(t *testing.T) {
-	g := New()
+	g := New(nil)
 	g.startWave()
 	spec := waveSpec(1)
 
@@ -144,7 +145,7 @@ func TestWaveLifecycle(t *testing.T) {
 }
 
 func TestEscapedEnemyCostsLife(t *testing.T) {
-	g := New()
+	g := New(nil)
 	g.enemies = []*Enemy{{Escaped: true}}
 	g.removeFinished()
 	if g.lives != startLives-1 || len(g.enemies) != 0 {
@@ -153,7 +154,7 @@ func TestEscapedEnemyCostsLife(t *testing.T) {
 }
 
 func TestTowerMenuListsAllTowers(t *testing.T) {
-	menu := New().towerMenu()
+	menu := New(nil).towerMenu()
 	for _, spec := range towerSpecs {
 		if !strings.Contains(menu, spec.Name) {
 			t.Errorf("menüde %q yok: %q", spec.Name, menu)
@@ -171,5 +172,95 @@ func TestFloorDiv(t *testing.T) {
 		if got := floorDiv(tc[0], tc[1]); got != tc[2] {
 			t.Errorf("floorDiv(%d,%d)=%d, beklenen %d", tc[0], tc[1], got, tc[2])
 		}
+	}
+}
+
+func TestPathLinksPickCorrectTiles(t *testing.T) {
+	l := NewLevel(defaultPath)
+	tests := []struct {
+		x, y int
+		want [2]int
+	}{
+		{0, 2, tilePathH},     // kenardan giren yol: soldan bağlı, yatay
+		{2, 2, tilePathH},     // düz yatay
+		{4, 2, tileDownLeft},  // soldan gelip aşağı döner
+		{4, 5, tilePathV},     // düz dikey
+		{4, 7, tileUpRight},   // yukarıdan gelip sağa döner
+		{9, 7, tileUpLeft},    // soldan gelip yukarı döner
+		{9, 2, tileDownRight}, // aşağıdan gelip sağa döner
+		{19, 8, tilePathH},    // sağ kenardan çıkış
+	}
+	for _, tt := range tests {
+		if got := pathTile(l.Links(tt.x, tt.y)); got != tt.want {
+			t.Errorf("(%d,%d) karosu = %v, beklenen %v", tt.x, tt.y, got, tt.want)
+		}
+	}
+	if l.Links(0, 0) != 0 {
+		t.Error("çim karosunun bağlantısı olmamalı")
+	}
+}
+
+func TestFacing(t *testing.T) {
+	tests := []struct {
+		name     string
+		dir      geom.Vec
+		facesL   bool
+		wantFace int
+		wantFlip bool
+	}{
+		{"sağa, sprite sağa bakıyor", geom.Vec{X: 1}, false, assets.FaceSide, false},
+		{"sola, sprite sağa bakıyor", geom.Vec{X: -1}, false, assets.FaceSide, true},
+		{"sağa, sprite sola bakıyor", geom.Vec{X: 1}, true, assets.FaceSide, true},
+		{"aşağı", geom.Vec{Y: 1}, false, assets.FaceDown, false},
+		{"yukarı", geom.Vec{Y: -1}, true, assets.FaceUp, false},
+	}
+	for _, tt := range tests {
+		face, flip := facing(tt.dir, tt.facesL)
+		if face != tt.wantFace || flip != tt.wantFlip {
+			t.Errorf("%s: (%d,%v), beklenen (%d,%v)", tt.name, face, flip, tt.wantFace, tt.wantFlip)
+		}
+	}
+}
+
+func TestDeadEnemyLeavesCorpseUntilAnimationEnds(t *testing.T) {
+	g := New(nil)
+	g.enemies = []*Enemy{{Dead: true, Kind: EnemyFirebug}}
+	g.removeFinished()
+	if len(g.corpses) != 1 || g.corpses[0].Kind != EnemyFirebug {
+		t.Fatalf("ölü beden oluşmadı: %v", g.corpses)
+	}
+	for range deathDuration {
+		g.corpses[0].Update()
+	}
+	g.removeFinished()
+	if len(g.corpses) != 0 {
+		t.Fatal("ölüm animasyonu bitince beden silinmeli")
+	}
+}
+
+func TestWavesCycleEnemyKinds(t *testing.T) {
+	for n := 1; n <= int(enemyKindCount)*2; n++ {
+		want := EnemyKind((n - 1) % int(enemyKindCount))
+		if got := waveSpec(n).Kind; got != want {
+			t.Errorf("dalga %d türü = %d, beklenen %d", n, got, want)
+		}
+	}
+}
+
+func TestEnemyDirFollowsPath(t *testing.T) {
+	l := NewLevel(defaultPath)
+	e := NewEnemy(l, WaveSpec{EnemyHP: 1, EnemySpeed: 4})
+	if e.Dir != (geom.Vec{X: 1}) {
+		t.Fatalf("başlangıç yönü = %v, sağa olmalı", e.Dir)
+	}
+	// İlk köşeye (4,2) varıp aşağı dönene kadar yürüt.
+	for range 1000 {
+		e.Update(l)
+		if e.next >= 3 {
+			break
+		}
+	}
+	if e.Dir.Y <= 0 {
+		t.Fatalf("köşeden sonra yön = %v, aşağı olmalı", e.Dir)
 	}
 }

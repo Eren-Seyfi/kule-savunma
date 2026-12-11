@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
+
+	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 )
 
 // Game, oyunun tüm durumu. ebiten.Game arayüzünü uygular.
@@ -17,6 +19,7 @@ type Game struct {
 	enemies     []*Enemy
 	projectiles []*Projectile
 	effects     []*Effect
+	corpses     []*Corpse
 
 	money    int
 	lives    int
@@ -33,14 +36,18 @@ type Game struct {
 	message          string
 	messageTimer     int
 
+	art      *assets.Art   // nil olabilir (testler); o zaman Draw çağrılmamalı
 	mapImage *ebiten.Image // statik harita; bir kez çizilip önbelleğe alınır
+	uiLayer  *ebiten.Image // yazılar yarı çözünürlükte buraya çizilip 2x büyütülür
 }
 
 var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
 
-// New, başlangıç durumunda yeni bir oyun oluşturur.
-func New() *Game {
+// New, başlangıç durumunda yeni bir oyun oluşturur. art, çizim için
+// gereken görsellerdir; sadece mantığı test eden kod nil verebilir.
+func New(art *assets.Art) *Game {
 	return &Game{
+		art:      art,
 		level:    NewLevel(defaultPath),
 		money:    startMoney,
 		lives:    startLives,
@@ -48,11 +55,11 @@ func New() *Game {
 	}
 }
 
-// reset, oyunu baştan başlatır ama önbelleğe alınmış görselleri korur.
+// reset, oyunu baştan başlatır ama yüklenmiş/önbelleğe alınmış görselleri korur.
 func (g *Game) reset() {
-	mapImage := g.mapImage
-	*g = *New()
-	g.mapImage = mapImage
+	fresh := New(g.art)
+	fresh.mapImage, fresh.uiLayer = g.mapImage, g.uiLayer
+	*g = *fresh
 }
 
 // Update, oyun durumunu bir tick ilerletir.
@@ -80,6 +87,9 @@ func (g *Game) Update() error {
 	}
 	for _, fx := range g.effects {
 		fx.Update()
+	}
+	for _, c := range g.corpses {
+		c.Update()
 	}
 
 	g.removeFinished()
@@ -156,6 +166,7 @@ func (g *Game) removeFinished() {
 		switch {
 		case e.Dead:
 			g.money += e.Reward
+			g.corpses = append(g.corpses, newCorpse(e))
 		case e.Escaped:
 			g.lives--
 		}
@@ -165,6 +176,7 @@ func (g *Game) removeFinished() {
 	g.enemies = slices.DeleteFunc(g.enemies, func(e *Enemy) bool { return !e.Active() })
 	g.projectiles = slices.DeleteFunc(g.projectiles, func(p *Projectile) bool { return p.Done })
 	g.effects = slices.DeleteFunc(g.effects, (*Effect).Done)
+	g.corpses = slices.DeleteFunc(g.corpses, (*Corpse).Done)
 }
 
 func (g *Game) showMessage(s string) {

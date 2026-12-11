@@ -1,0 +1,170 @@
+// Package assets, oyunun görsellerini derlenmiş programa gömer (go:embed)
+// ve sprite sayfalarını kullanıma hazır hâle getirir.
+//
+// Bu paket oyun kurallarını bilmez: sadece "hangi resim, kaç kare,
+// hangi satır neyi gösterir" bilgisini taşır.
+package assets
+
+import (
+	"embed"
+	"fmt"
+	"image"
+	_ "image/png" // PNG çözücüsünü kaydeder
+	"path"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
+
+//go:embed images
+var files embed.FS
+
+// Sheet, eşit boyutlu karelerden oluşan bir sprite sayfası.
+type Sheet struct {
+	Image          *ebiten.Image
+	FrameW, FrameH int
+	rowFrames      []int // her satırdaki dolu kare sayısı (yüklemede sayılır)
+}
+
+// Frame, (satır, sütun) karesini alt-görüntü olarak döndürür.
+// Alt-görüntüler kopyalanmaz; aynı dokuyu paylaşır, bu yüzden ucuzdur.
+func (s *Sheet) Frame(row, col int) *ebiten.Image {
+	x, y := col*s.FrameW, row*s.FrameH
+	return s.Image.SubImage(image.Rect(x, y, x+s.FrameW, y+s.FrameH)).(*ebiten.Image)
+}
+
+// Frames, satırdaki kare sayısı (en az 1).
+func (s *Sheet) Frames(row int) int {
+	if row < 0 || row >= len(s.rowFrames) || s.rowFrames[row] == 0 {
+		return 1
+	}
+	return s.rowFrames[row]
+}
+
+// Düşman sayfalarının düzeni: 3 animasyon grubu × 3 yön = 9 satır.
+const (
+	AnimIdle  = 0
+	AnimWalk  = 1
+	AnimDeath = 2
+
+	FaceDown = 0
+	FaceUp   = 1
+	FaceSide = 2
+)
+
+// EnemyRow, animasyon ve yöne karşılık gelen satır.
+func EnemyRow(anim, face int) int { return anim*3 + face }
+
+// Enemy, bir düşman türünün görselleri.
+type Enemy struct {
+	Sheet *Sheet
+	// Yan görünüm sola mı bakıyor? Paketteki çizimler tutarsız:
+	// akrep/yengeç sola, böcekler sağa bakıyor.
+	SideFacesLeft bool
+}
+
+// Tower, bir kule türünün görselleri.
+type Tower struct {
+	Base       *Sheet // sütun = kule seviyesi (I, II, III)
+	Weapon     *Sheet // tek satır ateş animasyonu, yukarı bakar
+	Projectile *Sheet // tek satır, yukarı bakar
+	Impact     *Sheet // tek satır çarpma animasyonu
+}
+
+// Art, oyunun tüm görselleri.
+type Art struct {
+	Tiles *Sheet // 64×64 karolu çim/yol karo seti
+
+	Arrow, Cannon Tower
+
+	Leafbug, Scorpion, Firebug, MagmaCrab Enemy
+}
+
+// Load, gömülü görselleri çözüp GPU dokularına yükler.
+func Load() (*Art, error) {
+	l := loader{}
+	art := &Art{
+		Tiles: l.sheet("tiles/grass.png", 64, 64),
+		Arrow: Tower{
+			Base:       l.sheet("towers/arrow_base.png", 64, 128),
+			Weapon:     l.sheet("towers/arrow_weapon.png", 96, 96),
+			Projectile: l.sheet("towers/arrow_projectile.png", 8, 40),
+			Impact:     l.sheet("towers/arrow_impact.png", 64, 64),
+		},
+		Cannon: Tower{
+			Base:       l.sheet("towers/cannon_base.png", 64, 128),
+			Weapon:     l.sheet("towers/cannon_weapon.png", 96, 96),
+			Projectile: l.sheet("towers/cannon_projectile.png", 10, 10),
+			Impact:     l.sheet("towers/cannon_impact.png", 64, 64),
+		},
+		Leafbug:   Enemy{Sheet: l.sheet("enemies/leafbug.png", 64, 64)},
+		Scorpion:  Enemy{Sheet: l.sheet("enemies/scorpion.png", 64, 64), SideFacesLeft: true},
+		Firebug:   Enemy{Sheet: l.sheet("enemies/firebug.png", 128, 64)},
+		MagmaCrab: Enemy{Sheet: l.sheet("enemies/magma_crab.png", 64, 64), SideFacesLeft: true},
+	}
+	if l.err != nil {
+		return nil, l.err
+	}
+	return art, nil
+}
+
+// loader, ilk hatayı saklayıp sonraki yüklemeleri atlar; böylece
+// Load içinde her satıra "if err != nil" yazmak gerekmez.
+type loader struct{ err error }
+
+func (l *loader) sheet(name string, fw, fh int) *Sheet {
+	if l.err != nil {
+		return nil
+	}
+	img, err := decode(name)
+	if err != nil {
+		l.err = err
+		return nil
+	}
+	return &Sheet{
+		Image:     ebiten.NewImageFromImage(img),
+		FrameW:    fw,
+		FrameH:    fh,
+		rowFrames: countFrames(img, fw, fh),
+	}
+}
+
+func decode(name string) (image.Image, error) {
+	f, err := files.Open(path.Join("images", name))
+	if err != nil {
+		return nil, fmt.Errorf("asset açılamadı: %w", err)
+	}
+	defer f.Close()
+	img, _, err := image.Decode(f)
+	if err != nil {
+		return nil, fmt.Errorf("asset çözülemedi %s: %w", name, err)
+	}
+	return img, nil
+}
+
+// countFrames, her satırda soldan itibaren kaç dolu (tamamen saydam
+// olmayan) kare olduğunu sayar. İlk boş karede satır biter.
+func countFrames(img image.Image, fw, fh int) []int {
+	b := img.Bounds()
+	rows := make([]int, b.Dy()/fh)
+	for r := range rows {
+		for c := 0; c < b.Dx()/fw; c++ {
+			cell := image.Rect(c*fw, r*fh, (c+1)*fw, (r+1)*fh).Add(b.Min)
+			if !hasPixels(img, cell) {
+				break
+			}
+			rows[r]++
+		}
+	}
+	return rows
+}
+
+func hasPixels(img image.Image, r image.Rectangle) bool {
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if _, _, _, a := img.At(x, y).RGBA(); a != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}

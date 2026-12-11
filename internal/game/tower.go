@@ -7,7 +7,8 @@ import (
 )
 
 // TowerKind, kule türü. Yeni bir kule eklemek için:
-// buraya sabit, towerSpecs'e özellik, input.go'daki towerHotkeys'e tuş ekle.
+// buraya sabit, towerSpecs'e özellik, input.go'daki towerHotkeys'e tuş,
+// render.go'daki towerArt'a görsel ekle.
 type TowerKind int
 
 const (
@@ -24,15 +25,21 @@ type TowerSpec struct {
 	Range       float64 // piksel
 	Cooldown    int     // atışlar arası tick (TPS = 1 saniye)
 	Damage      float64
-	Splash      float64 // alan hasarı yarıçapı; 0 ise tek hedef
+	Splash      float64 // alan hasarı yarıçapı (piksel); 0 ise tek hedef
 	BulletSpeed float64 // piksel / tick
 }
 
 // Dizi (map değil): indeksler sabit, sıralı gezilir ve derleyici
-// eksik/fazla eleman sayısını yakalar.
+// eksik/fazla eleman sayısını yakalar. Mesafeler karo cinsinden yazılır.
 var towerSpecs = [towerKindCount]TowerSpec{
-	TowerArrow:  {Name: "Okcu", Cost: 50, Range: 96, Cooldown: 24, Damage: 10, BulletSpeed: 6},
-	TowerCannon: {Name: "Top", Cost: 100, Range: 80, Cooldown: 70, Damage: 22, Splash: 36, BulletSpeed: 3.5},
+	TowerArrow: {
+		Name: "Okcu", Cost: 50, Range: 3 * TileSize, Cooldown: 24, Damage: 10,
+		BulletSpeed: 11 * tilesPerSec,
+	},
+	TowerCannon: {
+		Name: "Top", Cost: 100, Range: 2.5 * TileSize, Cooldown: 70, Damage: 22,
+		Splash: 1.125 * TileSize, BulletSpeed: 6.5 * tilesPerSec,
+	},
 }
 
 // Spec, türün özelliklerini döndürür.
@@ -40,23 +47,34 @@ func (k TowerKind) Spec() TowerSpec { return towerSpecs[k] }
 
 // Tower, haritaya yerleştirilmiş bir kule.
 type Tower struct {
-	Kind   TowerKind
-	TX, TY int
-	Pos    geom.Vec
-	Angle  float64 // namlunun baktığı yön (radyan)
+	Kind    TowerKind
+	TX, TY  int
+	Pos     geom.Vec // karonun merkezi; menzil buradan ölçülür
+	Angle   float64  // silahın baktığı yön (radyan)
+	FireAge int      // son atıştan beri geçen tick (animasyon için)
 
 	cooldown int
 }
 
 // NewTower, (tx, ty) karesine yukarı bakan bir kule kurar.
 func NewTower(kind TowerKind, tx, ty int) *Tower {
-	return &Tower{Kind: kind, TX: tx, TY: ty, Pos: tileCenter(tx, ty), Angle: -math.Pi / 2}
+	return &Tower{
+		Kind: kind, TX: tx, TY: ty, Pos: tileCenter(tx, ty),
+		Angle:   -math.Pi / 2,
+		FireAge: fireAnimTicks, // animasyon "bitmiş" başlasın
+	}
 }
+
+// WeaponPos, silahın (ve merminin çıktığı noktanın) dünya konumu.
+func (t *Tower) WeaponPos() geom.Vec { return t.Pos.Add(geom.Vec{Y: weaponOffsetY}) }
 
 // Update, hedefe döner ve hazırsa ateş eder. Ateş ettiyse yeni mermiyi döndürür.
 func (t *Tower) Update(enemies []*Enemy) *Projectile {
 	if t.cooldown > 0 {
 		t.cooldown--
+	}
+	if t.FireAge < fireAnimTicks {
+		t.FireAge++
 	}
 	spec := t.Kind.Spec()
 
@@ -64,14 +82,14 @@ func (t *Tower) Update(enemies []*Enemy) *Projectile {
 	if target == nil {
 		return nil
 	}
-	t.Angle = target.Pos.Sub(t.Pos).Angle()
+	t.Angle = target.Pos.Sub(t.WeaponPos()).Angle()
 
 	if t.cooldown > 0 {
 		return nil
 	}
 	t.cooldown = spec.Cooldown
-	muzzle := t.Pos.Add(geom.FromAngle(t.Angle).Scale(muzzleOffset))
-	return newProjectile(muzzle, target, t.Kind)
+	t.FireAge = 0
+	return newProjectile(t.WeaponPos(), target, t.Kind)
 }
 
 // findTarget, menzildeki en önde giden düşmanı bulur.

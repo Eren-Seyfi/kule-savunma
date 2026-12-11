@@ -2,9 +2,24 @@ package game
 
 import "github.com/Eren-Seyfi/kule-savunma/internal/geom"
 
+// EnemyKind, düşmanın görünüşü. Şimdilik sadece görsel; istatistikler
+// dalgadan (WaveSpec) gelir.
+type EnemyKind int
+
+const (
+	EnemyLeafbug EnemyKind = iota
+	EnemyScorpion
+	EnemyFirebug
+	EnemyMagmaCrab
+
+	enemyKindCount // her zaman en sonda kalmalı
+)
+
 // Enemy, yol boyunca yürüyen düşman.
 type Enemy struct {
+	Kind   EnemyKind
 	Pos    geom.Vec
+	Dir    geom.Vec // son hareket yönü (birim vektör); sprite yönü için
 	HP     float64
 	MaxHP  float64
 	Speed  float64 // piksel / tick
@@ -13,15 +28,18 @@ type Enemy struct {
 	Dead    bool // kule tarafından öldürüldü
 	Escaped bool // yolun sonuna ulaştı
 
+	Age      int     // doğduğundan beri geçen tick (animasyon için)
 	next     int     // sıradaki yol noktasının indeksi
 	traveled float64 // yolda katedilen toplam mesafe (piksel)
-	wobble   float64 // yürüme animasyonu fazı
 }
 
 // NewEnemy, düşmanı yolun başına koyar.
 func NewEnemy(l *Level, w WaveSpec) *Enemy {
+	start := l.Waypoints[0]
 	return &Enemy{
-		Pos:    l.Waypoints[0],
+		Kind:   w.Kind,
+		Pos:    start,
+		Dir:    l.Waypoints[1].Sub(start).Normalize(),
 		HP:     w.EnemyHP,
 		MaxHP:  w.EnemyHP,
 		Speed:  w.EnemySpeed,
@@ -38,12 +56,16 @@ func (e *Enemy) Update(l *Level) {
 	if !e.Active() {
 		return
 	}
-	e.wobble += 0.25
+	e.Age++
 
 	prev := e.Pos
 	var arrived bool
 	e.Pos, arrived = e.Pos.MoveToward(l.Waypoints[e.next], e.Speed)
-	e.traveled += prev.Dist(e.Pos)
+	step := e.Pos.Sub(prev)
+	e.traveled += step.Len()
+	if step != (geom.Vec{}) {
+		e.Dir = step.Normalize()
+	}
 
 	if arrived {
 		e.next++
@@ -67,3 +89,17 @@ func (e *Enemy) Hit(dmg float64) {
 		e.Dead = true
 	}
 }
+
+// Corpse, ölen düşmanın ölüm animasyonu bitene kadar yerde kalan izi.
+// Oyun mantığına katılmaz (hedef alınmaz, dalga bitişini geciktirmez).
+type Corpse struct {
+	Kind EnemyKind
+	Pos  geom.Vec
+	Dir  geom.Vec
+	Age  int
+}
+
+func newCorpse(e *Enemy) *Corpse { return &Corpse{Kind: e.Kind, Pos: e.Pos, Dir: e.Dir} }
+
+func (c *Corpse) Update()    { c.Age++ }
+func (c *Corpse) Done() bool { return c.Age >= deathDuration }

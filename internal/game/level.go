@@ -9,10 +9,20 @@ var defaultPath = [][2]int{
 	{-1, 2}, {4, 2}, {4, 7}, {9, 7}, {9, 2}, {14, 2}, {14, 8}, {20, 8},
 }
 
+// Yol karosunun hangi komşularına bağlandığı (bit maskesi). Çizim
+// bu bilgiyle düz/köşe karoyu seçer.
+const (
+	LinkUp uint8 = 1 << iota
+	LinkDown
+	LinkLeft
+	LinkRight
+)
+
 // Level, haritanın değişmeyen kısmı: yol ve üzerine kule konamayan kareler.
 type Level struct {
 	Waypoints []geom.Vec // piksel koordinatında yol noktaları
 	pathTile  [GridW][GridH]bool
+	links     [GridW][GridH]uint8
 }
 
 // NewLevel, köşe listesinden bir harita kurar.
@@ -32,9 +42,40 @@ func NewLevel(corners [][2]int) *Level {
 			if x == b[0] && y == b[1] {
 				break
 			}
+			l.link(x, y, x+dx, y+dy)
 		}
 	}
 	return l
+}
+
+// link, yan yana iki yol karosunu birbirine bağlar. Harita dışındaki
+// uç atlanır; böylece kenardan giren yol doğru yönde çizilir.
+func (l *Level) link(x0, y0, x1, y1 int) {
+	var out, in uint8
+	switch {
+	case x1 > x0:
+		out, in = LinkRight, LinkLeft
+	case x1 < x0:
+		out, in = LinkLeft, LinkRight
+	case y1 > y0:
+		out, in = LinkDown, LinkUp
+	default:
+		out, in = LinkUp, LinkDown
+	}
+	if inBounds(x0, y0) {
+		l.links[x0][y0] |= out
+	}
+	if inBounds(x1, y1) {
+		l.links[x1][y1] |= in
+	}
+}
+
+// Links, yol karosunun bağlantı maskesi (yol değilse 0).
+func (l *Level) Links(tx, ty int) uint8 {
+	if !inBounds(tx, ty) {
+		return 0
+	}
+	return l.links[tx][ty]
 }
 
 // IsPath, karenin yol olup olmadığını söyler (harita dışı = false).

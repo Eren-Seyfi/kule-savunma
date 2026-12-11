@@ -1,27 +1,34 @@
 package game
 
-// Ekran ve ızgara. Oyun her zaman bu iç çözünürlükte çizilip
-// pencere boyutuna ölçeklenir.
+// Izgara. Görsel paketi 64 piksellik karolarla çizildiği için TileSize 64.
+// Oyun her zaman bu iç çözünürlükte çizilip pencere boyutuna ölçeklenir.
 const (
-	ScreenWidth  = 640
-	ScreenHeight = 384
-
-	TileSize = 32
+	TileSize = 64
 	GridW    = 20
 	GridH    = 11
 
-	hudTop = GridH * TileSize // altta kalan şerit bilgi çubuğu (HUD)
+	hudTop       = GridH * TileSize // haritanın bittiği yer; altı bilgi çubuğu
+	hudHeight    = TileSize
+	ScreenWidth  = GridW * TileSize
+	ScreenHeight = hudTop + hudHeight
 )
 
 // TPS: saniyedeki güncelleme sayısı. Tüm süreler "tick" cinsindendir,
 // bu yüzden saniyeleri her zaman TPS üzerinden yazıyoruz.
 const TPS = 60
 
+// tilesPerSec, "saniyede X karo" hızını piksel/tick'e çevirir:
+// hız = 2 * tilesPerSec → saniyede 2 karo. Böylece TileSize değişse
+// de oyunun dengesi değişmez.
+const tilesPerSec = float64(TileSize) / TPS
+
 // Zamanlamalar (tick).
 const (
-	spawnInterval     = TPS * 3 / 4 // dalgada iki düşman arası: 0.75 sn
-	messageDuration   = TPS * 2     // ekrandaki bildirim: 2 sn
-	explosionDuration = TPS / 4     // patlama halkası: 0.25 sn
+	spawnInterval   = TPS * 3 / 4 // dalgada iki düşman arası: 0.75 sn
+	messageDuration = TPS * 2     // ekrandaki bildirim: 2 sn
+	impactDuration  = TPS / 3     // çarpma/patlama animasyonu: 0.33 sn
+	deathDuration   = TPS * 2 / 3 // ölen düşmanın yerde kalma süresi
+	fireAnimTicks   = TPS / 2     // kulenin atış animasyonu: 0.5 sn
 )
 
 // Başlangıç ekonomisi.
@@ -30,8 +37,7 @@ const (
 	startLives = 20
 )
 
-// Görsel ölçüler.
-const (
-	muzzleOffset = 12 // merminin kule merkezinden çıktığı mesafe
-	debugCharW   = 6  // ebitenutil.DebugPrint karakter genişliği
-)
+// weaponOffsetY: kule kaidesi karonun bir üstüne taşan uzun bir çizim;
+// silah, kaidenin tepesindeki yuvarlak platformda durur. Bu değer
+// silahın karo merkezine göre dikey kaymasıdır (piksel).
+const weaponOffsetY = -40
