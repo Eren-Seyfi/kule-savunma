@@ -1586,3 +1586,82 @@ func TestMinesPayAtWaveEnd(t *testing.T) {
 		t.Fatal("maden saldırmamalı")
 	}
 }
+
+func TestShieldBlocksFirstHitsButNotPoison(t *testing.T) {
+	l := testLevel()
+	e := NewEnemy(l, WaveSpec{Kind: EnemyShielded, EnemyHP: 100, EnemySpeed: 1})
+	n := EnemyShielded.Spec().Shield
+	if e.Shield() != n || n == 0 {
+		t.Fatalf("kalkan = %d, beklenen %d", e.Shield(), n)
+	}
+	for range n {
+		e.Hit(50)
+	}
+	if e.HP != 100 || e.Shield() != 0 {
+		t.Fatalf("ilk %d vuruş savuşturulmalı: can %v kalkan %d", n, e.HP, e.Shield())
+	}
+	e.Hit(30)
+	if e.HP != 70 {
+		t.Fatalf("kalkan bitince vuruş işlemeli: can %v", e.HP)
+	}
+
+	p := NewEnemy(l, WaveSpec{Kind: EnemyShielded, EnemyHP: 100, EnemySpeed: 1})
+	p.Poison(TPS, 10) // saniyede TPS hasar: tick başına 1
+	for range 10 {
+		p.Update(l)
+	}
+	if p.HP != 90 || p.Shield() != n {
+		t.Fatalf("zehir kalkanı aşmalı ve kalkanı harcamamalı: can %v kalkan %d", p.HP, p.Shield())
+	}
+}
+
+func TestPhantomCannotBeTargetedWhilePhased(t *testing.T) {
+	tw := NewTower(TowerArrow, 5, 5)
+	e := &Enemy{Kind: EnemyPhantom, Pos: tw.Pos.Add(geom.Vec{X: TileSize, Y: flyHeight}), HP: 100, MaxHP: 100}
+	if e.Phased() {
+		t.Fatal("yeni çıkan hayalet önce görünür olmalı")
+	}
+	e.Age = phaseCycle - phaseTicks
+	if !e.Phased() || tw.Kind.CanHit(e) {
+		t.Fatal("görünmez hayalet hedef alınamamalı")
+	}
+	if p, _ := tw.Update([]*Enemy{e}); p != nil {
+		t.Fatal("görünmez hayalete ateş edilmemeli")
+	}
+	e.Hit(50)
+	if e.HP != 100 {
+		t.Fatal("görünmez hayalet hasar almamalı")
+	}
+	e.Age = phaseCycle // döngü başı: yeniden görünür
+	if e.Phased() || !tw.Kind.CanHit(e) {
+		t.Fatal("hayalet döngü başında görünür olmalı")
+	}
+}
+
+func TestEnragedSpeedsUpBelowHalfHP(t *testing.T) {
+	l := testLevel()
+	e := NewEnemy(l, WaveSpec{Kind: EnemyEnraged, EnemyHP: 100, EnemySpeed: 1})
+	e.Update(l)
+	calm := e.Progress()
+	e.HP = 49
+	if !e.Enraged() {
+		t.Fatal("canı yarının altındaki öfkeli düşman öfkelenmeli")
+	}
+	e.Update(l)
+	if got, want := e.Progress()-calm, calm*EnemyEnraged.Spec().Enrage; math.Abs(got-want) > 1e-9 {
+		t.Fatalf("öfkeli adım = %v, beklenen %v", got, want)
+	}
+}
+
+func TestBlazingIgnoresSlowAndFreeze(t *testing.T) {
+	e := &Enemy{Kind: EnemyBlazing, HP: 100, MaxHP: 100}
+	e.Slow(0.5, 60)
+	e.Freeze(60)
+	if e.Slowed() || e.Frozen() {
+		t.Fatal("alev ruhu yavaşlamamalı ve donmamalı")
+	}
+	e.Poison(10, 60)
+	if !e.Poisoned() {
+		t.Fatal("alev ruhu zehirlenebilmeli")
+	}
+}

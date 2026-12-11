@@ -244,6 +244,9 @@ func (k TowerKind) BuildCost() int { return towerSpecs[k].Levels[0].Cost }
 // CanHit, bu türün saldırısı düşmana hasar verebilir mi? Hem hedef
 // seçiminde hem alan/zincir/dalga hasarında kullanılır; kural tek yerde durur.
 func (k TowerKind) CanHit(e *Enemy) bool {
+	if e.Phased() {
+		return false // görünmez hayalet hedef alınamaz
+	}
 	if e.Flying() {
 		return k.Spec().Hits&hitAir != 0
 	}

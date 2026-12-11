@@ -92,7 +92,7 @@ func (p *Projectile) Update(enemies []*Enemy) []*Effect {
 				e.Poison(p.poison, p.poisonTicks)
 			}
 		}
-	} else {
+	} else if !p.target.Phased() { // görünmez olan hayaleti mermi ıskalar
 		p.target.Hit(p.damage) // ölmüş hedefe Hit etkisizdir
 		p.target.Poison(p.poison, p.poisonTicks)
 		p.target.Freeze(p.freezeTicks)

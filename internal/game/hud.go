@@ -96,6 +96,8 @@ var helpLines = []string{
 	"Kurulan/yükseltilen kule bitene kadar ateş etmez.",
 	"Şifacıyı önce vur. Bölünen, ölünce kıvılcım saçar.",
 	"Her 5. dalgada boss gelir: kaçarsa 5 can götürür.",
+	"Kalkanlı ilk vuruşları savar: hızlı kuleler iyi gelir.",
+	"Hayalet ara ara görünmez; alev ruhu yavaşlamaz, donmaz.",
 	"Ağaç ve kayaların üstüne kule kurulamaz.",
 	"F11: tam ekran",
 }
@@ -204,19 +206,25 @@ func (g *Game) drawEnemyLine(dst *ebiten.Image, w WaveSpec, prefix string, x, y 
 	spec := w.Kind.Spec()
 	drawText(dst, prefix, x, y, textBody, colText, text.AlignStart)
 	pw, _ := text.Measure(prefix+" ", uiFace, 0)
-	name, clr := spec.Name, color.Color(colText)
+	name := spec.Name
 	if spec.Tag != "" {
 		name += " (" + spec.Tag + ")"
 	}
+	drawText(dst, name, x+pw*textBody, y, textBody, enemyNameColor(w.Kind), text.AlignStart)
+}
+
+// enemyNameColor, düşman adının rengi: türün tehlikesini anlatır.
+func enemyNameColor(k EnemyKind) color.Color {
+	spec := k.Spec()
 	switch {
-	case w.Kind == EnemyBoss:
-		clr = colWarn
+	case k == EnemyBoss:
+		return colWarn
 	case spec.Flying:
-		clr = colAir
+		return colAir
 	case spec.Tag != "":
-		clr = colGold
+		return colGold
 	}
-	drawText(dst, name, x+pw*textBody, y, textBody, clr, text.AlignStart)
+	return colText
 }
 
 // drawSelectionInfo, 3. sütun: seçili kule, kurma modu ya da ipucu.
@@ -229,10 +237,14 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 	case spawning:
 		w := waveSpecOf(g.testWave, spawn)
 		w.EnemyHP *= g.mapDef().HPScale
-		// İlk satır kısa tutulur: sağında "Menü" düğmesi var.
-		g.drawEnemyLine(dst, w, "", x-float64(textBody*6), row(0))
-		drawText(dst, fmt.Sprintf("Can %.0f  Hız %.1f karo/sn", w.EnemyHP, w.EnemySpeed/tilesPerSec),
-			x, row(1), textBody, colText, text.AlignStart)
+		// İlk satırda sadece ad: sağında "Menü" düğmesi var; etiket alta.
+		spec := spawn.Spec()
+		drawText(dst, spec.Name, x, row(0), textBody, enemyNameColor(spawn), text.AlignStart)
+		stats := fmt.Sprintf("Can %.0f  Hız %.1f", w.EnemyHP, w.EnemySpeed/tilesPerSec)
+		if spec.Tag != "" {
+			stats += "  " + spec.Tag
+		}
+		drawText(dst, stats, x, row(1), textBody, colText, text.AlignStart)
 		drawText(dst, fmt.Sprintf("Tık: gönder   Shift+tık: %d tane", testSpawnMany), x, row(2), textBody, colDim, text.AlignStart)
 	case g.selected != nil:
 		// Alt kısımda Yükselt/Sat düğmeleri var: iki satır.

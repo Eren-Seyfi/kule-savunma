@@ -26,6 +26,10 @@ const (
 	EnemySpark    // kıvılcım: bölünenden çıkar (dalgada tek başına gelmez)
 	EnemySwarm    // çekirge sürüsü: uçan, çok sayıda ve zayıf
 	EnemyBoss     // dev yengeç: her bossEvery. dalgada gelir
+	EnemyShielded // kalkanlı: ilk birkaç vuruşu tamamen savar
+	EnemyPhantom  // hayalet: uçan, ara ara görünmez olur (vurulamaz)
+	EnemyEnraged  // öfkeli: canı yarının altına inince hızlanır
+	EnemyBlazing  // alev ruhu: yavaşlatılamaz, dondurulamaz
 
 	enemyKindCount // her zaman en sonda kalmalı
 )
@@ -51,6 +55,11 @@ type EnemySpec struct {
 	SplitCount int
 	Lives      int     // kaçarsa götürdüğü can (0 = 1)
 	Freeze     float64 // dondurma süresinin çarpanı (boss daha kısa donar)
+
+	Shield      int     // ilk bu kadar vuruşu tamamen savar (zehir kalkanı aşar)
+	Phase       bool    // ara ara görünmez olur: o sırada hedef alınamaz, vurulamaz
+	Enrage      float64 // canı enrageAt'in altına inince hızı bu kadarla çarpılır
+	Unstoppable bool    // yavaşlatma ve dondurma işlemez
 }
 
 // Özel yeteneklerin ortak ayarları.
@@ -64,6 +73,10 @@ const (
 	// Çözülen düşman bu kadar süre yeniden donmaz; yoksa birkaç buz
 	// kulesi bir düşmanı sonsuza dek yerinde tutabilirdi.
 	freezeImmuneTicks = TPS / 2
+
+	phaseCycle = TPS * 3 // hayaletin döngüsü: 2 sn görünür, 1 sn görünmez
+	phaseTicks = TPS
+	enrageAt   = 0.5 // öfkeli, canı bu oranın altına inince hızlanır
 )
 
 var enemySpecs = [enemyKindCount]EnemySpec{
@@ -112,6 +125,26 @@ var enemySpecs = [enemyKindCount]EnemySpec{
 		Tint: [3]float32{1.2, 0.6, 0.55}, Scale: 1.8,
 		HP: 12, Speed: 0.55, Reward: 10, Lives: 5, Freeze: 0.4,
 	},
+	EnemyShielded: {
+		Name: "Kalkanlı Akrep", Tag: "kalkanlı", Look: EnemyScorpion,
+		Tint: [3]float32{0.7, 0.9, 1.35}, Scale: 1.1,
+		HP: 0.9, Speed: 0.9, Count: 0.8, Reward: 1.5, Shield: 3,
+	},
+	EnemyPhantom: {
+		Name: "Hayalet Kelebek", Tag: "hayalet", Flying: true, Look: EnemyVoidButterfly,
+		Tint: [3]float32{0.8, 0.9, 1.2}, Scale: 0.9,
+		HP: 0.9, Speed: 1.1, Count: 0.8, Reward: 1.5, Phase: true,
+	},
+	EnemyEnraged: {
+		Name: "Öfkeli Böcek", Tag: "öfkeli", Look: EnemyLeafbug,
+		Tint: [3]float32{1.35, 0.75, 0.6}, Scale: 1.05,
+		HP: 1.2, Speed: 0.85, Count: 0.8, Reward: 1.3, Enrage: 2,
+	},
+	EnemyBlazing: {
+		Name: "Alev Ruhu", Tag: "durdurulamaz", Look: EnemyFirebug,
+		Tint: [3]float32{1.5, 1.05, 0.45}, Scale: 0.95,
+		HP: 0.9, Speed: 1.15, Reward: 1.3, Unstoppable: true,
+	},
 }
 
 // or1, sıfır çarpanı 1 sayar.
@@ -154,6 +187,8 @@ type Enemy struct {
 
 	freezeTicks int // donukluğun kalan süresi (donukken yürümez)
 	immuneTicks int // çözüldükten sonra yeniden donmayacağı süre
+
+	shield int // kalan kalkan (savuşturulacak vuruş sayısı)
 }
 
 // NewEnemy, düşmanı yolun başına koyar.
@@ -167,8 +202,24 @@ func NewEnemy(l *Level, w WaveSpec) *Enemy {
 		MaxHP:  w.EnemyHP,
 		Speed:  w.EnemySpeed,
 		Reward: w.Reward,
+		shield: w.Kind.Spec().Shield,
 		next:   1,
 	}
+}
+
+// Shield, kalan kalkan sayısı (bu kadar vuruş daha savuşturulur).
+func (e *Enemy) Shield() int { return e.shield }
+
+// Phased, hayalet şu an görünmez mi? Döngünün son phaseTicks'i
+// görünmezdir; yeni çıkan hayalet önce görünür gelir. (Age donukken
+// durduğundan donmuş hayalet de hâlinde kalır.)
+func (e *Enemy) Phased() bool {
+	return e.Kind.Spec().Phase && e.Age%phaseCycle >= phaseCycle-phaseTicks
+}
+
+// Enraged, öfkeli düşman öfkelendi mi (canı enrageAt'in altında)?
+func (e *Enemy) Enraged() bool {
+	return e.Kind.Spec().Enrage > 0 && e.HP < e.MaxHP*enrageAt
 }
 
 // Active, düşman hâlâ oyunda mı (ölmedi ve kaçmadı)?
@@ -214,6 +265,9 @@ func (e *Enemy) Update(l *Level) {
 	}
 
 	speed := e.Speed
+	if e.Enraged() {
+		speed *= e.Kind.Spec().Enrage
+	}
 	if e.slowTicks > 0 {
 		e.slowTicks--
 		speed *= e.slowFactor
@@ -239,9 +293,14 @@ func (e *Enemy) Update(l *Level) {
 // Progress, yolda ne kadar ilerlediği. Kuleler en öndeki düşmanı seçer.
 func (e *Enemy) Progress() float64 { return e.traveled }
 
-// Hit, hasar uygular; can sıfıra inerse düşman ölür.
+// Hit, bir vuruşun hasarını uygular; can sıfıra inerse düşman ölür.
+// Görünmez hayaleti vuruş ıskalar, kalkan varsa vuruşu bütünüyle yutar.
 func (e *Enemy) Hit(dmg float64) {
-	if !e.Active() {
+	if !e.Active() || e.Phased() || dmg <= 0 {
+		return
+	}
+	if e.shield > 0 {
+		e.shield--
 		return
 	}
 	if armor := e.Kind.Spec().Armor; armor > 0 {
@@ -330,7 +389,7 @@ func (e *Enemy) HealPulse(enemies []*Enemy) bool {
 // yavaşlatma geçerli olur, süresi en uzun olana uzar. Böylece düşman
 // asla tamamen durdurulamaz.
 func (e *Enemy) Slow(factor float64, ticks int) {
-	if factor <= 0 || factor >= 1 || ticks <= 0 {
+	if factor <= 0 || factor >= 1 || ticks <= 0 || e.Kind.Spec().Unstoppable {
 		return
 	}
 	if e.slowTicks == 0 || factor < e.slowFactor {
@@ -345,7 +404,7 @@ func (e *Enemy) Slowed() bool { return e.slowTicks > 0 }
 // Freeze, düşmanı ticks boyunca yerinde dondurur. Donmuş düşman yeniden
 // dondurulamaz (süre uzamaz), çözüldükten sonra da kısa bir süre bağışıktır.
 func (e *Enemy) Freeze(ticks int) {
-	if ticks <= 0 || !e.Active() || e.freezeTicks > 0 || e.immuneTicks > 0 {
+	if ticks <= 0 || !e.Active() || e.freezeTicks > 0 || e.immuneTicks > 0 || e.Kind.Spec().Unstoppable {
 		return
 	}
 	e.freezeTicks = max(1, int(float64(ticks)*or1(e.Kind.Spec().Freeze)))

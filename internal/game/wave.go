@@ -20,7 +20,8 @@ type WaveSpec struct {
 var waveOrder = []EnemyKind{
 	EnemyLeafbug, EnemyScorpion, EnemyVoidButterfly, EnemyFirebug,
 	EnemyRunner, EnemyFirewasp, EnemyArmored, EnemyLocust,
-	EnemyHealer, EnemyClampbeetle, EnemySplitter, EnemySwarm, EnemyMagmaCrab,
+	EnemyEnraged, EnemyHealer, EnemyClampbeetle, EnemyShielded,
+	EnemySplitter, EnemyPhantom, EnemySwarm, EnemyBlazing, EnemyMagmaCrab,
 }
 
 // flyingHPScale: uçanlara sadece okçu hasar verebildiği için canları

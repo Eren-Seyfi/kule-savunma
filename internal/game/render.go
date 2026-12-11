@@ -395,6 +395,14 @@ func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
 	if e.Poisoned() {
 		cs.Scale(0.8, 1.15, 0.7, 1) // zehirli: yeşile çalar
 	}
+	if e.Enraged() {
+		// Öfkeli: kızıl, nabız gibi atan bir ton.
+		pulse := float32(0.15 * (1 + math.Sin(float64(e.Age)*0.4)))
+		cs.Scale(1.2+pulse, 0.7, 0.6, 1)
+	}
+	if e.Phased() {
+		cs.ScaleAlpha(0.25) // görünmez hayalet: silik bir gölge
+	}
 	frame := art.Sheet.Frame(row, col)
 	if e.Frozen() {
 		// Donmuş: renk çarpmak koyulaştırır (kırmızı boss mora döner);
@@ -407,7 +415,25 @@ func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
 	} else {
 		drawSpriteCS(screen, frame, e.HitPos(), 0, enemyScale(e.Kind), flip, cs)
 	}
+	if e.Shield() > 0 {
+		drawShield(screen, e)
+	}
 	drawHPBar(screen, e)
+}
+
+// drawShield, kalkanlı düşmanın çevresinde mavi bir kabarcık; kalan her
+// kalkan için kabarcığın üstünde bir nokta.
+func drawShield(dst *ebiten.Image, e *Enemy) {
+	c := e.HitPos()
+	r := float32(22 * enemyScale(e.Kind))
+	cx, cy := float32(c.X), float32(c.Y)
+	vector.FillCircle(dst, cx, cy, r, color.NRGBA{120, 190, 255, 45}, true)
+	vector.StrokeCircle(dst, cx, cy, r, 2, color.NRGBA{150, 210, 255, 180}, true)
+	n := e.Shield()
+	for i := range n {
+		x := cx + (float32(i)-float32(n-1)/2)*8 // noktalar ortalanır
+		vector.FillCircle(dst, x, cy+r-2, 3, color.NRGBA{200, 235, 255, 230}, true)
+	}
 }
 
 // enemyTint, türün renk tonu (varyantları ayırt etmek için).

@@ -400,8 +400,8 @@ func (g *Game) overBuildMenu() bool {
 // düğmesi, yanında gönderilenlerin gücü (dalga no) ve -/+ düğmeleri.
 const (
 	testBarH           = 64
-	spawnBtnSize       = 52
-	spawnBtnGap        = 4
+	spawnBtnSize       = 48 // 19 tür + güç ayarı ekrana sığsın
+	spawnBtnGap        = 3
 	testWaveBtnW       = 40
 	testWaveLabelWidth = 168 // "Güç: Dalga 30" sığsın
 )
