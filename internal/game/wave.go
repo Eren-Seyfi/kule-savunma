@@ -1,10 +1,12 @@
 package game
 
+import "math"
+
 // WaveSpec, bir dalganın zorluğunu tarif eder. Oyunun tüm zorluk
 // eğrisi tek bir fonksiyonda (waveSpec) toplanır, böylece dengeyi
 // ayarlamak için başka dosyalara dokunmak gerekmez.
 type WaveSpec struct {
-	Kind       EnemyKind // dalgadaki düşmanların görünüşü
+	Kind       EnemyKind // dalgadaki düşmanların türü
 	Count      int       // dalgada çıkacak düşman sayısı
 	EnemyHP    float64   // her düşmanın canı
 	EnemySpeed float64   // piksel / tick (tilesPerSec ile yaz)
@@ -37,4 +39,13 @@ func waveSpec(n int) WaveSpec {
 		w.EnemyHP *= flyingHPScale
 	}
 	return w
+}
+
+// Duration, hiç düşman ölmezse dalganın süreceği süre (saniye):
+// son düşmanın çıkış anı + yolun tamamını yürüme süresi. Kuleler
+// düşmanları öldürdükçe dalga daha erken biter; bu bir üst sınırdır.
+func (w WaveSpec) Duration(pathLength float64) float64 {
+	spawn := float64((w.Count-1)*spawnInterval) / TPS
+	walk := pathLength / w.EnemySpeed / TPS
+	return math.Ceil(spawn + walk)
 }

@@ -21,10 +21,18 @@ func TestFrameLayouts(t *testing.T) {
 		{"enemies/firewasp.png", 96, 96, []int{12, 12, 12, 8, 8, 8, 12, 12, 12}},
 		{"enemies/locust.png", 64, 64, []int{12, 12, 12, 8, 8, 8, 14, 14, 14}},
 		{"enemies/clampbeetle.png", 64, 64, []int{8, 8, 8, 8, 8, 8, 13, 13, 13}},
-		{"towers/arrow_weapon.png", 96, 96, []int{6}},
-		{"towers/cannon_weapon.png", 96, 96, []int{8}},
-		{"towers/arrow_projectile.png", 8, 40, []int{3}},
-		{"towers/cannon_projectile.png", 10, 10, []int{6}},
+		{"towers/arrow_weapon_1.png", 96, 96, []int{6}},
+		{"towers/arrow_weapon_2.png", 96, 96, []int{6}},
+		{"towers/arrow_weapon_3.png", 96, 96, []int{6}},
+		{"towers/cannon_weapon_1.png", 96, 96, []int{8}},
+		{"towers/cannon_weapon_2.png", 96, 96, []int{8}},
+		{"towers/cannon_weapon_3.png", 96, 96, []int{8}},
+		{"towers/arrow_projectile_1.png", 8, 40, []int{3}},
+		{"towers/arrow_projectile_2.png", 15, 40, []int{3}},
+		{"towers/arrow_projectile_3.png", 22, 40, []int{3}},
+		{"towers/cannon_projectile_1.png", 10, 10, []int{6}},
+		{"towers/cannon_projectile_2.png", 10, 10, []int{6}},
+		{"towers/cannon_projectile_3.png", 10, 10, []int{6}},
 		{"towers/arrow_base.png", 64, 128, []int{3}},
 		{"towers/cannon_base.png", 64, 128, []int{3}},
 	}
@@ -42,7 +50,8 @@ func TestFrameLayouts(t *testing.T) {
 }
 
 func TestImpactsHaveFrames(t *testing.T) {
-	for _, name := range []string{"towers/arrow_impact.png", "towers/cannon_impact.png"} {
+	for _, name := range []string{"towers/arrow_impact.png", "towers/cannon_impact_1.png",
+		"towers/cannon_impact_2.png", "towers/cannon_impact_3.png"} {
 		img, err := decode(name)
 		if err != nil {
 			t.Fatal(err)

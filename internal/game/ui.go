@@ -1,0 +1,281 @@
+package game
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+
+	"github.com/hajimehoshi/bitmapfont/v4"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+)
+
+// --- Yazı ----------------------------------------------------------------
+
+// uiFace: piksel yazı tipi (12 px). Türkçe karakterleri (ı, ş, ğ...) içerir
+// ve tam sayı katlarıyla büyütüldüğünde keskin kalır.
+var uiFace = text.NewGoXFace(bitmapfont.Face)
+
+// Yazı boyutları (12 px'in katları).
+const (
+	textBody  = 2 // panel yazıları
+	textTitle = 4 // menü başlıkları
+	lineH     = 12 * textBody
+)
+
+var (
+	colText    = color.RGBA{240, 236, 220, 255}
+	colDim     = color.RGBA{160, 160, 175, 255}
+	colGold    = color.RGBA{255, 210, 90, 255}
+	colGood    = color.RGBA{140, 230, 120, 255}
+	colWarn    = color.RGBA{255, 140, 110, 255}
+	colAir     = color.RGBA{140, 200, 255, 255}
+	colPanel   = color.RGBA{28, 30, 42, 255}
+	colPanelHi = color.RGBA{44, 48, 66, 255}
+	colBorder  = color.RGBA{90, 96, 124, 255}
+)
+
+// drawText, s'yi (x, y) noktasına çizer. align, x'in yazının neresine
+// denk geldiğini söyler (Start = sol kenar, Center = orta).
+func drawText(dst *ebiten.Image, s string, x, y float64, scale float64, clr color.Color, align text.Align) {
+	op := &text.DrawOptions{}
+	op.PrimaryAlign = align
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Translate(x, y)
+	op.ColorScale.ScaleWithColor(clr)
+	text.Draw(dst, s, uiFace, op)
+}
+
+// --- Düğme ---------------------------------------------------------------
+
+// button, tıklanabilen (ve isteğe bağlı kısayol tuşu olan) bir dikdörtgen.
+// Düğmeler her karede buttons() ile yeniden üretilir ("anlık mod" arayüz):
+// ayrı bir durum tutmadıkları için ekranla hiç senkron dışı kalmazlar.
+type button struct {
+	rect    image.Rectangle
+	label   string
+	sub     string       // ikinci satır (ör. bedel); boş olabilir
+	keys    []ebiten.Key // kısayol tuşları
+	enabled bool
+	active  bool // basılı görünür (ör. seçili kurma modu)
+	icon    func(dst *ebiten.Image, r image.Rectangle)
+	action  func()
+}
+
+func (b button) contains(x, y int) bool { return image.Pt(x, y).In(b.rect) }
+
+func (b button) keyPressed() bool {
+	for _, k := range b.keys {
+		if inpututil.IsKeyJustPressed(k) {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *Game) drawButton(dst *ebiten.Image, b button) {
+	hover := b.enabled && b.contains(g.mouseX, g.mouseY)
+	bg, border, fg := colPanelHi, colBorder, color.Color(colText)
+	switch {
+	case !b.enabled:
+		bg, fg = colPanel, colDim
+	case b.active:
+		bg, border = color.RGBA{60, 92, 60, 255}, colGood
+	case hover:
+		bg = color.RGBA{64, 70, 96, 255}
+	}
+	r := b.rect
+	x, y, w, h := float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy())
+	vector.FillRect(dst, x, y, w, h, bg, false)
+	vector.StrokeRect(dst, x+1, y+1, w-2, h-2, 2, border, false)
+
+	tx := float64(r.Min.X + r.Dx()/2)
+	align := text.AlignCenter
+	if b.icon != nil {
+		b.icon(dst, r)
+		tx, align = float64(r.Min.X+56), text.AlignStart
+	}
+	if b.sub == "" {
+		drawText(dst, b.label, tx, float64(r.Min.Y+r.Dy()/2-lineH/2), textBody, fg, align)
+		return
+	}
+	top := float64(r.Min.Y + r.Dy()/2 - lineH)
+	drawText(dst, b.label, tx, top, textBody, fg, align)
+	subClr := color.Color(colGold)
+	if !b.enabled {
+		subClr = colDim
+	}
+	drawText(dst, b.sub, tx, top+lineH, textBody, subClr, align)
+}
+
+// --- Yerleşim ------------------------------------------------------------
+
+// Alt panel üç sütundan oluşur: kaynaklar + kule düğmeleri, dalga bilgisi,
+// seçili kule.
+const (
+	panelPad = 8
+	col1X    = panelPad
+	col2X    = 440
+	col3X    = 880
+	colW     = 400
+)
+
+// Menü kutusu: ekranın ortasında.
+const (
+	menuW    = 440
+	menuBtnW = 320
+	menuBtnH = 48
+	menuGap  = 14
+)
+
+// buttons, o anki ekranda görünen bütün düğmeler.
+func (g *Game) buttons() []button {
+	switch g.screen {
+	case screenMenu:
+		return menuButtons(0, []menuItem{
+			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, g.newGame},
+			{"Nasıl Oynanır?", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
+			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
+		})
+	case screenHelp:
+		return menuButtons(len(helpLines), []menuItem{
+			{"Geri", []ebiten.Key{ebiten.KeyEnter, ebiten.KeyBackspace}, func() { g.screen = screenMenu }},
+		})
+	case screenPaused:
+		return menuButtons(0, []menuItem{
+			{"Devam Et", []ebiten.Key{ebiten.KeyEnter}, func() { g.screen = screenPlaying }},
+			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR}, g.newGame},
+			{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
+			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
+		})
+	case screenGameOver:
+		return menuButtons(0, []menuItem{
+			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR, ebiten.KeyEnter}, g.newGame},
+			{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
+		})
+	}
+	return g.hudButtons()
+}
+
+type menuItem struct {
+	label  string
+	keys   []ebiten.Key
+	action func()
+}
+
+// menuButtons, menü kutusunun içine düğmeleri alt alta dizer; lines kadar
+// metin satırı başlıkla düğmeler arasına yer bırakır.
+func menuButtons(lines int, items []menuItem) []button {
+	top := menuTop(len(items), lines) + menuHeaderH + menuTextH(lines)
+	x := ScreenWidth/2 - menuBtnW/2
+	var bs []button
+	for i, it := range items {
+		y := top + i*(menuBtnH+menuGap)
+		bs = append(bs, button{
+			rect:    image.Rect(x, y, x+menuBtnW, y+menuBtnH),
+			label:   it.label,
+			keys:    it.keys,
+			enabled: true,
+			action:  it.action,
+		})
+	}
+	return bs
+}
+
+// menuHeaderH: menü kutusunda başlık ve alt yazıya ayrılan yükseklik.
+const menuHeaderH = 120
+
+// menuLineH: menü kutusundaki metin satırlarının aralığı.
+const menuLineH = lineH + 6
+
+func menuTextH(lines int) int { return lines * menuLineH }
+
+// menuHeight ve menuTop, n düğmeli ve lines satırlı menü kutusunun
+// boyutunu verir; hem çizim hem tıklama aynı hesabı kullanır.
+func menuHeight(n, lines int) int {
+	return menuHeaderH + menuTextH(lines) + n*(menuBtnH+menuGap) + panelPad*2
+}
+
+func menuTop(n, lines int) int { return hudTop/2 - menuHeight(n, lines)/2 }
+
+// hudButtons, oyun sırasında alt paneldeki düğmeler.
+func (g *Game) hudButtons() []button {
+	var bs []button
+
+	// Kule kurma düğmeleri.
+	const bw, bh = 200, 84
+	for i := range towerKindCount {
+		kind := i
+		x := col1X + int(i)*(bw+panelPad)
+		y := hudTop + 36
+		bs = append(bs, button{
+			rect:    image.Rect(x, y, x+bw, y+bh),
+			label:   fmt.Sprintf("%s [%s]", kind.Spec().Name, towerHotkeys[kind].label),
+			sub:     fmt.Sprintf("%d altın", kind.BuildCost()),
+			keys:    []ebiten.Key{towerHotkeys[kind].key},
+			enabled: g.money >= kind.BuildCost() || (g.building && g.buildKind == kind),
+			active:  g.building && g.buildKind == kind,
+			icon:    func(dst *ebiten.Image, r image.Rectangle) { g.drawTowerIcon(dst, kind, r) },
+			action:  func() { g.toggleBuild(kind) },
+		})
+	}
+
+	// Dalga başlatma: panelin altında, dalga bilgisinin üç satırının altında.
+	const sw, sh = 300, 32
+	bs = append(bs, button{
+		rect:    image.Rect(col2X, ScreenHeight-sh-panelPad, col2X+sw, ScreenHeight-panelPad),
+		label:   "Dalgayı Başlat [Boşluk]",
+		keys:    []ebiten.Key{ebiten.KeySpace},
+		enabled: !g.waveActive,
+		action:  g.startWave,
+	})
+
+	// Seçili kule: yükselt / sat.
+	if t := g.selected; t != nil {
+		const ubw, ubh = 196, 52
+		y := ScreenHeight - ubh - panelPad
+		up := button{
+			rect:   image.Rect(col3X, y, col3X+ubw, y+ubh),
+			label:  "Yükselt [U]",
+			sub:    "en üst seviye",
+			keys:   []ebiten.Key{ebiten.KeyU},
+			action: g.upgradeSelected,
+		}
+		if t.CanUpgrade() {
+			up.sub = fmt.Sprintf("%d altın", t.UpgradeCost())
+			up.enabled = g.money >= t.UpgradeCost()
+		}
+		bs = append(bs, up, button{
+			rect:    image.Rect(col3X+ubw+panelPad, y, col3X+2*ubw+panelPad, y+ubh),
+			label:   "Sat [S]",
+			sub:     fmt.Sprintf("+%d altın", t.SellValue()),
+			keys:    []ebiten.Key{ebiten.KeyS},
+			enabled: true,
+			action:  g.sellSelected,
+		})
+	}
+
+	// Menü (duraklat).
+	bs = append(bs, button{
+		rect:    image.Rect(ScreenWidth-110, hudTop+panelPad, ScreenWidth-panelPad, hudTop+panelPad+30),
+		label:   "Menü",
+		enabled: true,
+		action:  func() { g.screen = screenPaused },
+	})
+	return bs
+}
+
+// hotkey, bir tuş ve HUD'da gösterilecek etiketi.
+// (ebiten.Key1.String() "Digit1" döndürdüğü için etiketi ayrı tutuyoruz.)
+type hotkey struct {
+	key   ebiten.Key
+	label string
+}
+
+// Her kule türünü seçen tuş.
+var towerHotkeys = [towerKindCount]hotkey{
+	TowerArrow:  {ebiten.Key1, "1"},
+	TowerCannon: {ebiten.Key2, "2"},
+}

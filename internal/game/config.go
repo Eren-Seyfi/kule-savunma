@@ -7,8 +7,8 @@ const (
 	GridW    = 20
 	GridH    = 11
 
-	hudTop       = GridH * TileSize // haritanın bittiği yer; altı bilgi çubuğu
-	hudHeight    = TileSize
+	hudTop       = GridH * TileSize // haritanın bittiği yer; altı bilgi paneli
+	hudHeight    = 2 * TileSize
 	ScreenWidth  = GridW * TileSize
 	ScreenHeight = hudTop + hudHeight
 )
@@ -31,10 +31,13 @@ const (
 	fireAnimTicks   = TPS / 2     // kulenin atış animasyonu: 0.5 sn
 )
 
-// Başlangıç ekonomisi.
+// Ekonomi.
 const (
 	startMoney = 150
 	startLives = 20
+
+	// sellRefund: kule satılınca, ona harcanan toplam altının geri dönen payı.
+	sellRefund = 0.7
 )
 
 // weaponOffsetY: kule kaidesi karonun bir üstüne taşan uzun bir çizim;

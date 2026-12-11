@@ -1,8 +1,8 @@
 package game
 
 import (
+	"image"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
@@ -79,13 +79,13 @@ func TestCannonSplashDamage(t *testing.T) {
 	far := &Enemy{Pos: center.Add(geom.Vec{X: 200}), HP: 100, MaxHP: 100}
 	enemies := []*Enemy{target, nearby, far}
 
-	p := newProjectile(center, target, TowerCannon) // hedefin üstünde doğar
+	p := newProjectile(center, target, NewTower(TowerCannon, 0, 0)) // hedefin üstünde doğar
 	fx := p.Update(enemies)
 
 	if fx == nil || !p.Done {
 		t.Fatal("top mermisi patlamalıydı")
 	}
-	dmg := TowerCannon.Spec().Damage
+	dmg := towerSpecs[TowerCannon].Levels[0].Damage
 	if target.HP != 100-dmg || nearby.HP != 100-dmg {
 		t.Fatalf("alan içindekiler hasar almalı: hedef=%v yakın=%v", target.HP, nearby.HP)
 	}
@@ -94,8 +94,17 @@ func TestCannonSplashDamage(t *testing.T) {
 	}
 }
 
-func TestBuildRules(t *testing.T) {
+// playing, süslemesiz haritada oynanmakta olan bir oyun döndürür;
+// testler belirli karelere kule kurabilsin diye.
+func playing() *Game {
 	g := New(nil)
+	g.level = NewLevel(defaultPath)
+	g.screen = screenPlaying
+	return g
+}
+
+func TestBuildRules(t *testing.T) {
+	g := playing()
 	g.money = 60
 
 	if g.canBuild(0, 2) {
@@ -120,7 +129,7 @@ func TestBuildRules(t *testing.T) {
 }
 
 func TestWaveLifecycle(t *testing.T) {
-	g := New(nil)
+	g := playing()
 	g.startWave()
 	spec := waveSpec(1)
 
@@ -154,50 +163,11 @@ func TestEscapedEnemyCostsLife(t *testing.T) {
 	}
 }
 
-func TestTowerMenuListsAllTowers(t *testing.T) {
-	menu := New(nil).towerMenu()
-	for _, spec := range towerSpecs {
-		if !strings.Contains(menu, spec.Name) {
-			t.Errorf("menüde %q yok: %q", spec.Name, menu)
-		}
-	}
-	for _, hk := range towerHotkeys {
-		if !strings.Contains(menu, "["+hk.label+"]") {
-			t.Errorf("menüde [%s] tuşu yok: %q", hk.label, menu)
-		}
-	}
-}
-
 func TestFloorDiv(t *testing.T) {
 	for _, tc := range [][3]int{{31, 32, 0}, {32, 32, 1}, {-1, 32, -1}, {-32, 32, -1}, {-33, 32, -2}} {
 		if got := floorDiv(tc[0], tc[1]); got != tc[2] {
 			t.Errorf("floorDiv(%d,%d)=%d, beklenen %d", tc[0], tc[1], got, tc[2])
 		}
-	}
-}
-
-func TestPathLinksPickCorrectTiles(t *testing.T) {
-	l := NewLevel(defaultPath)
-	tests := []struct {
-		x, y int
-		want [2]int
-	}{
-		{0, 2, tilePathH},     // kenardan giren yol: soldan bağlı, yatay
-		{2, 2, tilePathH},     // düz yatay
-		{4, 2, tileDownLeft},  // soldan gelip aşağı döner
-		{4, 5, tilePathV},     // düz dikey
-		{4, 7, tileUpRight},   // yukarıdan gelip sağa döner
-		{9, 7, tileUpLeft},    // soldan gelip yukarı döner
-		{9, 2, tileDownRight}, // aşağıdan gelip sağa döner
-		{19, 8, tilePathH},    // sağ kenardan çıkış
-	}
-	for _, tt := range tests {
-		if got := pathTile(l.Links(tt.x, tt.y)); got != tt.want {
-			t.Errorf("(%d,%d) karosu = %v, beklenen %v", tt.x, tt.y, got, tt.want)
-		}
-	}
-	if l.Links(0, 0) != 0 {
-		t.Error("çim karosunun bağlantısı olmamalı")
 	}
 }
 
@@ -293,7 +263,7 @@ func TestSplashSkipsFlyers(t *testing.T) {
 	target := &Enemy{Kind: EnemyLeafbug, Pos: center, HP: 100, MaxHP: 100}
 	flyer := &Enemy{Kind: EnemyLocust, Pos: center.Add(geom.Vec{Y: flyHeight}), HP: 100, MaxHP: 100}
 
-	p := newProjectile(center, target, TowerCannon)
+	p := newProjectile(center, target, NewTower(TowerCannon, 0, 0))
 	p.Update([]*Enemy{target, flyer})
 
 	if target.HP == 100 {
@@ -306,7 +276,7 @@ func TestSplashSkipsFlyers(t *testing.T) {
 
 func TestArrowAimsAtFlyerBody(t *testing.T) {
 	air := &Enemy{Kind: EnemyVoidButterfly, Pos: geom.Vec{X: 200, Y: 200}, HP: 1, MaxHP: 1}
-	p := newProjectile(geom.Vec{X: 200, Y: 100}, air, TowerArrow)
+	p := newProjectile(geom.Vec{X: 200, Y: 100}, air, NewTower(TowerArrow, 0, 0))
 	if p.dest != air.HitPos() || air.HitPos().Y != 200-flyHeight {
 		t.Fatalf("ok %v noktasına gidiyor, gövde %v", p.dest, air.HitPos())
 	}
@@ -335,5 +305,191 @@ func TestEnemyDirFollowsPath(t *testing.T) {
 	}
 	if e.Dir.Y <= 0 {
 		t.Fatalf("köşeden sonra yön = %v, aşağı olmalı", e.Dir)
+	}
+}
+
+func TestUpgradeAndSell(t *testing.T) {
+	g := playing()
+	g.money = 1000
+	g.clickTile(0, 0) // kurma modu kapalı: kurmaz, sadece seçmeye çalışır
+	if len(g.towers) != 0 || g.selected != nil {
+		t.Fatal("kurma modu kapalıyken tık kule kurmamalı")
+	}
+
+	g.toggleBuild(TowerArrow)
+	g.clickTile(0, 0)
+	g.cancel() // kurma modundan çık
+	g.clickTile(0, 0)
+	tw := g.selected
+	if tw == nil || tw.Level != 0 {
+		t.Fatalf("kule seçilemedi: %v", tw)
+	}
+
+	spec := towerSpecs[TowerArrow]
+	g.upgradeSelected()
+	g.upgradeSelected()
+	g.upgradeSelected() // en üstte: etkisiz
+	if tw.Level != maxLevel-1 {
+		t.Fatalf("seviye = %d, beklenen %d", tw.Level, maxLevel-1)
+	}
+	spent := spec.Levels[0].Cost + spec.Levels[1].Cost + spec.Levels[2].Cost
+	if tw.Invested != spent || g.money != 1000-spent {
+		t.Fatalf("harcanan=%d altın=%d, beklenen %d/%d", tw.Invested, g.money, spent, 1000-spent)
+	}
+	if tw.Stats().Damage <= spec.Levels[0].Damage {
+		t.Error("yükseltme hasarı artırmalı")
+	}
+
+	before := g.money
+	g.sellSelected()
+	if len(g.towers) != 0 || g.selected != nil || !g.canBuild(0, 0) {
+		t.Fatal("satılan kule kaldırılmalı ve kare boşalmalı")
+	}
+	if want := before + int(float64(spent)*sellRefund+0.5); g.money != want {
+		t.Fatalf("satış sonrası altın = %d, beklenen %d", g.money, want)
+	}
+}
+
+func TestUpgradeNeedsMoney(t *testing.T) {
+	g := playing()
+	g.money = towerSpecs[TowerArrow].Levels[0].Cost
+	g.toggleBuild(TowerArrow)
+	g.clickTile(0, 0)
+	g.selected = g.towerAt(0, 0)
+	g.upgradeSelected()
+	if g.selected.Level != 0 || g.money != 0 {
+		t.Fatal("parası yetmeyen yükseltme yapılmamalı")
+	}
+}
+
+func TestBuildModeAndCancel(t *testing.T) {
+	g := playing()
+	g.toggleBuild(TowerCannon)
+	if !g.building || g.buildKind != TowerCannon {
+		t.Fatal("kurma moduna girilmeli")
+	}
+	g.toggleBuild(TowerCannon)
+	if g.building {
+		t.Fatal("aynı türe tekrar basmak kurma modunu kapatmalı")
+	}
+	g.toggleBuild(TowerArrow)
+	if !g.cancel() || g.building {
+		t.Fatal("cancel kurma modunu kapatmalı")
+	}
+	if g.cancel() {
+		t.Fatal("kapatacak bir şey yokken cancel false dönmeli (Esc menüyü açar)")
+	}
+}
+
+func TestDecorNeverBlocksPathOrItsNeighbours(t *testing.T) {
+	l := NewLevel(defaultPath)
+	l.Decorate(decorSeed)
+	blocking := 0
+	for _, d := range l.Decor {
+		if l.IsPath(d.TX, d.TY) {
+			t.Errorf("(%d,%d) yolun üstünde süsleme var", d.TX, d.TY)
+		}
+		if d.Kind.Blocks() {
+			blocking++
+			if l.nearPath(d.TX, d.TY) {
+				t.Errorf("(%d,%d) yola komşu karoyu engelliyor", d.TX, d.TY)
+			}
+		}
+	}
+	if blocking == 0 {
+		t.Error("haritada hiç ağaç/kaya yok")
+	}
+	g := New(nil)
+	for _, d := range g.level.Decor {
+		if d.Kind.Blocks() && g.canBuild(d.TX, d.TY) {
+			t.Errorf("(%d,%d) ağaç/kaya üstüne kule kurulabiliyor", d.TX, d.TY)
+		}
+	}
+}
+
+func TestWaveDuration(t *testing.T) {
+	w := WaveSpec{Count: 11, EnemySpeed: 2}
+	// 10 aralık × 0.75 sn = 7.5 sn çıkış + 600 px / (2 px × 60) = 5 sn yürüyüş
+	if got := w.Duration(600); got != 13 {
+		t.Fatalf("süre = %v, beklenen 13 (12.5 yukarı yuvarlanır)", got)
+	}
+}
+
+func TestPausedGameDoesNotAdvance(t *testing.T) {
+	g := playing()
+	g.startWave()
+	g.screen = screenPaused
+	g.startWave() // duraklatılmışken dalga başlamaz
+	if g.wave != 1 {
+		t.Fatalf("dalga = %d", g.wave)
+	}
+	g2 := New(nil) // ana menü
+	g2.startWave()
+	if g2.waveActive {
+		t.Fatal("ana menüdeyken dalga başlamamalı")
+	}
+}
+
+func TestButtonsFitAndDoNotOverlap(t *testing.T) {
+	g := playing()
+	g.money = 10000
+	g.toggleBuild(TowerArrow)
+	g.clickTile(0, 0)
+	g.cancel()
+	g.clickTile(0, 0) // yükselt/sat düğmeleri görünsün
+	screens := []Screen{screenMenu, screenHelp, screenPlaying, screenPaused, screenGameOver}
+	for _, sc := range screens {
+		g.screen = sc
+		bs := g.buttons()
+		if len(bs) == 0 {
+			t.Errorf("ekran %d: düğme yok", sc)
+		}
+		for i, a := range bs {
+			if !a.rect.In(image.Rect(0, 0, ScreenWidth, ScreenHeight)) {
+				t.Errorf("ekran %d: %q ekran dışında: %v", sc, a.label, a.rect)
+			}
+			for _, b := range bs[i+1:] {
+				if a.rect.Overlaps(b.rect) {
+					t.Errorf("ekran %d: %q ile %q üst üste", sc, a.label, b.label)
+				}
+			}
+		}
+	}
+}
+
+func TestMenuButtonsDriveScreens(t *testing.T) {
+	g := New(nil)
+	press := func(label string) {
+		t.Helper()
+		for _, b := range g.buttons() {
+			if b.label == label {
+				b.action()
+				return
+			}
+		}
+		t.Fatalf("ekran %d: %q düğmesi yok", g.screen, label)
+	}
+	press("Oyna")
+	if g.screen != screenPlaying {
+		t.Fatal("Oyna oyunu başlatmalı")
+	}
+	g.screen = screenPaused
+	press("Devam Et")
+	if g.screen != screenPlaying {
+		t.Fatal("Devam Et oyuna dönmeli")
+	}
+	g.lives = 0
+	g.step()
+	if g.screen != screenGameOver {
+		t.Fatal("can bitince oyun bitmeli")
+	}
+	press("Yeniden Başla")
+	if g.screen != screenPlaying || g.lives != startLives || g.wave != 0 {
+		t.Fatal("yeniden başla oyunu sıfırlamalı")
+	}
+	g.screen = screenPaused
+	press("Çıkış")
+	if !g.quit {
+		t.Fatal("Çıkış oyunu kapatmalı")
 	}
 }

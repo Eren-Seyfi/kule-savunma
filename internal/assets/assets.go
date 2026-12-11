@@ -66,12 +66,15 @@ type Enemy struct {
 	SideFacesLeft bool
 }
 
-// Tower, bir kule türünün görselleri.
+// TowerLevels: paketteki her kulenin seviye sayısı (I, II, III).
+const TowerLevels = 3
+
+// Tower, bir kule türünün görselleri. Dizilerin indeksi seviyedir (0 = I).
 type Tower struct {
-	Base       *Sheet // sütun = kule seviyesi (I, II, III)
-	Weapon     *Sheet // tek satır ateş animasyonu, yukarı bakar
-	Projectile *Sheet // tek satır, yukarı bakar
-	Impact     *Sheet // tek satır çarpma animasyonu
+	Base        *Sheet              // sütun = seviye
+	Weapons     [TowerLevels]*Sheet // tek satır ateş animasyonu, yukarı bakar
+	Projectiles [TowerLevels]*Sheet // tek satır, yukarı bakar
+	Impacts     [TowerLevels]*Sheet // tek satır çarpma animasyonu
 }
 
 // Art, oyunun tüm görselleri.
@@ -90,19 +93,9 @@ type Art struct {
 func Load() (*Art, error) {
 	l := loader{}
 	art := &Art{
-		Tiles: l.sheet("tiles/grass.png", 64, 64),
-		Arrow: Tower{
-			Base:       l.sheet("towers/arrow_base.png", 64, 128),
-			Weapon:     l.sheet("towers/arrow_weapon.png", 96, 96),
-			Projectile: l.sheet("towers/arrow_projectile.png", 8, 40),
-			Impact:     l.sheet("towers/arrow_impact.png", 64, 64),
-		},
-		Cannon: Tower{
-			Base:       l.sheet("towers/cannon_base.png", 64, 128),
-			Weapon:     l.sheet("towers/cannon_weapon.png", 96, 96),
-			Projectile: l.sheet("towers/cannon_projectile.png", 10, 10),
-			Impact:     l.sheet("towers/cannon_impact.png", 64, 64),
-		},
+		Tiles:     l.sheet("tiles/grass.png", 64, 64),
+		Arrow:     l.tower("arrow", [TowerLevels]int{8, 15, 22}, 40, 96),
+		Cannon:    l.tower("cannon", [TowerLevels]int{10, 10, 10}, 10, 96),
 		Leafbug:   l.enemy("enemies/leafbug.png", 64, 64, AnimWalk, false),
 		Scorpion:  l.enemy("enemies/scorpion.png", 64, 64, AnimWalk, true),
 		Firebug:   l.enemy("enemies/firebug.png", 128, 64, AnimWalk, false),
@@ -138,6 +131,27 @@ func (l *loader) sheet(name string, fw, fh int) *Sheet {
 		FrameH:    fh,
 		rowFrames: countFrames(img, fw, fh),
 	}
+}
+
+// tower, "<ad>_base.png", "<ad>_weapon_<n>.png", "<ad>_projectile_<n>.png"
+// ve "<ad>_impact[_<n>].png" dosyalarını yükler. Okçunun tüm seviyeleri
+// aynı çarpma animasyonunu paylaşır (tek dosya).
+func (l *loader) tower(name string, projW [TowerLevels]int, projH, weaponSize int) Tower {
+	t := Tower{Base: l.sheet("towers/"+name+"_base.png", 64, 128)}
+	var shared *Sheet
+	if _, err := files.Open("images/towers/" + name + "_impact.png"); err == nil {
+		shared = l.sheet("towers/"+name+"_impact.png", 64, 64)
+	}
+	for i := range TowerLevels {
+		n := fmt.Sprint(i + 1)
+		t.Weapons[i] = l.sheet("towers/"+name+"_weapon_"+n+".png", weaponSize, weaponSize)
+		t.Projectiles[i] = l.sheet("towers/"+name+"_projectile_"+n+".png", projW[i], projH)
+		t.Impacts[i] = shared
+		if shared == nil {
+			t.Impacts[i] = l.sheet("towers/"+name+"_impact_"+n+".png", 64, 64)
+		}
+	}
+	return t
 }
 
 func (l *loader) enemy(name string, fw, fh, moveAnim int, sideFacesLeft bool) Enemy {

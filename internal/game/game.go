@@ -11,8 +11,22 @@ import (
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 )
 
+// Screen, oyunun hangi ekranda olduğu. Sadece screenPlaying'de zaman akar.
+type Screen int
+
+const (
+	screenMenu Screen = iota
+	screenHelp
+	screenPlaying
+	screenPaused
+	screenGameOver
+)
+
 // Game, oyunun tüm durumu. ebiten.Game arayüzünü uygular.
 type Game struct {
+	screen Screen
+	quit   bool // true olunca Update ebiten.Termination döner
+
 	level       *Level
 	towers      []*Tower
 	occupied    [GridW][GridH]bool // kule olan kareler (O(1) kontrol)
@@ -21,56 +35,70 @@ type Game struct {
 	effects     []*Effect
 	corpses     []*Corpse
 
-	money    int
-	lives    int
-	wave     int
-	selected TowerKind
+	money int
+	lives int
+	wave  int
 
 	waveActive bool
 	waveSpec   WaveSpec
+	waveTicks  int // dalga başladığından beri geçen tick
 	toSpawn    int // bu dalgada çıkacak kalan düşman sayısı
 	spawnTimer int
-	gameOver   bool
 
+	// Oyuncunun o anki niyeti: ya kurma modundadır (building) ya da
+	// bir kule seçmiştir (selected). İkisi aynı anda olmaz.
+	building  bool
+	buildKind TowerKind
+	selected  *Tower
+
+	mouseX, mouseY   int
 	hoverTX, hoverTY int
 	message          string
 	messageTimer     int
 
-	art         *assets.Art   // nil olabilir (testler); o zaman Draw çağrılmamalı
+	art         *assets.Art   // nil olabilir (testler); o zaman Draw bir şey çizmez
 	mapImage    *ebiten.Image // statik harita; bir kez çizilip önbelleğe alınır
-	uiLayer     *ebiten.Image // yazılar yarı çözünürlükte buraya çizilip 2x büyütülür
 	shadowImage *ebiten.Image // uçanların gölgesi (bir kez oluşturulur)
 }
 
 var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
 
-// New, başlangıç durumunda yeni bir oyun oluşturur. art, çizim için
+// New, ana menüde bekleyen yeni bir oyun oluşturur. art, çizim için
 // gereken görsellerdir; sadece mantığı test eden kod nil verebilir.
 func New(art *assets.Art) *Game {
+	level := NewLevel(defaultPath)
+	level.Decorate(decorSeed)
 	return &Game{
-		art:      art,
-		level:    NewLevel(defaultPath),
-		money:    startMoney,
-		lives:    startLives,
-		selected: TowerArrow,
+		screen: screenMenu,
+		art:    art,
+		level:  level,
+		money:  startMoney,
+		lives:  startLives,
 	}
 }
 
-// reset, oyunu baştan başlatır ama yüklenmiş/önbelleğe alınmış görselleri korur.
-func (g *Game) reset() {
+// newGame, oyunu baştan başlatır ama yüklenmiş/önbelleğe alınmış görselleri korur.
+func (g *Game) newGame() {
 	fresh := New(g.art)
-	fresh.mapImage, fresh.uiLayer, fresh.shadowImage = g.mapImage, g.uiLayer, g.shadowImage
+	fresh.mapImage, fresh.shadowImage = g.mapImage, g.shadowImage
+	fresh.screen = screenPlaying
 	*g = *fresh
 }
 
-// Update, oyun durumunu bir tick ilerletir.
+// Update, girdiyi işler ve oyun sürüyorsa dünyayı bir tick ilerletir.
 func (g *Game) Update() error {
 	g.readInput()
-
-	if g.gameOver {
-		return nil
+	if g.quit {
+		return ebiten.Termination
 	}
+	if g.screen == screenPlaying {
+		g.step()
+	}
+	return nil
+}
 
+// step, oyun dünyasını bir tick ilerletir.
+func (g *Game) step() {
 	g.updateWave()
 
 	for _, e := range g.enemies {
@@ -100,9 +128,9 @@ func (g *Game) Update() error {
 	}
 	if g.lives <= 0 {
 		g.lives = 0
-		g.gameOver = true
+		g.screen = screenGameOver
+		g.building, g.selected = false, nil
 	}
-	return nil
 }
 
 // Layout, iç çözünürlüğü sabit tutar; ebiten pencereye ölçekler.
@@ -110,44 +138,120 @@ func (g *Game) Layout(_, _ int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
 
+// --- Oyuncu eylemleri -------------------------------------------------
+// Girdi (input.go) ve düğmeler (ui.go) sadece bu fonksiyonları çağırır;
+// testler de aynılarını çağırarak oyunu fare/klavye olmadan sınar.
+
+// toggleBuild, kule türü için kurma moduna girer; aynı türdeysen çıkar.
+func (g *Game) toggleBuild(kind TowerKind) {
+	if g.building && g.buildKind == kind {
+		g.building = false
+		return
+	}
+	g.building, g.buildKind, g.selected = true, kind, nil
+}
+
+// clickTile, haritada sol tık: kurma modunda kurar, değilse kule seçer.
+func (g *Game) clickTile(tx, ty int) {
+	if g.building {
+		g.tryBuild(tx, ty)
+		return
+	}
+	g.selected = g.towerAt(tx, ty)
+}
+
+// cancel, sağ tık / Esc: önce kurma modunu, sonra seçimi kapatır.
+// Kapatacak bir şey yoksa false döner (Esc o zaman menüyü açar).
+func (g *Game) cancel() bool {
+	switch {
+	case g.building:
+		g.building = false
+	case g.selected != nil:
+		g.selected = nil
+	default:
+		return false
+	}
+	return true
+}
+
 func (g *Game) canBuild(tx, ty int) bool {
-	return inBounds(tx, ty) && !g.level.IsPath(tx, ty) && !g.occupied[tx][ty]
+	return inBounds(tx, ty) && !g.level.IsPath(tx, ty) &&
+		!g.level.IsBlocked(tx, ty) && !g.occupied[tx][ty]
 }
 
 func (g *Game) tryBuild(tx, ty int) {
 	if !g.canBuild(tx, ty) {
 		return
 	}
-	spec := g.selected.Spec()
-	if g.money < spec.Cost {
-		g.showMessage("Yetersiz altin!")
+	cost := g.buildKind.BuildCost()
+	if g.money < cost {
+		g.showMessage("Yetersiz altın!")
 		return
 	}
-	g.money -= spec.Cost
-	g.towers = append(g.towers, NewTower(g.selected, tx, ty))
+	g.money -= cost
+	g.towers = append(g.towers, NewTower(g.buildKind, tx, ty))
 	g.occupied[tx][ty] = true
 }
 
+func (g *Game) towerAt(tx, ty int) *Tower {
+	for _, t := range g.towers {
+		if t.TX == tx && t.TY == ty {
+			return t
+		}
+	}
+	return nil
+}
+
+// upgradeSelected, seçili kuleyi parası yetiyorsa bir seviye yükseltir.
+func (g *Game) upgradeSelected() {
+	t := g.selected
+	if t == nil || !t.CanUpgrade() {
+		return
+	}
+	if g.money < t.UpgradeCost() {
+		g.showMessage("Yetersiz altın!")
+		return
+	}
+	g.money -= t.UpgradeCost()
+	t.Upgrade()
+}
+
+// sellSelected, seçili kuleyi kaldırır ve bedelinin bir kısmını geri verir.
+func (g *Game) sellSelected() {
+	t := g.selected
+	if t == nil {
+		return
+	}
+	g.money += t.SellValue()
+	g.occupied[t.TX][t.TY] = false
+	g.towers = slices.DeleteFunc(g.towers, func(o *Tower) bool { return o == t })
+	g.selected = nil
+}
+
 func (g *Game) startWave() {
-	if g.waveActive {
+	if g.waveActive || g.screen != screenPlaying {
 		return
 	}
 	g.wave++
 	g.waveSpec = waveSpec(g.wave)
 	g.toSpawn = g.waveSpec.Count
 	g.spawnTimer = 0
+	g.waveTicks = 0
 	g.waveActive = true
-	msg := fmt.Sprintf("Dalga %d: %s", g.wave, g.waveSpec.Kind.Spec().Name)
+	msg := fmt.Sprintf("Dalga %d: %d × %s", g.wave, g.waveSpec.Count, g.waveSpec.Kind.Spec().Name)
 	if g.waveSpec.Kind.Spec().Flying {
-		msg += " (UCAN - toplar vuramaz!)"
+		msg += " (uçan!)"
 	}
 	g.showMessage(msg)
 }
+
+// --- Dünya -------------------------------------------------------------
 
 func (g *Game) updateWave() {
 	if !g.waveActive {
 		return
 	}
+	g.waveTicks++
 	if g.toSpawn > 0 {
 		g.spawnTimer--
 		if g.spawnTimer <= 0 {
@@ -160,7 +264,7 @@ func (g *Game) updateWave() {
 	if len(g.enemies) == 0 {
 		g.waveActive = false
 		g.money += g.waveSpec.ClearBonus
-		g.showMessage(fmt.Sprintf("Dalga bitti! +%d altin", g.waveSpec.ClearBonus))
+		g.showMessage(fmt.Sprintf("Dalga bitti! +%d altın", g.waveSpec.ClearBonus))
 	}
 }
 
@@ -183,6 +287,10 @@ func (g *Game) removeFinished() {
 	g.effects = slices.DeleteFunc(g.effects, (*Effect).Done)
 	g.corpses = slices.DeleteFunc(g.corpses, (*Corpse).Done)
 }
+
+// enemiesLeft, bu dalgada henüz ölmemiş/kaçmamış düşman sayısı
+// (çıkmayı bekleyenler dahil).
+func (g *Game) enemiesLeft() int { return len(g.enemies) + g.toSpawn }
 
 func (g *Game) showMessage(s string) {
 	g.message = s

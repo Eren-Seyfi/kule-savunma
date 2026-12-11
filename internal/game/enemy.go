@@ -28,14 +28,14 @@ type EnemySpec struct {
 }
 
 var enemySpecs = [enemyKindCount]EnemySpec{
-	EnemyLeafbug:       {Name: "Yaprak Bocegi"},
+	EnemyLeafbug:       {Name: "Yaprak Böceği"},
 	EnemyScorpion:      {Name: "Akrep"},
-	EnemyFirebug:       {Name: "Ates Bocegi"},
+	EnemyFirebug:       {Name: "Ateş Böceği"},
 	EnemyMagmaCrab:     {Name: "Magma Yengeci"},
-	EnemyVoidButterfly: {Name: "Bosluk Kelebegi", Flying: true},
-	EnemyFirewasp:      {Name: "Ates Esekarisi", Flying: true},
-	EnemyLocust:        {Name: "Cekirge", Flying: true},
-	EnemyClampbeetle:   {Name: "Kiskac Bocegi", Flying: true},
+	EnemyVoidButterfly: {Name: "Boşluk Kelebeği", Flying: true},
+	EnemyFirewasp:      {Name: "Ateş Eşekarısı", Flying: true},
+	EnemyLocust:        {Name: "Çekirge", Flying: true},
+	EnemyClampbeetle:   {Name: "Kıskaç Böceği", Flying: true},
 }
 
 // Spec, türün özelliklerini döndürür.

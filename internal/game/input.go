@@ -5,42 +5,48 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
-// hotkey, bir tuş ve HUD'da gösterilecek etiketi.
-// (ebiten.Key1.String() "Digit1" döndürdüğü için etiketi ayrı tutuyoruz.)
-type hotkey struct {
-	key   ebiten.Key
-	label string
-}
-
-// Her kule türünü seçen tuş. HUD da bu tablodan okur.
-var towerHotkeys = [towerKindCount]hotkey{
-	TowerArrow:  {ebiten.Key1, "1"},
-	TowerCannon: {ebiten.Key2, "2"},
-}
-
-// readInput, girdiyi okuyup oyun eylemlerine çevirir. Oyun mantığı
-// doğrudan tuşlara bakmaz; böylece eylemler testte çağrılabilir.
+// readInput, fare ve klavyeyi okuyup oyuncu eylemlerine çevirir.
+// Önce ekrandaki düğmelere (ve kısayol tuşlarına) bakılır; bir düğme
+// tıklamayı aldıysa harita o tıklamayı görmez.
 func (g *Game) readInput() {
-	if g.gameOver {
-		if inpututil.IsKeyJustPressed(ebiten.KeyR) {
-			g.reset()
-		}
-		return
+	g.mouseX, g.mouseY = ebiten.CursorPosition()
+	g.hoverTX, g.hoverTY = -1, -1
+	if g.mouseY < hudTop {
+		g.hoverTX, g.hoverTY = floorDiv(g.mouseX, TileSize), floorDiv(g.mouseY, TileSize)
 	}
 
-	mx, my := ebiten.CursorPosition()
-	g.hoverTX, g.hoverTY = floorDiv(mx, TileSize), floorDiv(my, TileSize)
-
-	for kind, hk := range towerHotkeys {
-		if inpututil.IsKeyJustPressed(hk.key) {
-			g.selected = TowerKind(kind)
+	leftClick := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+	for _, b := range g.buttons() {
+		if !b.enabled {
+			continue
+		}
+		if (leftClick && b.contains(g.mouseX, g.mouseY)) || b.keyPressed() {
+			b.action()
+			return
 		}
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeySpace) {
-		g.startWave()
-	}
-	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		g.tryBuild(g.hoverTX, g.hoverTY)
+
+	esc := inpututil.IsKeyJustPressed(ebiten.KeyEscape)
+	switch g.screen {
+	case screenPlaying:
+		rightClick := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight)
+		if rightClick {
+			g.cancel()
+		}
+		if esc && !g.cancel() {
+			g.screen = screenPaused
+		}
+		if leftClick && g.mouseY < hudTop {
+			g.clickTile(g.hoverTX, g.hoverTY)
+		}
+	case screenPaused:
+		if esc {
+			g.screen = screenPlaying
+		}
+	case screenHelp:
+		if esc {
+			g.screen = screenMenu
+		}
 	}
 }
 

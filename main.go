@@ -17,7 +17,7 @@ func main() {
 	}
 
 	ebiten.SetWindowSize(game.ScreenWidth, game.ScreenHeight)
-	ebiten.SetWindowTitle("Kule Savunma - Deneme")
+	ebiten.SetWindowTitle("Kule Savunma")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetTPS(game.TPS)
 

@@ -12,33 +12,43 @@ import (
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
 
-// Arayüz renkleri (görsellerin dışında kalan her şey).
+// Dünya üzerindeki işaretlerin renkleri.
 var (
-	colHUD      = color.RGBA{30, 30, 40, 255}
-	colOverlay  = color.RGBA{0, 0, 0, 160}
+	colOverlay  = color.RGBA{0, 0, 0, 150}
 	colOK       = color.RGBA{255, 255, 255, 50}
 	colBad      = color.RGBA{255, 60, 60, 70}
 	colRange    = color.RGBA{255, 255, 255, 110}
+	colSelect   = color.RGBA{255, 220, 120, 220}
 	colHPBorder = color.RGBA{20, 10, 10, 255}
 	colHPBack   = color.RGBA{90, 20, 20, 255}
 	colHP       = color.RGBA{80, 230, 80, 255}
 	colShadow   = color.RGBA{0, 0, 0, 70}
+	colPathEdge = color.RGBA{189, 106, 98, 255} // karo setindeki yol kenarı
 )
 
 // animFrameTicks: döngüsel animasyonlarda (yürüme, mermi) bir karenin
 // ekranda kaldığı tick sayısı. 6 tick = saniyede 10 kare.
 const animFrameTicks = 6
 
+// Yol şeridinin ölçüleri (piksel). Köşe yarıçapı karo setindeki halka
+// parçasının kavisine yakın seçildi.
+const (
+	pathWidth      = 56
+	pathEdgeWidth  = 4
+	pathCornerRadi = 48
+)
+
 // Karo setinde kullanılan karoların (sütun, satır) konumu, 64'lük ızgarada.
-// Yol karoları setteki halka biçimli parçadan alınır.
 var (
-	tileGrass     = [2]int{2, 1}
-	tilePathH     = [2]int{12, 1}
-	tilePathV     = [2]int{11, 2}
-	tileDownRight = [2]int{11, 1} // aşağı ve sağa bağlanan köşe
-	tileDownLeft  = [2]int{14, 1}
-	tileUpRight   = [2]int{11, 4}
-	tileUpLeft    = [2]int{14, 4}
+	tileGrass   = [2]int{2, 1}
+	tilePathFil = [2]int{9, 2} // "I" parçasının ortası: köşelerine kenar taşmayan yol dokusu
+
+	decorTiles = map[DecorKind][][2]int{
+		DecorTree:       {{13, 6}, {14, 6}, {13, 7}, {14, 7}},
+		DecorAutumnTree: {{13, 9}, {14, 9}, {13, 10}, {14, 10}},
+		DecorRock:       {{13, 12}, {14, 12}, {13, 13}, {14, 13}},
+		DecorTuft:       {{11, 9}, {12, 9}},
+	}
 )
 
 // Draw, ekranı çizer. Durumu değiştirmez; sadece okur.
@@ -47,7 +57,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		return // görselsiz oyun (testler) çizilemez
 	}
 	screen.DrawImage(g.mapLayer(), nil)
-	g.drawHoverTile(screen)
+	g.drawTileMarkers(screen)
 
 	for _, c := range g.corpses {
 		g.drawCorpse(screen, c)
@@ -70,13 +80,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	for _, fx := range g.effects {
 		g.drawEffect(screen, fx)
 	}
-	g.drawHoverRange(screen)
+	g.drawRanges(screen)
 
-	g.drawHUD(screen)
+	g.drawUI(screen)
 }
 
-// drawSorted, kuleleri ve düşmanları yukarıdan aşağıya (Y'ye göre)
-// sıralayıp çizer. Kule kaidesi bir üst karoya taşdığı için, arkadan
+// drawSorted, kuleleri ve yerdeki düşmanları yukarıdan aşağıya (Y'ye
+// göre) sıralayıp çizer. Kule kaidesi bir üst karoya taştığı için arkadan
 // geçen düşman kulenin altında kalmalıdır ("ressam algoritması").
 func (g *Game) drawSorted(screen *ebiten.Image) {
 	type item struct {
@@ -109,79 +119,127 @@ func (g *Game) drawSorted(screen *ebiten.Image) {
 	}
 }
 
-// mapLayer, değişmeyen haritayı ilk çağrıda bir kez çizer ve saklar.
-// Her karede 220 karoyu yeniden çizmek yerine tek DrawImage yeter.
+// --- Harita ------------------------------------------------------------
+
+// mapLayer, değişmeyen haritayı (çim, yol, süslemeler) ilk çağrıda bir
+// kez çizer ve saklar. Sonraki karelerde tek DrawImage yeter.
 func (g *Game) mapLayer() *ebiten.Image {
 	if g.mapImage != nil {
 		return g.mapImage
 	}
-	img := ebiten.NewImage(GridW*TileSize, GridH*TileSize)
-	for x := range GridW {
-		for y := range GridH {
-			t := tileGrass
-			if g.level.IsPath(x, y) {
-				t = pathTile(g.level.Links(x, y))
-			}
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(float64(x*TileSize), float64(y*TileSize))
-			img.DrawImage(g.art.Tiles.Frame(t[1], t[0]), op)
-		}
+	w, h := GridW*TileSize, GridH*TileSize
+	img := ebiten.NewImage(w, h)
+
+	fillTiled(img, g.art.Tiles.Frame(tileGrass[1], tileGrass[0]))
+	g.drawPath(img)
+	for _, d := range g.level.Decor {
+		t := decorTiles[d.Kind][d.Variant%len(decorTiles[d.Kind])]
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(float64(d.TX*TileSize), float64(d.TY*TileSize))
+		img.DrawImage(g.art.Tiles.Frame(t[1], t[0]), op)
 	}
+
 	g.mapImage = img
 	return img
 }
 
-// pathTile, bağlantı maskesine uyan yol karosunu seçer.
-func pathTile(links uint8) [2]int {
-	has := func(m uint8) bool { return links&m == m }
-	switch {
-	case has(LinkDown | LinkRight):
-		return tileDownRight
-	case has(LinkDown | LinkLeft):
-		return tileDownLeft
-	case has(LinkUp | LinkRight):
-		return tileUpRight
-	case has(LinkUp | LinkLeft):
-		return tileUpLeft
-	case links&(LinkUp|LinkDown) != 0:
-		return tilePathV
+// drawPath, yolu karo karo dizmek yerine tek parça çizer: yol
+// noktalarından yuvarlak köşeli bir şerit oluşturur, önce kenar rengiyle
+// biraz geniş, sonra yol dokusuyla doldurulmuş olarak. Böylece karo
+// ek yerlerinde çentik oluşmaz.
+func (g *Game) drawPath(dst *ebiten.Image) {
+	wps := g.level.Waypoints
+	var path vector.Path
+	path.MoveTo(float32(wps[0].X), float32(wps[0].Y))
+	for i := 1; i+1 < len(wps); i++ {
+		path.ArcTo(float32(wps[i].X), float32(wps[i].Y), float32(wps[i+1].X), float32(wps[i+1].Y), pathCornerRadi)
 	}
-	return tilePathH
+	last := wps[len(wps)-1]
+	path.LineTo(float32(last.X), float32(last.Y))
+
+	stroke := func(img *ebiten.Image, width float32, clr color.Color) {
+		op := &vector.DrawPathOptions{AntiAlias: true}
+		op.ColorScale.ScaleWithColor(clr)
+		vector.StrokePath(img, &path, &vector.StrokeOptions{Width: width, LineJoin: vector.LineJoinRound}, op)
+	}
+
+	// 1) Kenar: biraz daha geniş, düz renk.
+	stroke(dst, pathWidth+2*pathEdgeWidth, colPathEdge)
+
+	// 2) Doku: yol dokusunu tüm alana döşe, sonra şerit maskesiyle kes.
+	b := dst.Bounds()
+	tex := ebiten.NewImage(b.Dx(), b.Dy())
+	defer tex.Deallocate()
+	fillTiled(tex, g.art.Tiles.Frame(tilePathFil[1], tilePathFil[0]))
+	mask := ebiten.NewImage(b.Dx(), b.Dy())
+	defer mask.Deallocate()
+	stroke(mask, pathWidth, color.White)
+	// DestinationIn: hedefi (doku) sadece kaynağın (maske) dolu olduğu
+	// yerlerde bırakır.
+	tex.DrawImage(mask, &ebiten.DrawImageOptions{Blend: ebiten.BlendDestinationIn})
+	dst.DrawImage(tex, nil)
 }
 
-// --- Fare imleci -------------------------------------------------------
-
-func (g *Game) hoverValid() bool {
-	return inBounds(g.hoverTX, g.hoverTY) && !g.gameOver
+// fillTiled, görüntüyü bir karoyla baştan sona döşer.
+func fillTiled(dst, tile *ebiten.Image) {
+	b, tb := dst.Bounds(), tile.Bounds()
+	for x := 0; x < b.Dx(); x += tb.Dx() {
+		for y := 0; y < b.Dy(); y += tb.Dy() {
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(float64(x), float64(y))
+			dst.DrawImage(tile, op)
+		}
+	}
 }
 
-// ghostTower, kurulabilecek kareye seçili kulenin yarı saydam önizlemesi.
+// --- Seçim ve imleç ------------------------------------------------------
+
+func (g *Game) hoverOnMap() bool {
+	return g.screen == screenPlaying && inBounds(g.hoverTX, g.hoverTY)
+}
+
+// ghostTower, kurma modunda imlecin altındaki uygun kareye yarı saydam
+// kule önizlemesi.
 func (g *Game) ghostTower() *Tower {
-	if !g.hoverValid() || !g.canBuild(g.hoverTX, g.hoverTY) {
+	if !g.building || !g.hoverOnMap() || !g.canBuild(g.hoverTX, g.hoverTY) {
 		return nil
 	}
-	return NewTower(g.selected, g.hoverTX, g.hoverTY)
+	return NewTower(g.buildKind, g.hoverTX, g.hoverTY)
 }
 
-func (g *Game) drawHoverTile(screen *ebiten.Image) {
-	if !g.hoverValid() {
+// drawTileMarkers, imlecin ve seçili kulenin karosunu işaretler.
+func (g *Game) drawTileMarkers(screen *ebiten.Image) {
+	if t := g.selected; t != nil {
+		vector.StrokeRect(screen, float32(t.TX*TileSize)+1, float32(t.TY*TileSize)+1,
+			TileSize-2, TileSize-2, 2, colSelect, false)
+	}
+	if !g.hoverOnMap() {
 		return
 	}
-	c := colBad
-	if g.canBuild(g.hoverTX, g.hoverTY) {
-		c = colOK
+	x, y := float32(g.hoverTX*TileSize), float32(g.hoverTY*TileSize)
+	switch {
+	case g.building:
+		c := colBad
+		if g.canBuild(g.hoverTX, g.hoverTY) {
+			c = colOK
+		}
+		vector.FillRect(screen, x, y, TileSize, TileSize, c, false)
+	case g.towerAt(g.hoverTX, g.hoverTY) != nil:
+		vector.StrokeRect(screen, x+1, y+1, TileSize-2, TileSize-2, 2, colRange, false)
 	}
-	vector.FillRect(screen, float32(g.hoverTX*TileSize), float32(g.hoverTY*TileSize),
-		TileSize, TileSize, c, false)
 }
 
-func (g *Game) drawHoverRange(screen *ebiten.Image) {
-	if !g.hoverValid() || !g.canBuild(g.hoverTX, g.hoverTY) {
-		return
+// drawRanges, kurulacak ya da seçili kulenin menzil halkası.
+func (g *Game) drawRanges(screen *ebiten.Image) {
+	circle := func(c geom.Vec, r float64, clr color.Color) {
+		vector.StrokeCircle(screen, float32(c.X), float32(c.Y), float32(r), 2, clr, true)
 	}
-	ctr := tileCenter(g.hoverTX, g.hoverTY)
-	vector.StrokeCircle(screen, float32(ctr.X), float32(ctr.Y),
-		float32(g.selected.Spec().Range), 2, colRange, true)
+	if ghost := g.ghostTower(); ghost != nil {
+		circle(ghost.Pos, ghost.Stats().Range, colRange)
+	}
+	if t := g.selected; t != nil {
+		circle(t.Pos, t.Stats().Range, colSelect)
+	}
 }
 
 // --- Varlıklar ---------------------------------------------------------
@@ -221,19 +279,21 @@ func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
 	art := g.towerArt(t.Kind)
 
 	// Kaide: alt kenarı karonun alt kenarına hizalı, yukarı taşar.
+	// Sayfadaki sütun = seviye (I, II, III).
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(t.TX*TileSize), float64((t.TY+1)*TileSize-art.Base.FrameH))
 	op.ColorScale.ScaleAlpha(alpha)
-	screen.DrawImage(art.Base.Frame(0, 0), op) // 0. sütun = seviye I
+	screen.DrawImage(art.Base.Frame(0, t.Level), op)
 
 	// Silah: atıştan sonra animasyon bir kez oynar, sonra 0. karede bekler.
-	n := art.Weapon.Frames(0)
+	weapon := art.Weapons[t.Level]
+	n := weapon.Frames(0)
 	frame := 0
 	if t.FireAge < fireAnimTicks {
 		frame = t.FireAge * n / fireAnimTicks
 	}
 	// Sprite yukarı bakıyor; açı 0 sağı gösterdiği için +90° döndürüyoruz.
-	drawSprite(screen, art.Weapon.Frame(0, frame), t.WeaponPos(), t.Angle+math.Pi/2, 1, false, alpha)
+	drawSprite(screen, weapon.Frame(0, frame), t.WeaponPos(), t.Angle+math.Pi/2, 1, false, alpha)
 }
 
 func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
@@ -301,7 +361,7 @@ func drawHPBar(screen *ebiten.Image, e *Enemy) {
 }
 
 func (g *Game) drawProjectile(screen *ebiten.Image, p *Projectile) {
-	sheet := g.towerArt(p.Kind).Projectile
+	sheet := g.towerArt(p.Kind).Projectiles[p.Level]
 	frame := sheet.Frame(0, (p.Age/animFrameTicks)%sheet.Frames(0))
 	angle := 0.0
 	if p.Kind == TowerArrow {
@@ -311,7 +371,7 @@ func (g *Game) drawProjectile(screen *ebiten.Image, p *Projectile) {
 }
 
 func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
-	sheet := g.towerArt(fx.Kind).Impact
+	sheet := g.towerArt(fx.Kind).Impacts[fx.Level]
 	n := sheet.Frames(0)
 	col := min(fx.Age*n/impactDuration, n-1)
 	// Alan hasarında patlama, hasar alanı kadar büyük görünsün.

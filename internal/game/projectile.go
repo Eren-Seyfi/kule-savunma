@@ -6,6 +6,7 @@ import "github.com/Eren-Seyfi/kule-savunma/internal/geom"
 type Projectile struct {
 	Pos   geom.Vec
 	Kind  TowerKind
+	Level int     // atan kulenin seviyesi (görünüş için)
 	Angle float64 // uçuş yönü (radyan); okun çizimi için
 	Age   int     // animasyon için
 	Done  bool
@@ -17,17 +18,18 @@ type Projectile struct {
 	splash float64
 }
 
-func newProjectile(from geom.Vec, target *Enemy, kind TowerKind) *Projectile {
-	spec := kind.Spec()
+func newProjectile(from geom.Vec, target *Enemy, t *Tower) *Projectile {
+	stats := t.Stats()
 	return &Projectile{
 		Pos:    from,
-		Kind:   kind,
+		Kind:   t.Kind,
+		Level:  t.Level,
 		Angle:  target.HitPos().Sub(from).Angle(),
 		target: target,
 		dest:   target.HitPos(),
-		speed:  spec.BulletSpeed,
-		damage: spec.Damage,
-		splash: spec.Splash,
+		speed:  t.Kind.Spec().BulletSpeed,
+		damage: stats.Damage,
+		splash: stats.Splash,
 	}
 }
 
@@ -62,19 +64,16 @@ func (p *Projectile) Update(enemies []*Enemy) *Effect {
 	} else {
 		p.target.Hit(p.damage) // ölmüş hedefe Hit etkisizdir
 	}
-	return newImpact(p.dest, p.Kind, p.splash)
+	return &Effect{Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}
 }
 
 // Effect, çarpma/patlama gibi kısa süreli görsel efekt.
 type Effect struct {
 	Pos    geom.Vec
 	Kind   TowerKind // hangi kulenin çarpma animasyonu
-	Radius float64   // alan hasarı yarıçapı; 0 ise tek hedef vuruşu
+	Level  int
+	Radius float64 // alan hasarı yarıçapı; 0 ise tek hedef vuruşu
 	Age    int
-}
-
-func newImpact(pos geom.Vec, kind TowerKind, radius float64) *Effect {
-	return &Effect{Pos: pos, Kind: kind, Radius: radius}
 }
 
 func (fx *Effect) Update()    { fx.Age++ }
