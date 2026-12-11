@@ -22,9 +22,9 @@ func newProjectile(from geom.Vec, target *Enemy, kind TowerKind) *Projectile {
 	return &Projectile{
 		Pos:    from,
 		Kind:   kind,
-		Angle:  target.Pos.Sub(from).Angle(),
+		Angle:  target.HitPos().Sub(from).Angle(),
 		target: target,
-		dest:   target.Pos,
+		dest:   target.HitPos(),
 		speed:  spec.BulletSpeed,
 		damage: spec.Damage,
 		splash: spec.Splash,
@@ -39,7 +39,7 @@ func (p *Projectile) Update(enemies []*Enemy) *Effect {
 	p.Age++
 	// Hedef yaşıyorsa takip et; öldüyse son bilinen konumuna git.
 	if p.target.Active() {
-		p.dest = p.target.Pos
+		p.dest = p.target.HitPos()
 	}
 
 	prev := p.Pos
@@ -55,7 +55,7 @@ func (p *Projectile) Update(enemies []*Enemy) *Effect {
 	p.Done = true
 	if p.splash > 0 {
 		for _, e := range enemies {
-			if e.Active() && e.Pos.Dist(p.dest) <= p.splash {
+			if e.Active() && p.Kind.CanHit(e) && e.HitPos().Dist(p.dest) <= p.splash {
 				e.Hit(p.damage)
 			}
 		}

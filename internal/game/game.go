@@ -36,9 +36,10 @@ type Game struct {
 	message          string
 	messageTimer     int
 
-	art      *assets.Art   // nil olabilir (testler); o zaman Draw çağrılmamalı
-	mapImage *ebiten.Image // statik harita; bir kez çizilip önbelleğe alınır
-	uiLayer  *ebiten.Image // yazılar yarı çözünürlükte buraya çizilip 2x büyütülür
+	art         *assets.Art   // nil olabilir (testler); o zaman Draw çağrılmamalı
+	mapImage    *ebiten.Image // statik harita; bir kez çizilip önbelleğe alınır
+	uiLayer     *ebiten.Image // yazılar yarı çözünürlükte buraya çizilip 2x büyütülür
+	shadowImage *ebiten.Image // uçanların gölgesi (bir kez oluşturulur)
 }
 
 var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
@@ -58,7 +59,7 @@ func New(art *assets.Art) *Game {
 // reset, oyunu baştan başlatır ama yüklenmiş/önbelleğe alınmış görselleri korur.
 func (g *Game) reset() {
 	fresh := New(g.art)
-	fresh.mapImage, fresh.uiLayer = g.mapImage, g.uiLayer
+	fresh.mapImage, fresh.uiLayer, fresh.shadowImage = g.mapImage, g.uiLayer, g.shadowImage
 	*g = *fresh
 }
 
@@ -136,7 +137,11 @@ func (g *Game) startWave() {
 	g.toSpawn = g.waveSpec.Count
 	g.spawnTimer = 0
 	g.waveActive = true
-	g.showMessage(fmt.Sprintf("Dalga %d basladi!", g.wave))
+	msg := fmt.Sprintf("Dalga %d: %s", g.wave, g.waveSpec.Kind.Spec().Name)
+	if g.waveSpec.Kind.Spec().Flying {
+		msg += " (UCAN - toplar vuramaz!)"
+	}
+	g.showMessage(msg)
 }
 
 func (g *Game) updateWave() {

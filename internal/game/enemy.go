@@ -2,18 +2,44 @@ package game
 
 import "github.com/Eren-Seyfi/kule-savunma/internal/geom"
 
-// EnemyKind, düşmanın görünüşü. Şimdilik sadece görsel; istatistikler
-// dalgadan (WaveSpec) gelir.
+// EnemyKind, düşman türü. Can ve hız dalgadan (WaveSpec) gelir;
+// türün kendisi görünüşü ve uçup uçmadığını belirler.
 type EnemyKind int
 
 const (
+	// Yerdekiler
 	EnemyLeafbug EnemyKind = iota
 	EnemyScorpion
 	EnemyFirebug
 	EnemyMagmaCrab
+	// Uçanlar
+	EnemyVoidButterfly
+	EnemyFirewasp
+	EnemyLocust
+	EnemyClampbeetle
 
 	enemyKindCount // her zaman en sonda kalmalı
 )
+
+// EnemySpec, bir düşman türünün sabit özellikleri.
+type EnemySpec struct {
+	Name   string
+	Flying bool // uçanları sadece havayı vurabilen kuleler hedefler
+}
+
+var enemySpecs = [enemyKindCount]EnemySpec{
+	EnemyLeafbug:       {Name: "Yaprak Bocegi"},
+	EnemyScorpion:      {Name: "Akrep"},
+	EnemyFirebug:       {Name: "Ates Bocegi"},
+	EnemyMagmaCrab:     {Name: "Magma Yengeci"},
+	EnemyVoidButterfly: {Name: "Bosluk Kelebegi", Flying: true},
+	EnemyFirewasp:      {Name: "Ates Esekarisi", Flying: true},
+	EnemyLocust:        {Name: "Cekirge", Flying: true},
+	EnemyClampbeetle:   {Name: "Kiskac Bocegi", Flying: true},
+}
+
+// Spec, türün özelliklerini döndürür.
+func (k EnemyKind) Spec() EnemySpec { return enemySpecs[k] }
 
 // Enemy, yol boyunca yürüyen düşman.
 type Enemy struct {
@@ -50,6 +76,18 @@ func NewEnemy(l *Level, w WaveSpec) *Enemy {
 
 // Active, düşman hâlâ oyunda mı (ölmedi ve kaçmadı)?
 func (e *Enemy) Active() bool { return !e.Dead && !e.Escaped }
+
+// Flying, düşman uçuyor mu?
+func (e *Enemy) Flying() bool { return e.Kind.Spec().Flying }
+
+// HitPos, mermilerin nişan aldığı nokta. Pos yerdeki konumdur (gölge);
+// uçanların gövdesi flyHeight kadar yukarıda çizilir.
+func (e *Enemy) HitPos() geom.Vec {
+	if e.Flying() {
+		return e.Pos.Add(geom.Vec{Y: -flyHeight})
+	}
+	return e.Pos
+}
 
 // Update, düşmanı bir tick ilerletir.
 func (e *Enemy) Update(l *Level) {

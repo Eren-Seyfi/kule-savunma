@@ -27,6 +27,7 @@ type TowerSpec struct {
 	Damage      float64
 	Splash      float64 // alan hasarı yarıçapı (piksel); 0 ise tek hedef
 	BulletSpeed float64 // piksel / tick
+	HitsAir     bool    // uçan düşmanları vurabilir mi?
 }
 
 // Dizi (map değil): indeksler sabit, sıralı gezilir ve derleyici
@@ -34,7 +35,7 @@ type TowerSpec struct {
 var towerSpecs = [towerKindCount]TowerSpec{
 	TowerArrow: {
 		Name: "Okcu", Cost: 50, Range: 3 * TileSize, Cooldown: 24, Damage: 10,
-		BulletSpeed: 11 * tilesPerSec,
+		BulletSpeed: 11 * tilesPerSec, HitsAir: true,
 	},
 	TowerCannon: {
 		Name: "Top", Cost: 100, Range: 2.5 * TileSize, Cooldown: 70, Damage: 22,
@@ -44,6 +45,12 @@ var towerSpecs = [towerKindCount]TowerSpec{
 
 // Spec, türün özelliklerini döndürür.
 func (k TowerKind) Spec() TowerSpec { return towerSpecs[k] }
+
+// CanHit, bu türün mermisi düşmana hasar verebilir mi? Hem hedef
+// seçiminde hem alan hasarında kullanılır; kural tek yerde durur.
+func (k TowerKind) CanHit(e *Enemy) bool {
+	return !e.Flying() || k.Spec().HitsAir
+}
 
 // Tower, haritaya yerleştirilmiş bir kule.
 type Tower struct {
@@ -82,7 +89,7 @@ func (t *Tower) Update(enemies []*Enemy) *Projectile {
 	if target == nil {
 		return nil
 	}
-	t.Angle = target.Pos.Sub(t.WeaponPos()).Angle()
+	t.Angle = target.HitPos().Sub(t.WeaponPos()).Angle()
 
 	if t.cooldown > 0 {
 		return nil
@@ -92,12 +99,12 @@ func (t *Tower) Update(enemies []*Enemy) *Projectile {
 	return newProjectile(t.WeaponPos(), target, t.Kind)
 }
 
-// findTarget, menzildeki en önde giden düşmanı bulur.
+// findTarget, menzildeki ve vurulabilen en önde giden düşmanı bulur.
 func (t *Tower) findTarget(enemies []*Enemy, rng float64) *Enemy {
 	var target *Enemy
 	best := -1.0
 	for _, e := range enemies {
-		if !e.Active() || t.Pos.Dist(e.Pos) > rng {
+		if !e.Active() || !t.Kind.CanHit(e) || t.Pos.Dist(e.Pos) > rng {
 			continue
 		}
 		if p := e.Progress(); p > best {

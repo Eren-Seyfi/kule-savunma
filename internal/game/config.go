@@ -41,3 +41,7 @@ const (
 // silah, kaidenin tepesindeki yuvarlak platformda durur. Bu değer
 // silahın karo merkezine göre dikey kaymasıdır (piksel).
 const weaponOffsetY = -40
+
+// flyHeight: uçan düşmanların yerden yüksekliği (piksel). Mantıkta
+// konum yerdeki gölgedir; çizim ve nişan bu kadar yukarı kayar.
+const flyHeight = 24

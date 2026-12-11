@@ -12,14 +12,29 @@ type WaveSpec struct {
 	ClearBonus int       // dalga bitince verilen altın
 }
 
+// waveOrder, dalgaların hangi türle geleceği; liste bitince başa döner.
+// Yer ve hava karışık: oyuncu iki kule türüne de ihtiyaç duysun.
+var waveOrder = []EnemyKind{
+	EnemyLeafbug, EnemyScorpion, EnemyVoidButterfly, EnemyFirebug,
+	EnemyFirewasp, EnemyMagmaCrab, EnemyLocust, EnemyClampbeetle,
+}
+
+// flyingHPScale: uçanlara sadece okçu hasar verebildiği için canları
+// daha düşük tutulur.
+const flyingHPScale = 0.6
+
 // waveSpec, n. dalganın (1'den başlar) değerlerini döndürür.
 func waveSpec(n int) WaveSpec {
-	return WaveSpec{
-		Kind:       EnemyKind((n - 1) % int(enemyKindCount)), // her dalga sıradaki tür
+	w := WaveSpec{
+		Kind:       waveOrder[(n-1)%len(waveOrder)],
 		Count:      6 + n*2,
 		EnemyHP:    30 + float64(n-1)*12,
 		EnemySpeed: (1.3 + 0.075*float64(n)) * tilesPerSec,
 		Reward:     5 + n,
 		ClearBonus: 20 + n*5,
 	}
+	if w.Kind.Spec().Flying {
+		w.EnemyHP *= flyingHPScale
+	}
+	return w
 }

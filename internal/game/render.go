@@ -22,6 +22,7 @@ var (
 	colHPBorder = color.RGBA{20, 10, 10, 255}
 	colHPBack   = color.RGBA{90, 20, 20, 255}
 	colHP       = color.RGBA{80, 230, 80, 255}
+	colShadow   = color.RGBA{0, 0, 0, 70}
 )
 
 // animFrameTicks: döngüsel animasyonlarda (yürüme, mermi) bir karenin
@@ -49,9 +50,20 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawHoverTile(screen)
 
 	for _, c := range g.corpses {
-		g.drawEnemySprite(screen, c.Kind, c.Pos, c.Dir, assets.AnimDeath, c.Age)
+		g.drawCorpse(screen, c)
+	}
+	for _, e := range g.enemies {
+		if e.Flying() {
+			g.drawShadow(screen, e.Pos)
+		}
 	}
 	g.drawSorted(screen)
+	// Uçanlar havada: kulelerin ve yerdekilerin üstünde çizilir.
+	for _, e := range g.enemies {
+		if e.Flying() {
+			g.drawEnemy(screen, e)
+		}
+	}
 	for _, p := range g.projectiles {
 		g.drawProjectile(screen, p)
 	}
@@ -76,10 +88,9 @@ func (g *Game) drawSorted(screen *ebiten.Image) {
 		items = append(items, item{t.Pos.Y + TileSize/2, func() { g.drawTower(screen, t, 1) }})
 	}
 	for _, e := range g.enemies {
-		items = append(items, item{e.Pos.Y, func() {
-			g.drawEnemySprite(screen, e.Kind, e.Pos, e.Dir, assets.AnimWalk, e.Age)
-			drawHPBar(screen, e)
-		}})
+		if !e.Flying() {
+			items = append(items, item{e.Pos.Y, func() { g.drawEnemy(screen, e) }})
+		}
 	}
 	if ghost := g.ghostTower(); ghost != nil {
 		items = append(items, item{ghost.Pos.Y + TileSize/2, func() { g.drawTower(screen, ghost, 0.5) }})
@@ -193,6 +204,14 @@ func (g *Game) enemyArt(k EnemyKind) *assets.Enemy {
 		return &g.art.Firebug
 	case EnemyMagmaCrab:
 		return &g.art.MagmaCrab
+	case EnemyVoidButterfly:
+		return &g.art.VoidButterfly
+	case EnemyFirewasp:
+		return &g.art.Firewasp
+	case EnemyLocust:
+		return &g.art.Locust
+	case EnemyClampbeetle:
+		return &g.art.Clampbeetle
 	default:
 		return &g.art.Leafbug
 	}
@@ -217,19 +236,47 @@ func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
 	drawSprite(screen, art.Weapon.Frame(0, frame), t.WeaponPos(), t.Angle+math.Pi/2, 1, false, alpha)
 }
 
-func (g *Game) drawEnemySprite(screen *ebiten.Image, kind EnemyKind, pos, dir geom.Vec, anim, age int) {
-	art := g.enemyArt(kind)
-	face, flip := facing(dir, art.SideFacesLeft)
-	row := assets.EnemyRow(anim, face)
-	n := art.Sheet.Frames(row)
+func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
+	art := g.enemyArt(e.Kind)
+	face, flip := facing(e.Dir, art.SideFacesLeft)
+	row := assets.EnemyRow(art.MoveAnim, face)
+	col := (e.Age / animFrameTicks) % art.Sheet.Frames(row) // döngü
+	drawSprite(screen, art.Sheet.Frame(row, col), e.HitPos(), 0, 1, flip, 1)
+	drawHPBar(screen, e)
+}
 
-	var col int
-	if anim == assets.AnimDeath {
-		col = min(age*n/deathDuration, n-1) // bir kez oynar, son karede kalır
-	} else {
-		col = (age / animFrameTicks) % n // döngü
+// drawCorpse, ölüm animasyonunu bir kez oynatır; uçanlar bu sürede
+// yere düşer.
+func (g *Game) drawCorpse(screen *ebiten.Image, c *Corpse) {
+	art := g.enemyArt(c.Kind)
+	face, flip := facing(c.Dir, art.SideFacesLeft)
+	row := assets.EnemyRow(assets.AnimDeath, face)
+	n := art.Sheet.Frames(row)
+	col := min(c.Age*n/deathDuration, n-1) // son karede kalır
+
+	pos := c.Pos
+	if c.Kind.Spec().Flying {
+		fall := 1 - float64(c.Age)/deathDuration
+		pos.Y -= flyHeight * fall
+		g.drawShadow(screen, c.Pos)
 	}
 	drawSprite(screen, art.Sheet.Frame(row, col), pos, 0, 1, flip, 1)
+}
+
+// drawShadow, uçan düşmanın yerdeki yassı gölgesi.
+func (g *Game) drawShadow(screen *ebiten.Image, pos geom.Vec) {
+	if g.shadowImage == nil {
+		const d = 32
+		g.shadowImage = ebiten.NewImage(d, d)
+		vector.FillCircle(g.shadowImage, d/2, d/2, d/2, colShadow, true)
+	}
+	// Yuvarlağı dikeyde ezip elips yapıyoruz.
+	b := g.shadowImage.Bounds()
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+	op.GeoM.Scale(1, 0.35)
+	op.GeoM.Translate(pos.X, pos.Y+8)
+	screen.DrawImage(g.shadowImage, op)
 }
 
 // facing, hareket yönüne göre sayfa satırını ve yatay çevirmeyi seçer.
@@ -246,7 +293,8 @@ func facing(dir geom.Vec, sideFacesLeft bool) (face int, flipX bool) {
 
 func drawHPBar(screen *ebiten.Image, e *Enemy) {
 	const w, h = 32, 4
-	x, y := float32(e.Pos.X)-w/2, float32(e.Pos.Y)-30
+	hp := e.HitPos()
+	x, y := float32(hp.X)-w/2, float32(hp.Y)-30
 	vector.FillRect(screen, x-1, y-1, w+2, h+2, colHPBorder, false)
 	vector.FillRect(screen, x, y, w, h, colHPBack, false)
 	vector.FillRect(screen, x, y, w*float32(e.HP/e.MaxHP), h, colHP, false)

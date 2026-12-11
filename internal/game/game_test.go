@@ -1,6 +1,7 @@
 package game
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -238,12 +239,84 @@ func TestDeadEnemyLeavesCorpseUntilAnimationEnds(t *testing.T) {
 	}
 }
 
-func TestWavesCycleEnemyKinds(t *testing.T) {
-	for n := 1; n <= int(enemyKindCount)*2; n++ {
-		want := EnemyKind((n - 1) % int(enemyKindCount))
+func TestWavesFollowWaveOrder(t *testing.T) {
+	for n := 1; n <= len(waveOrder)*2; n++ {
+		want := waveOrder[(n-1)%len(waveOrder)]
 		if got := waveSpec(n).Kind; got != want {
 			t.Errorf("dalga %d türü = %d, beklenen %d", n, got, want)
 		}
+	}
+}
+
+func TestEveryEnemyKindAppearsInWaves(t *testing.T) {
+	for k := range enemyKindCount {
+		if !slices.Contains(waveOrder, k) {
+			t.Errorf("%s hiçbir dalgada çıkmıyor", k.Spec().Name)
+		}
+	}
+}
+
+func TestFlyingWavesHaveLessHP(t *testing.T) {
+	for n := 1; n <= len(waveOrder); n++ {
+		w := waveSpec(n)
+		base := 30 + float64(n-1)*12
+		want := base
+		if w.Kind.Spec().Flying {
+			want = base * flyingHPScale
+		}
+		if w.EnemyHP != want {
+			t.Errorf("dalga %d canı = %v, beklenen %v", n, w.EnemyHP, want)
+		}
+	}
+}
+
+func TestCannonIgnoresFlyers(t *testing.T) {
+	ground := &Enemy{Kind: EnemyScorpion}
+	air := &Enemy{Kind: EnemyFirewasp}
+	if !TowerCannon.CanHit(ground) || TowerCannon.CanHit(air) {
+		t.Error("top sadece yerdekileri vurabilmeli")
+	}
+	if !TowerArrow.CanHit(ground) || !TowerArrow.CanHit(air) {
+		t.Error("okçu ikisini de vurabilmeli")
+	}
+
+	// Menzilde sadece uçan varsa top ateş etmemeli.
+	tw := NewTower(TowerCannon, 5, 5)
+	air.Pos = tw.Pos
+	if tw.Update([]*Enemy{air}) != nil {
+		t.Error("top uçana ateş etmemeli")
+	}
+}
+
+func TestSplashSkipsFlyers(t *testing.T) {
+	center := geom.Vec{X: 100, Y: 100}
+	target := &Enemy{Kind: EnemyLeafbug, Pos: center, HP: 100, MaxHP: 100}
+	flyer := &Enemy{Kind: EnemyLocust, Pos: center.Add(geom.Vec{Y: flyHeight}), HP: 100, MaxHP: 100}
+
+	p := newProjectile(center, target, TowerCannon)
+	p.Update([]*Enemy{target, flyer})
+
+	if target.HP == 100 {
+		t.Error("yerdeki hedef hasar almalı")
+	}
+	if flyer.HP != 100 {
+		t.Error("patlama uçana işlememeli (gövdesi patlamanın tam üstünde olsa bile)")
+	}
+}
+
+func TestArrowAimsAtFlyerBody(t *testing.T) {
+	air := &Enemy{Kind: EnemyVoidButterfly, Pos: geom.Vec{X: 200, Y: 200}, HP: 1, MaxHP: 1}
+	p := newProjectile(geom.Vec{X: 200, Y: 100}, air, TowerArrow)
+	if p.dest != air.HitPos() || air.HitPos().Y != 200-flyHeight {
+		t.Fatalf("ok %v noktasına gidiyor, gövde %v", p.dest, air.HitPos())
+	}
+	for range 100 {
+		if p.Update([]*Enemy{air}) != nil {
+			break
+		}
+	}
+	if !air.Dead {
+		t.Fatal("ok uçanı vurup öldürmeli")
 	}
 }
 

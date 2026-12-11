@@ -41,6 +41,9 @@ func (s *Sheet) Frames(row int) int {
 }
 
 // Düşman sayfalarının düzeni: 3 animasyon grubu × 3 yön = 9 satır.
+// Yerdekilerde 0 = bekleme, 1 = yürüme; uçanlarda 0 = uçuş, 1 = saldırı.
+// Bu yüzden her tür hareket ederken hangi grubu oynatacağını MoveAnim
+// ile söyler.
 const (
 	AnimIdle  = 0
 	AnimWalk  = 1
@@ -56,9 +59,10 @@ func EnemyRow(anim, face int) int { return anim*3 + face }
 
 // Enemy, bir düşman türünün görselleri.
 type Enemy struct {
-	Sheet *Sheet
+	Sheet    *Sheet
+	MoveAnim int // hareket ederken oynatılan grup (AnimIdle ya da AnimWalk)
 	// Yan görünüm sola mı bakıyor? Paketteki çizimler tutarsız:
-	// akrep/yengeç sola, böcekler sağa bakıyor.
+	// akrep/yengeç/kıskaç böceği sola, diğerleri sağa bakıyor.
 	SideFacesLeft bool
 }
 
@@ -76,7 +80,10 @@ type Art struct {
 
 	Arrow, Cannon Tower
 
+	// Yerdekiler
 	Leafbug, Scorpion, Firebug, MagmaCrab Enemy
+	// Uçanlar
+	VoidButterfly, Firewasp, Locust, Clampbeetle Enemy
 }
 
 // Load, gömülü görselleri çözüp GPU dokularına yükler.
@@ -96,10 +103,15 @@ func Load() (*Art, error) {
 			Projectile: l.sheet("towers/cannon_projectile.png", 10, 10),
 			Impact:     l.sheet("towers/cannon_impact.png", 64, 64),
 		},
-		Leafbug:   Enemy{Sheet: l.sheet("enemies/leafbug.png", 64, 64)},
-		Scorpion:  Enemy{Sheet: l.sheet("enemies/scorpion.png", 64, 64), SideFacesLeft: true},
-		Firebug:   Enemy{Sheet: l.sheet("enemies/firebug.png", 128, 64)},
-		MagmaCrab: Enemy{Sheet: l.sheet("enemies/magma_crab.png", 64, 64), SideFacesLeft: true},
+		Leafbug:   l.enemy("enemies/leafbug.png", 64, 64, AnimWalk, false),
+		Scorpion:  l.enemy("enemies/scorpion.png", 64, 64, AnimWalk, true),
+		Firebug:   l.enemy("enemies/firebug.png", 128, 64, AnimWalk, false),
+		MagmaCrab: l.enemy("enemies/magma_crab.png", 64, 64, AnimWalk, true),
+
+		VoidButterfly: l.enemy("enemies/voidbutterfly.png", 64, 64, AnimIdle, false),
+		Firewasp:      l.enemy("enemies/firewasp.png", 96, 96, AnimIdle, false),
+		Locust:        l.enemy("enemies/locust.png", 64, 64, AnimIdle, false),
+		Clampbeetle:   l.enemy("enemies/clampbeetle.png", 64, 64, AnimIdle, true),
 	}
 	if l.err != nil {
 		return nil, l.err
@@ -126,6 +138,10 @@ func (l *loader) sheet(name string, fw, fh int) *Sheet {
 		FrameH:    fh,
 		rowFrames: countFrames(img, fw, fh),
 	}
+}
+
+func (l *loader) enemy(name string, fw, fh, moveAnim int, sideFacesLeft bool) Enemy {
+	return Enemy{Sheet: l.sheet(name, fw, fh), MoveAnim: moveAnim, SideFacesLeft: sideFacesLeft}
 }
 
 func decode(name string) (image.Image, error) {
