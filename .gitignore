@@ -1,4 +1,5 @@
 # Derleme çıktıları
+/dist/
 /kule-savunma
 *.exe
 *.test
@@ -6,7 +7,7 @@
 
 # Ham asset arşivleri (üçüncü parti paketler, git geçmişine girmesin;
 # kullanılacak görseller açılıp assets/ altına konmalı)
-*.zip
+#*.zip
 
 # Editör / işletim sistemi
 .vscode/
