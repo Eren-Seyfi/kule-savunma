@@ -5,9 +5,9 @@
 *.test
 *.out
 
-# Ham asset arşivleri (üçüncü parti paketler, git geçmişine girmesin;
-# kullanılacak görseller açılıp assets/ altına konmalı)
-#*.zip
+# Ham asset arşivleri (kökteki Foozle *.zip paketleri) bilerek depoda
+# tutuluyor: görsellerin kaynağı olarak saklanır. Oyunun kullandığı
+# görseller ayrıca açılıp internal/assets/images altına konur.
 
 # Editör / işletim sistemi
 .vscode/
