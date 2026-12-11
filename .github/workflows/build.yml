@@ -1,0 +1,91 @@
+# Her push ve PR'da testleri çalıştırır, Windows ve Linux için derler.
+# "v" ile başlayan bir etiket push edilince (ör. v0.2.0) paketleri o
+# etiketin GitHub sürümüne (Release) ekler; sürüm yoksa oluşturur.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt uygulanmamış dosyalar:"; echo "$unformatted"; exit 1
+          fi
+      - run: go vet ./...
+      - run: go test ./...
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goos: windows
+            ldflags: -s -w -H=windowsgui # konsol penceresi açılmasın
+          - goos: linux
+            ldflags: -s -w
+    env:
+      # Ebitengine v2.10 masaüstünde saf Go: C derleyicisi gerekmez ve
+      # Linux paketi glibc sürümüne bağlı kalmaz.
+      CGO_ENABLED: "0"
+      GOOS: ${{ matrix.goos }}
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Derle ve paketle
+        run: |
+          mkdir -p dist
+          if [ "$GOOS" = windows ]; then
+            go build -trimpath -ldflags "${{ matrix.ldflags }}" -o dist/kule-savunma.exe .
+            (cd dist && zip -q kule-savunma-windows-amd64.zip kule-savunma.exe && rm kule-savunma.exe)
+          else
+            go build -trimpath -ldflags "${{ matrix.ldflags }}" -o dist/kule-savunma .
+            tar -C dist -czf dist/kule-savunma-linux-amd64.tar.gz kule-savunma && rm dist/kule-savunma
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kule-savunma-${{ matrix.goos }}
+          path: dist/*
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # sürüm oluşturup dosya yükleyebilmek için
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Sürüme yükle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --generate-notes --title "Kule Savunma $TAG"
+          fi
