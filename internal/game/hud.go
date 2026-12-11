@@ -14,7 +14,7 @@ import (
 // ekrana göre menü kutusu.
 func (g *Game) drawUI(dst *ebiten.Image) {
 	g.drawPanel(dst)
-	if g.messageTimer > 0 && g.screen == screenPlaying {
+	if g.messageTimer > 0 && (g.screen == screenPlaying || g.screen == screenVictory) {
 		g.drawToast(dst, g.message)
 	}
 
@@ -198,26 +198,48 @@ func (g *Game) drawTowerIcon(dst *ebiten.Image, kind TowerKind, r image.Rectangl
 }
 
 // drawMapCard, harita seçim kartının içeriği: solda küçük harita, sağda
-// zorluk ve bilgiler, altta açıklama.
+// zorluk ve bilgiler, altta açıklama. Kilitli harita soluk çizilir ve
+// açıklama yerine nasıl açılacağı yazar.
 func (g *Game) drawMapCard(dst *ebiten.Image, i int, r image.Rectangle) {
 	m := maps[i]
+	locked := !g.unlocked(i)
+
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(r.Min.X+12), float64(r.Min.Y+12))
-	dst.DrawImage(g.mapPreview(i), op)
+	if locked {
+		op.ColorScale.Scale(0.3, 0.3, 0.35, 1)
+	}
+	preview := g.mapPreview(i)
+	dst.DrawImage(preview, op)
+	if locked {
+		pb := preview.Bounds()
+		drawText(dst, "KİLİTLİ", float64(r.Min.X+12+pb.Dx()/2), float64(r.Min.Y+12+pb.Dy()/2-lineH/2),
+			textBody, colText, text.AlignCenter)
+	}
 
-	x, y := float64(r.Min.X+228), float64(r.Min.Y+12)
-	drawText(dst, m.Name, x, y, textBody, colGold, text.AlignStart)
+	nameClr, infoClr := color.Color(colGold), color.Color(colText)
 	diffClr := map[string]color.Color{"Kolay": colGood, "Orta": colGold, "Zor": colWarn}[m.Difficulty()]
+	if locked {
+		nameClr, infoClr, diffClr = colDim, colDim, colDim
+	}
+	x, y := float64(r.Min.X+228), float64(r.Min.Y+12)
+	drawText(dst, m.Name, x, y, textBody, nameClr, text.AlignStart)
 	drawText(dst, m.Difficulty(), x, y+30, textBody, diffClr, text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d dalga", m.Waves), x, y+60, textBody, colText, text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d altın", m.StartMoney), x, y+86, textBody, colText, text.AlignStart)
+	drawText(dst, fmt.Sprintf("%d dalga", m.Waves), x, y+60, textBody, infoClr, text.AlignStart)
+	drawText(dst, fmt.Sprintf("%d altın", m.StartMoney), x, y+86, textBody, infoClr, text.AlignStart)
 
 	x = float64(r.Min.X + 12)
-	drawText(dst, m.Desc, x, float64(r.Min.Y+134), textBody, colDim, text.AlignStart)
-	if keys := mapHotkeys(i); keys != nil {
-		drawText(dst, fmt.Sprintf("[%d] seç", i+1), x, float64(r.Min.Y+164), textBody, colDim, text.AlignStart)
+	bottom := float64(r.Min.Y + 164)
+	if locked {
+		drawText(dst, "Açmak için: "+maps[i-1].Name, x, float64(r.Min.Y+134), textBody, colWarn, text.AlignStart)
+		return
 	}
-	if g.cleared[i] {
-		drawText(dst, "Kazanıldı!", float64(r.Max.X-12), float64(r.Min.Y+164), textBody, colGood, text.AlignEnd)
+	drawText(dst, m.Desc, x, float64(r.Min.Y+134), textBody, colDim, text.AlignStart)
+	if mapHotkeys(i) != nil {
+		drawText(dst, fmt.Sprintf("[%d] seç", i+1), x, bottom, textBody, colDim, text.AlignStart)
+	}
+	if best, ok := g.progress.Best[m.ID]; ok {
+		drawText(dst, fmt.Sprintf("Kazanıldı (en iyi %d can)", best), float64(r.Max.X-12), bottom,
+			textBody, colGood, text.AlignEnd)
 	}
 }

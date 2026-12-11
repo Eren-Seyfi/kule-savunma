@@ -1,6 +1,7 @@
 package game
 
 import (
+	"errors"
 	"image"
 	"slices"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
+	"github.com/Eren-Seyfi/kule-savunma/internal/save"
 )
 
 func TestLevelPathTiles(t *testing.T) {
@@ -462,10 +464,14 @@ func TestButtonsFitAndDoNotOverlap(t *testing.T) {
 
 func TestMenuButtonsDriveScreens(t *testing.T) {
 	g := New(nil)
+	g.progress.Record(maps[0].ID, 20) // 2. harita açık olsun
 	press := func(label string) {
 		t.Helper()
 		for _, b := range g.buttons() {
 			if b.label == label {
+				if !b.enabled {
+					t.Fatalf("%q düğmesi kapalı", label)
+				}
 				b.action()
 				return
 			}
@@ -571,8 +577,8 @@ func TestClearingLastWaveWinsMap(t *testing.T) {
 	g.startWave()
 	g.toSpawn = 0 // düşman çıkmadan dalga bitsin
 	g.step()
-	if g.screen != screenVictory || !g.cleared[0] {
-		t.Fatalf("ekran = %d, kazanıldı = %v", g.screen, g.cleared[0])
+	if g.screen != screenVictory || !g.cleared(0) {
+		t.Fatalf("ekran = %d, kazanıldı = %v", g.screen, g.cleared(0))
 	}
 	for _, b := range g.buttons() {
 		if b.label == "Sonraki Harita" {
@@ -582,7 +588,7 @@ func TestClearingLastWaveWinsMap(t *testing.T) {
 	if g.screen != screenPlaying || g.mapIndex != 1 || g.wave != 0 {
 		t.Fatal("Sonraki Harita bir sonraki haritayı başlatmalı")
 	}
-	if !g.cleared[0] {
+	if !g.cleared(0) {
 		t.Fatal("kazanılan harita unutuldu")
 	}
 }
@@ -594,5 +600,83 @@ func TestWaveBeforeLastDoesNotWin(t *testing.T) {
 	g.step()
 	if g.screen != screenPlaying || g.waveActive {
 		t.Fatal("ilk dalga bitince oyun sürmeli")
+	}
+}
+
+// winMap, i. haritanın son dalgasını hemen bitirir.
+func winMap(g *Game, i, lives int) {
+	g.loadMap(i)
+	g.lives = lives
+	g.wave = maps[i].Waves - 1
+	g.startWave()
+	g.toSpawn = 0
+	g.step()
+}
+
+func TestOnlyFirstMapIsUnlockedAtStart(t *testing.T) {
+	g := New(nil)
+	g.screen = screenMapSelect
+	for i, b := range g.buttons()[:len(maps)] {
+		if b.enabled != (i == 0) {
+			t.Errorf("%s: açık = %v", maps[i].Name, b.enabled)
+		}
+	}
+}
+
+func TestWinningUnlocksNextMapAndPersists(t *testing.T) {
+	g := New(nil)
+	var saved []save.Progress
+	g.UseProgress(save.New(), func(p save.Progress) error {
+		saved = append(saved, p)
+		return nil
+	})
+	winMap(g, 0, 12)
+	if !g.unlocked(1) || g.unlocked(2) {
+		t.Fatal("1. harita kazanılınca sadece 2. harita açılmalı")
+	}
+	if len(saved) != 1 || saved[0].Best[maps[0].ID] != 12 {
+		t.Fatalf("zafer kaydedilmeli: %+v", saved)
+	}
+	winMap(g, 0, 5) // daha kötü sonuç: diske yazmaya gerek yok
+	if len(saved) != 1 {
+		t.Fatal("rekor kırılmadan kayıt yazılmamalı")
+	}
+	winMap(g, 0, 20)
+	if len(saved) != 2 || g.progress.Best[maps[0].ID] != 20 {
+		t.Fatal("yeni rekor kaydedilmeli")
+	}
+}
+
+func TestSaveErrorIsShownToPlayer(t *testing.T) {
+	g := New(nil)
+	g.UseProgress(save.New(), func(save.Progress) error { return errors.New("disk dolu") })
+	winMap(g, 0, 10)
+	if g.screen != screenVictory || g.message != "İlerleme kaydedilemedi!" {
+		t.Fatalf("ekran = %d, mesaj = %q", g.screen, g.message)
+	}
+	if !g.unlocked(1) {
+		t.Fatal("kayıt yazılamasa da bu oturumda sonraki harita açılmalı")
+	}
+}
+
+func TestProgressSurvivesMapChanges(t *testing.T) {
+	g := New(nil)
+	p := save.New()
+	p.Record(maps[1].ID, 9)
+	g.UseProgress(p, nil)
+	g.loadMap(0)
+	g.restart()
+	if !g.cleared(1) || !g.unlocked(2) {
+		t.Fatal("harita değişince ilerleme kaybolmamalı")
+	}
+}
+
+func TestMapIDsAreUniqueAndSet(t *testing.T) {
+	seen := map[string]bool{}
+	for _, m := range maps {
+		if m.ID == "" || seen[m.ID] {
+			t.Errorf("%s: kimlik boş ya da tekrar ediyor: %q", m.Name, m.ID)
+		}
+		seen[m.ID] = true
 	}
 }

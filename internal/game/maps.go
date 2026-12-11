@@ -12,6 +12,7 @@ type Theme struct {
 // maps listesine bir öğe eklemen yeterli; geri kalan her şey (seçim
 // ekranı, önizleme, zafer koşulu) bu tanımdan üretilir.
 type MapDef struct {
+	ID    string // kayıt dosyasındaki kalıcı kimlik: sonradan DEĞİŞTİRME
 	Name  string
 	Desc  string   // seçim ekranında görünen tek satır
 	Path  [][2]int // köşe noktaları; ilki ve sonuncusu harita dışında olmalı
@@ -31,7 +32,7 @@ var (
 )
 
 // maps, oyundaki haritalar; seçim ekranında bu sırayla görünür
-// (kolaydan zora).
+// (kolaydan zora). Bir harita, kendinden öncekini kazanınca açılır.
 //
 // Yol kuralları (TestMapPathsAreValid denetler):
 //   - Her parça yatay ya da dikey olmalı.
@@ -40,6 +41,7 @@ var (
 //   - Yol harita dışından girip harita dışına çıkmalı.
 var maps = []MapDef{
 	{
+		ID:   "cayir",
 		Name: "Yeşil Çayır",
 		Desc: "Açık arazi, rahat bir başlangıç.",
 		Path: [][2]int{
@@ -49,6 +51,7 @@ var maps = []MapDef{
 		Waves: 10, StartMoney: 150, HPScale: 1,
 	},
 	{
+		ID:   "vadi",
 		Name: "Yılan Vadisi",
 		Desc: "Uzun, kıvrımlı yol; bol vakit.",
 		Path: [][2]int{
@@ -58,6 +61,7 @@ var maps = []MapDef{
 		Waves: 12, StartMoney: 140, HPScale: 1.35,
 	},
 	{
+		ID:   "sonbahar",
 		Name: "Sonbahar Ormanı",
 		Desc: "Kuzeyden gelir, çabuk kaçar.",
 		Path: [][2]int{
@@ -67,6 +71,7 @@ var maps = []MapDef{
 		Waves: 12, StartMoney: 180, HPScale: 1.25,
 	},
 	{
+		ID:   "gecit",
 		Name: "Kayalık Geçit",
 		Desc: "Az kule yeri, sert düşmanlar.",
 		Path: [][2]int{

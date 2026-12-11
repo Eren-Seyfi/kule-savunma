@@ -316,7 +316,7 @@ func (g *Game) mapSelectButtons() []button {
 			rect:    image.Rect(x, y, x+cardW, y+cardH),
 			label:   maps[i].Name,
 			keys:    mapHotkeys(i),
-			enabled: true,
+			enabled: g.unlocked(i),
 			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawMapCard(dst, i, r) },
 			action:  func() { g.loadMap(i) },
 		})

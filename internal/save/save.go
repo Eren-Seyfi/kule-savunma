@@ -1,0 +1,115 @@
+// Package save, oyuncunun ilerlemesini (kazanılan haritalar) diske yazar
+// ve okur. Oyun mantığından ayrıdır: game paketi diske hiç dokunmaz,
+// kaydetme işini main'den aldığı bir fonksiyonla yaptırır.
+package save
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// version, dosya biçiminin sürümü. Biçim değişirse artırılır ve Load
+// eski sürümü yenisine çevirir.
+const version = 1
+
+// Progress, kalıcı ilerleme. Haritalar sıra numarasıyla değil sabit
+// kimlikleriyle (MapDef.ID) tutulur: yeni harita eklemek ya da sırayı
+// değiştirmek eski kayıtları bozmaz.
+type Progress struct {
+	Version int `json:"version"`
+	// Best: kazanılan harita kimliği -> o haritayı bitirirken kalan en çok can.
+	Best map[string]int `json:"best"`
+}
+
+// New, boş bir ilerleme döndürür.
+func New() Progress {
+	return Progress{Version: version, Best: map[string]int{}}
+}
+
+// Cleared, harita en az bir kez kazanıldı mı?
+func (p Progress) Cleared(mapID string) bool {
+	_, ok := p.Best[mapID]
+	return ok
+}
+
+// Record, kazanılan bir oyunu işler. İlk zafer ya da daha çok canla
+// kazanılan bir rekorsa true döner (yani kaydetmeye değer).
+func (p *Progress) Record(mapID string, lives int) bool {
+	if p.Best == nil {
+		p.Best = map[string]int{}
+	}
+	if best, ok := p.Best[mapID]; ok && best >= lives {
+		return false
+	}
+	p.Best[mapID] = lives
+	return true
+}
+
+// DefaultPath, işletim sisteminin ayar klasöründeki kayıt dosyası
+// (Linux: ~/.config/kule-savunma/save.json).
+func DefaultPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "kule-savunma", "save.json"), nil
+}
+
+// Load, kaydı okur. Dosya yoksa (ilk açılış) hata değildir, boş ilerleme
+// döner. Dosya bozuksa yine boş ilerleme ve bir hata döner; çağıran
+// uyarı verip oyuna devam edebilir.
+func Load(path string) (Progress, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return New(), nil
+	}
+	if err != nil {
+		return New(), err
+	}
+	p := New()
+	if err := json.Unmarshal(data, &p); err != nil {
+		return New(), fmt.Errorf("kayıt dosyası bozuk (%s): %w", path, err)
+	}
+	if p.Version > version {
+		return New(), fmt.Errorf("kayıt dosyası daha yeni bir sürümden (%d)", p.Version)
+	}
+	if p.Best == nil {
+		p.Best = map[string]int{}
+	}
+	p.Version = version
+	return p, nil
+}
+
+// Save, kaydı yazar. Önce geçici dosyaya yazıp sonra yerine taşır: yazma
+// yarıda kesilse (çökme, elektrik) bile eski kayıt sağlam kalır.
+func Save(path string, p Progress) error {
+	p.Version = version
+	data, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".save-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // Rename başarılıysa dosya zaten yok
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}

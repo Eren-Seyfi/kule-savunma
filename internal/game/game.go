@@ -9,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
+	"github.com/Eren-Seyfi/kule-savunma/internal/save"
 )
 
 // Screen, oyunun hangi ekranda olduğu. Sadece screenPlaying'de zaman akar.
@@ -29,8 +30,12 @@ type Game struct {
 	screen Screen
 	quit   bool // true olunca Update ebiten.Termination döner
 
-	mapIndex    int    // maps içinde oynanan harita
-	cleared     []bool // kazanılmış haritalar (oturum boyunca korunur)
+	mapIndex int // maps içinde oynanan harita
+
+	// Kalıcı ilerleme. saveProgress nil ise (testler) diske yazılmaz.
+	progress     save.Progress
+	saveProgress func(save.Progress) error
+
 	level       *Level
 	towers      []*Tower
 	occupied    [GridW][GridH]bool // kule olan kareler (O(1) kontrol)
@@ -71,7 +76,7 @@ var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
 // New, ana menüde bekleyen yeni bir oyun oluşturur. art, çizim için
 // gereken görsellerdir; sadece mantığı test eden kod nil verebilir.
 func New(art *assets.Art) *Game {
-	g := &Game{art: art, cleared: make([]bool, len(maps))}
+	g := &Game{art: art, progress: save.New()}
 	g.loadMap(0)
 	g.screen = screenMenu
 	return g
@@ -83,21 +88,35 @@ func New(art *assets.Art) *Game {
 func (g *Game) loadMap(i int) {
 	def := maps[i]
 	fresh := Game{
-		screen:      screenPlaying,
-		art:         g.art,
-		cleared:     g.cleared,
-		shadowImage: g.shadowImage,
-		previews:    g.previews,
-		mapIndex:    i,
-		level:       def.Level(),
-		money:       def.StartMoney,
-		lives:       startLives,
+		screen:       screenPlaying,
+		art:          g.art,
+		progress:     g.progress,
+		saveProgress: g.saveProgress,
+		shadowImage:  g.shadowImage,
+		previews:     g.previews,
+		mapIndex:     i,
+		level:        def.Level(),
+		money:        def.StartMoney,
+		lives:        startLives,
 	}
 	if i == g.mapIndex {
 		fresh.mapImage = g.mapImage
 	}
 	*g = fresh
 }
+
+// UseProgress, diskten okunmuş ilerlemeyi yükler. persist, yeni bir
+// zafer olunca ilerlemeyi kaydetmek için çağrılır.
+func (g *Game) UseProgress(p save.Progress, persist func(save.Progress) error) {
+	g.progress, g.saveProgress = p, persist
+}
+
+// cleared, i. harita en az bir kez kazanıldı mı?
+func (g *Game) cleared(i int) bool { return g.progress.Cleared(maps[i].ID) }
+
+// unlocked, i. harita oynanabilir mi? İlk harita hep açık; diğerleri
+// bir öncekini kazanınca açılır.
+func (g *Game) unlocked(i int) bool { return i == 0 || g.cleared(i-1) }
 
 // restart, aynı haritayı baştan başlatır.
 func (g *Game) restart() { g.loadMap(g.mapIndex) }
@@ -289,10 +308,26 @@ func (g *Game) updateWave() {
 		g.money += g.waveSpec.ClearBonus
 		g.showMessage(fmt.Sprintf("Dalga bitti! +%d altın", g.waveSpec.ClearBonus))
 		if g.wave >= g.mapDef().Waves {
-			g.cleared[g.mapIndex] = true
-			g.screen = screenVictory
-			g.building, g.selected = false, nil
+			g.win()
 		}
+	}
+}
+
+// win, haritayı kazandırır: ilerlemeyi işler, gerekirse diske yazar ve
+// zafer ekranını açar.
+func (g *Game) win() {
+	g.screen = screenVictory
+	g.building, g.selected = false, nil
+
+	firstWin := !g.cleared(g.mapIndex)
+	if g.progress.Record(g.mapDef().ID, g.lives) && g.saveProgress != nil {
+		if err := g.saveProgress(g.progress); err != nil {
+			g.showMessage("İlerleme kaydedilemedi!")
+			return
+		}
+	}
+	if firstWin && g.hasNextMap() {
+		g.showMessage("Yeni harita açıldı: " + maps[g.mapIndex+1].Name)
 	}
 }
 

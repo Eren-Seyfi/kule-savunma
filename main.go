@@ -3,11 +3,13 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/game"
+	"github.com/Eren-Seyfi/kule-savunma/internal/save"
 )
 
 func main() {
@@ -21,7 +23,34 @@ func main() {
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetTPS(game.TPS)
 
-	if err := ebiten.RunGame(game.New(art)); err != nil {
+	g := game.New(art)
+	if progress, persist, ok := loadProgress(); ok {
+		g.UseProgress(progress, persist)
+	}
+	if err := ebiten.RunGame(g); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// loadProgress, kayıtlı ilerlemeyi okur ve onu kaydedecek fonksiyonu
+// döndürür. Kayıt klasörü bulunamazsa ok=false: oyun yine açılır ama
+// ilerleme sadece oyun açıkken hatırlanır.
+func loadProgress() (save.Progress, func(save.Progress) error, bool) {
+	path, err := save.DefaultPath()
+	if err != nil {
+		log.Printf("uyarı: kayıt klasörü bulunamadı, ilerleme kaydedilmeyecek: %v", err)
+		return save.Progress{}, nil, false
+	}
+	progress, err := save.Load(path)
+	if err != nil {
+		// Bozuk dosyanın üstüne yazmadan önce yedeğini al: elle kurtarılabilir.
+		backup := path + ".bak"
+		log.Printf("uyarı: %v; dosya %s olarak yedeklendi, ilerleme sıfırdan başlıyor", err, backup)
+		if rerr := os.Rename(path, backup); rerr != nil {
+			log.Printf("uyarı: yedeklenemedi, bozuk dosya korunsun diye ilerleme kaydedilmeyecek: %v", rerr)
+			return progress, nil, false
+		}
+	}
+	persist := func(p save.Progress) error { return save.Save(path, p) }
+	return progress, persist, true
 }
