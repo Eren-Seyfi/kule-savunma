@@ -269,7 +269,10 @@ func (t *Tower) SellValue() int {
 }
 
 // WeaponPos, silahın (ve merminin çıktığı noktanın) dünya konumu.
-func (t *Tower) WeaponPos() geom.Vec { return t.Pos.Add(geom.Vec{Y: weaponOffsetY}) }
+// Kaide seviyeyle uzadığı için silah da seviyeyle yukarı çıkar.
+func (t *Tower) WeaponPos() geom.Vec {
+	return t.Pos.Add(geom.Vec{Y: weaponOffsetY - float64(t.Level*weaponLiftPerLevel)})
+}
 
 // Update, hedefe döner ve hazırsa saldırır. Mermi atan kuleler yeni
 // mermiyi, anında etki eden kuleler (zincir, dalga) çizilecek efektleri

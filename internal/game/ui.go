@@ -246,6 +246,10 @@ func (g *Game) hudButtons() []button {
 		})
 	}
 
+	if g.mapIndex == testMapIndex {
+		bs = append(bs, g.testBarButtons()...)
+	}
+
 	// Dalga başlatma: panelin altında, dalga bilgisinin üç satırının altında.
 	const sw, sh = 300, 32
 	bs = append(bs, button{
@@ -337,6 +341,73 @@ func (g *Game) hoveredBuildKind() (TowerKind, bool) {
 	}
 	for k := range towerKindCount {
 		if image.Pt(g.mouseX, g.mouseY).In(buildButtonRect(k)) {
+			return k, true
+		}
+	}
+	return 0, false
+}
+
+// Test haritasının üst şeridi: her düşman türü için bir gönderme
+// düğmesi, yanında gönderilenlerin gücü (dalga no) ve -/+ düğmeleri.
+const (
+	testBarH           = 64
+	spawnBtnSize       = 52
+	spawnBtnGap        = 4
+	testWaveBtnW       = 40
+	testWaveLabelWidth = 168 // "Güç: Dalga 30" sığsın
+)
+
+func spawnButtonRect(k EnemyKind) image.Rectangle {
+	x := panelPad + int(k)*(spawnBtnSize+spawnBtnGap)
+	y := (testBarH - spawnBtnSize) / 2
+	return image.Rect(x, y, x+spawnBtnSize, y+spawnBtnSize)
+}
+
+// testWaveRects: güç ayarının "-" düğmesi, yazı alanı ve "+" düğmesi.
+func testWaveRects() (minus, label, plus image.Rectangle) {
+	x := spawnButtonRect(enemyKindCount-1).Max.X + 3*panelPad
+	y := (testBarH - spawnBtnSize) / 2
+	minus = image.Rect(x, y, x+testWaveBtnW, y+spawnBtnSize)
+	x = minus.Max.X + panelPad
+	label = image.Rect(x, y, x+testWaveLabelWidth, y+spawnBtnSize)
+	x = label.Max.X + panelPad
+	plus = image.Rect(x, y, x+testWaveBtnW, y+spawnBtnSize)
+	return minus, label, plus
+}
+
+func (g *Game) testBarButtons() []button {
+	var bs []button
+	for k := range enemyKindCount {
+		bs = append(bs, button{
+			rect:    spawnButtonRect(k),
+			label:   k.Spec().Name,
+			enabled: true,
+			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawEnemyIcon(dst, k, r) },
+			action: func() {
+				n := 1
+				if ebiten.IsKeyPressed(ebiten.KeyShift) {
+					n = testSpawnMany
+				}
+				g.spawnTestEnemies(k, n)
+			},
+		})
+	}
+	minus, _, plus := testWaveRects()
+	return append(bs,
+		button{rect: minus, label: "-", keys: []ebiten.Key{ebiten.KeyBracketLeft},
+			enabled: g.testWave > 1, action: func() { g.setTestWave(g.testWave - 1) }},
+		button{rect: plus, label: "+", keys: []ebiten.Key{ebiten.KeyBracketRight},
+			enabled: g.testWave < g.mapDef().Waves, action: func() { g.setTestWave(g.testWave + 1) }},
+	)
+}
+
+// hoveredSpawnKind, fare test şeridindeki bir düşman düğmesinin üstündeyse onun türü.
+func (g *Game) hoveredSpawnKind() (EnemyKind, bool) {
+	if g.screen != screenPlaying || g.mapIndex != testMapIndex {
+		return 0, false
+	}
+	for k := range enemyKindCount {
+		if image.Pt(g.mouseX, g.mouseY).In(spawnButtonRect(k)) {
 			return k, true
 		}
 	}

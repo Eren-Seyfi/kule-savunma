@@ -9,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
 
@@ -36,9 +37,35 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	case screenVictory:
 		g.drawMenu(dst, "Zafer!", fmt.Sprintf("%s kazanıldı, %d can kaldı", g.mapDef().Name, g.lives), nil)
 	}
+	if g.screen == screenPlaying && g.mapIndex == testMapIndex {
+		g.drawTestBar(dst)
+	}
 	for _, b := range g.buttons() {
 		g.drawButton(dst, b)
 	}
+}
+
+// drawTestBar, test haritasının üst şeridinin zemini ve güç yazısı;
+// düğmeler testBarButtons'tan gelir.
+func (g *Game) drawTestBar(dst *ebiten.Image) {
+	vector.FillRect(dst, 0, 0, ScreenWidth, testBarH, color.NRGBA{20, 22, 34, 200}, false)
+	_, label, _ := testWaveRects()
+	drawText(dst, fmt.Sprintf("Güç: Dalga %d", g.testWave), float64(label.Min.X+label.Dx()/2),
+		float64(label.Min.Y+label.Dy()/2-lineH/2), textBody, colGold, text.AlignCenter)
+}
+
+// drawEnemyIcon, düşman düğmesinin içine türün aşağı bakan karesini
+// çizer (türün rengi ve boyuyla; büyükler düğmeye kırpılır).
+func (g *Game) drawEnemyIcon(dst *ebiten.Image, k EnemyKind, r image.Rectangle) {
+	if g.art == nil {
+		return
+	}
+	art := g.enemyArt(k)
+	face, flip := facing(geom.Vec{Y: 1}, art.SideFacesLeft)
+	frame := art.Sheet.Frame(assets.EnemyRow(art.MoveAnim, face), 0)
+	scale := 0.8 * min(enemyScale(k), 1.3) * 64 / float64(min(art.Sheet.FrameW, art.Sheet.FrameH))
+	center := geom.Vec{X: float64(r.Min.X + r.Dx()/2), Y: float64(r.Min.Y + r.Dy()/2)}
+	drawSpriteCS(dst.SubImage(r.Inset(2)).(*ebiten.Image), frame, center, 0, scale, flip, enemyTint(k))
 }
 
 var helpLines = []string{
@@ -174,7 +201,16 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 	x, y := float64(col3X), float64(hudTop+panelPad)
 	row := func(n int) float64 { return y + float64(n*(lineH+4)) }
 	hover, hovering := g.hoveredBuildKind()
+	spawn, spawning := g.hoveredSpawnKind()
 	switch {
+	case spawning:
+		w := waveSpecOf(g.testWave, spawn)
+		w.EnemyHP *= g.mapDef().HPScale
+		// İlk satır kısa tutulur: sağında "Menü" düğmesi var.
+		g.drawEnemyLine(dst, w, "", x-float64(textBody*6), row(0))
+		drawText(dst, fmt.Sprintf("Can %.0f  Hız %.1f karo/sn", w.EnemyHP, w.EnemySpeed/tilesPerSec),
+			x, row(1), textBody, colText, text.AlignStart)
+		drawText(dst, fmt.Sprintf("Tık: gönder   Shift+tık: %d tane", testSpawnMany), x, row(2), textBody, colDim, text.AlignStart)
 	case g.selected != nil:
 		// Alt kısımda Yükselt/Sat düğmeleri var: iki satır.
 		t := g.selected

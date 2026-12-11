@@ -1260,3 +1260,96 @@ func TestWinningTestMapDoesNotSave(t *testing.T) {
 		t.Error("test haritası kayda işlenmemeli")
 	}
 }
+
+func TestSpawnTestEnemiesUsesChosenKindAndStrength(t *testing.T) {
+	g := New(nil)
+	g.SetTestMode(true)
+	g.loadMap(testMapIndex)
+	g.setTestWave(25)
+	g.spawnTestEnemies(EnemyBoss, 3)
+
+	if len(g.enemies) != 3 {
+		t.Fatalf("%d düşman doğdu, beklenen 3", len(g.enemies))
+	}
+	want := waveSpecOf(25, EnemyBoss)
+	for i, e := range g.enemies {
+		if e.Kind != EnemyBoss || e.MaxHP != want.EnemyHP || e.Speed != want.EnemySpeed {
+			t.Errorf("%d. düşman: tür %s, can %v (beklenen %v)", i, e.Kind.Spec().Name, e.MaxHP, want.EnemyHP)
+		}
+		if i > 0 && e.Pos == g.enemies[i-1].Pos {
+			t.Error("aynı anda gönderilenler üst üste doğmamalı")
+		}
+	}
+	// Gönderilenler yolu normal yürüyüp kaçabilmeli (kuleler kaldırılır,
+	// yoksa 24 kule onları yolda öldürür).
+	g.towers = nil
+	for range 100_000 {
+		g.step()
+		if len(g.enemies) == 0 {
+			break
+		}
+	}
+	if len(g.enemies) != 0 || g.lives != testMap.StartLives-3*EnemyBoss.LivesCost() {
+		t.Errorf("kalan %d düşman, can %d", len(g.enemies), g.lives)
+	}
+}
+
+func TestTestWaveIsClamped(t *testing.T) {
+	g := New(nil)
+	g.loadMap(testMapIndex)
+	if g.testWave != 1 {
+		t.Fatalf("başlangıç gücü = %d, beklenen 1", g.testWave)
+	}
+	g.setTestWave(0)
+	if g.testWave != 1 {
+		t.Errorf("güç 1'in altına inmemeli: %d", g.testWave)
+	}
+	g.setTestWave(1000)
+	if g.testWave != testMap.Waves {
+		t.Errorf("güç dalga sayısını aşmamalı: %d", g.testWave)
+	}
+}
+
+func TestSpawnButtonsOnlyOnTestMap(t *testing.T) {
+	count := func(g *Game) int {
+		n := 0
+		for _, b := range g.buttons() {
+			for k := range enemyKindCount {
+				if b.rect == spawnButtonRect(k) {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	g := New(nil)
+	g.loadMap(0)
+	if n := count(g); n != 0 {
+		t.Errorf("normal haritada %d gönderme düğmesi var", n)
+	}
+	g.loadMap(testMapIndex)
+	if n := count(g); n != int(enemyKindCount) {
+		t.Errorf("test haritasında %d gönderme düğmesi var, beklenen %d", n, enemyKindCount)
+	}
+	_, _, plus := testWaveRects()
+	if plus.Max.X > ScreenWidth {
+		t.Errorf("güç düğmeleri ekrana sığmıyor: %d > %d", plus.Max.X, ScreenWidth)
+	}
+}
+
+// Silah, seviyeyle uzayan kaidenin yuvasında kalmalı: her seviyede
+// weaponLiftPerLevel kadar yukarı çıkar, yatayda karonun ortasında kalır.
+func TestWeaponRisesWithLevel(t *testing.T) {
+	for k := range towerKindCount {
+		tw := NewTower(k, 5, 5)
+		prev := tw.WeaponPos()
+		for lvl := 1; lvl < maxLevel; lvl++ {
+			tw.Level = lvl
+			p := tw.WeaponPos()
+			if p.X != tw.Pos.X || prev.Y-p.Y != weaponLiftPerLevel {
+				t.Errorf("%s %d. seviye: silah %v, önceki %v", k.Spec().Name, lvl+1, p, prev)
+			}
+			prev = p
+		}
+	}
+}

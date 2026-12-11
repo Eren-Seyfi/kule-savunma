@@ -33,6 +33,7 @@ type Game struct {
 	// testMode: denemek için sınırsız altın ve bütün haritalar açık.
 	// Bu modda kazanılan haritalar kayda işlenmez.
 	testMode bool
+	testWave int // test haritasında gönderilen düşmanların gücü (dalga no)
 
 	mapIndex int // maps içinde oynanan harita
 
@@ -113,9 +114,34 @@ func (g *Game) loadMap(i int) {
 	}
 	*g = fresh
 	if i == testMapIndex {
+		g.testWave = 1
 		g.placeTestTowers()
 	}
 }
+
+// Test haritasında düşman gönderme.
+const (
+	testSpawnMany   = 5  // Shift ile tıklanınca gönderilen sayı
+	testSpawnSpread = 28 // aynı anda gönderilenler arası (piksel)
+)
+
+// spawnTestEnemies, yolun başına testWave gücünde n tane k türü düşman
+// koyar. Hepsi aynı anda doğar; üst üste binmesinler diye yolun gerisine
+// (harita dışına) dizilirler.
+func (g *Game) spawnTestEnemies(k EnemyKind, n int) {
+	w := waveSpecOf(g.testWave, k)
+	w.EnemyHP *= g.mapDef().HPScale
+	for i := range n {
+		e := NewEnemy(g.level, w)
+		back := float64(i * testSpawnSpread)
+		e.Pos = e.Pos.Sub(e.Dir.Scale(back))
+		e.traveled = -back
+		g.enemies = append(g.enemies, e)
+	}
+}
+
+// setTestWave, gönderilen düşmanların gücünü değiştirir (1..dalga sayısı).
+func (g *Game) setTestWave(n int) { g.testWave = min(max(n, 1), g.mapDef().Waves) }
 
 // placeTestTowers, test haritasına her türün her seviyesinden hazır
 // (inşaatı bitmiş) birer kule koyar.

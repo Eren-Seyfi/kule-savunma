@@ -47,8 +47,13 @@ const (
 
 // weaponOffsetY: kule kaidesi karonun bir üstüne taşan uzun bir çizim;
 // silah, kaidenin tepesindeki yuvarlak platformda durur. Bu değer
-// silahın karo merkezine göre dikey kaymasıdır (piksel).
+// silahın karo merkezine göre dikey kaymasıdır (piksel), I. seviye için.
 const weaponOffsetY = -40
+
+// weaponLiftPerLevel: paketteki kaideler her seviyede tepeden 9 piksel
+// uzar ve silahın oturduğu yuva da onunla yukarı çıkar (ör. şimşeğin
+// kristal yuvası). Silah her seviyede bu kadar yukarı kaldırılır.
+const weaponLiftPerLevel = 9
 
 // flyHeight: uçan düşmanların yerden yüksekliği (piksel). Mantıkta
 // konum yerdeki gölgedir; çizim ve nişan bu kadar yukarı kayar.

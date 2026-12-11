@@ -36,6 +36,16 @@ func waveSpec(n int) WaveSpec {
 	if n%bossEvery == 0 {
 		kind = EnemyBoss
 	}
+	w := waveSpecOf(n, kind)
+	if kind == EnemyBoss {
+		w.Count = n / bossEvery // 5. dalgada 1, 10.'da 2 boss...
+	}
+	return w
+}
+
+// waveSpecOf, n. dalganın değerlerini verilen tür için hesaplar (test
+// haritasında istenen düşmanı istenen dalga gücünde göndermek için de).
+func waveSpecOf(n int, kind EnemyKind) WaveSpec {
 	s := kind.Spec()
 	w := WaveSpec{
 		Kind:       kind,
@@ -44,9 +54,6 @@ func waveSpec(n int) WaveSpec {
 		EnemySpeed: (1.3 + 0.075*float64(n)) * tilesPerSec * or1(s.Speed),
 		Reward:     max(1, int(math.Round(float64(5+n)*or1(s.Reward)))),
 		ClearBonus: 20 + n*5,
-	}
-	if kind == EnemyBoss {
-		w.Count = n / bossEvery // 5. dalgada 1, 10.'da 2 boss...
 	}
 	if s.Flying {
 		w.EnemyHP *= flyingHPScale
