@@ -39,10 +39,12 @@ func (g *Game) readInput() {
 		if rightClick {
 			g.cancel()
 		}
-		if esc && !g.cancel() {
+		if esc && g.itemShopOpen {
+			g.itemShopOpen = false
+		} else if esc && !g.cancel() {
 			g.screen = screenPaused
 		}
-		if leftClick && g.mouseY < hudTop && !g.overBuildMenu() {
+		if leftClick && g.mouseY < hudTop && !g.overBuildMenu() && !g.overItemShop() && !g.pickLootAt(g.mouseX, g.mouseY) {
 			g.clickTile(g.hoverTX, g.hoverTY)
 		}
 	case screenPaused:
@@ -60,6 +62,10 @@ func (g *Game) readInput() {
 	case screenShop:
 		if esc {
 			g.screen = g.sys.shopBack
+		}
+	case screenPerks:
+		if esc {
+			g.screen = g.sys.perksBack
 		}
 	case screenSettings:
 		if esc {

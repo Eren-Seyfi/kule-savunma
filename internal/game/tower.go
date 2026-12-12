@@ -24,6 +24,7 @@ const (
 	TowerSniper                    // çok uzun menzil; canı en çok olanı vurur
 	TowerTotem                     // saldırmaz: yakındaki kulelerin hasarını artırır
 	TowerMine                      // saldırmaz: her dalga sonunda altın verir
+	TowerBarracks                  // asker çıkarır: askerler yer düşmanını yolda durdurur
 
 	towerKindCount // her zaman en sonda kalmalı
 )
@@ -40,6 +41,7 @@ const (
 	attackPulse                    // kulenin çevresindeki herkesi etkileyen dalga
 	attackPierce                   // düz giden, yolundakileri delip geçen mermi
 	attackNone                     // saldırmaz (totem, maden)
+	attackUnits                    // kendisi saldırmaz; askerleri dövüşür (kışla)
 )
 
 // targetMode, kulenin menzildekiler arasından kimi seçtiği.
@@ -84,6 +86,9 @@ type TowerLevel struct {
 
 	Buff   float64 // totem: Range içindeki kulelerin hasarına eklenen oran
 	Income int     // maden: her dalga sonunda verdiği altın
+
+	Units  int     // kışla: asker sayısı (Damage = askerin darbe hasarı)
+	UnitHP float64 // kışla: askerin canı
 }
 
 // TowerSpec, bir kule türünün sabit özellikleri.
@@ -251,6 +256,19 @@ var towerSpecs = [towerKindCount]TowerSpec{
 			{Cost: 150, Income: 55},
 		},
 	},
+	// Kışla: askerleri en yakın yol karosunda toplanır. Range, askerlerin
+	// düşmana atıldığı alanı göstermek içindir (unitEngageRange).
+	TowerBarracks: {
+		Key: "barracks", Price: 80,
+		Look: TowerArrow, Tint: [3]float32{1.15, 0.85, 0.7},
+		Name: "Kışla", Desc: "Askerleri yer düşmanını durdurur",
+		Attack: attackUnits, Hits: hitGround,
+		Levels: [maxLevel]TowerLevel{
+			{Cost: 70, Range: unitEngageRange, Cooldown: unitCooldown, Damage: 11, Units: 2, UnitHP: 100},
+			{Cost: 90, Range: unitEngageRange, Cooldown: unitCooldown, Damage: 18, Units: 2, UnitHP: 170},
+			{Cost: 160, Range: unitEngageRange, Cooldown: unitCooldown, Damage: 26, Units: 3, UnitHP: 280},
+		},
+	},
 }
 
 // Spec, türün özelliklerini döndürür.
@@ -291,6 +309,12 @@ type Tower struct {
 	upgrading       bool
 
 	life float64 // kulenin canı: 1 = sapasağlam, 0 = yıkılır
+
+	// Kışla: askerlerin toplandığı yer (en yakın yol karosu) ve
+	// askerlerin en son güçlendirildiği seviye.
+	Rally     geom.Vec
+	rallySet  bool
+	unitLevel int
 }
 
 // NewTower, (tx, ty) karesine yukarı bakan, hazır I. seviye bir kule
@@ -360,8 +384,11 @@ func (t *Tower) Buff() float64 { return t.buff }
 // damageScale, totem etkisiyle kulenin hasar çarpanı.
 func (t *Tower) damageScale() float64 { return 1 + t.buff }
 
-// Support, tür saldırmayan bir destek kulesi mi (totem, maden)?
-func (k TowerKind) Support() bool { return k.Spec().Attack == attackNone }
+// Support, tür kendisi saldırmayan bir kule mi (totem, maden, kışla)?
+func (k TowerKind) Support() bool {
+	a := k.Spec().Attack
+	return a == attackNone || a == attackUnits
+}
 
 // Active, kule etkisini gösteriyor mu (kurulmuş ya da yükseltiliyor)?
 // İlk kurulumu bitmemiş totem güç vermez, maden altın çıkarmaz.
@@ -463,7 +490,11 @@ func (t *Tower) updateWork() []*Effect {
 		t.life = 1 // yükseltme kuleyi yeniler
 	}
 	t.cooldown, t.FireAge = 0, fireAnimTicks
-	return []*Effect{{Style: effectPoof, Pos: t.Pos, Kind: t.Kind, Level: t.Level, Life: poofTicks}}
+	fx := []*Effect{{Style: effectPoof, Pos: t.Pos, Kind: t.Kind, Level: t.Level, Life: poofTicks}}
+	if t.Level > 0 { // yükseltme bitti: kulenin dibinden yükselen ışık
+		fx = append(fx, &Effect{Style: effectSprite, Sprite: fxLevelUp, Pos: t.Pos.Add(geom.Vec{Y: TileSize / 2})})
+	}
+	return fx
 }
 
 // findTarget, menzildeki ve vurulabilen düşmanlar arasından kulenin

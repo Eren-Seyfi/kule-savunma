@@ -18,6 +18,12 @@ import (
 //go:embed images
 var files embed.FS
 
+// TitleFont, başlıklarda kullanılan piksel yazı tipi (BoldPixels, OTF).
+// Tasarım ızgarası 16 px'tir: 16'nın katı boyutlarda keskin görünür.
+//
+//go:embed fonts/BoldPixels.otf
+var TitleFont []byte
+
 // Sheet, eşit boyutlu karelerden oluşan bir sprite sayfası.
 type Sheet struct {
 	Image          *ebiten.Image
@@ -91,6 +97,24 @@ type TowerLayout struct {
 	Impact     [TowerLevels]int    // çarpma karesinin kenarı; 0 = çarpma yok
 }
 
+// Asker sayfalarının satırları (Kışla kulesinin askerleri; yandan çizim,
+// sağa bakar).
+const (
+	UnitIdle   = 0
+	UnitWalk   = 1
+	UnitAttack = 2
+	UnitDeath  = 3
+)
+
+// FX, tek satırlık bir efekt animasyonu. Pivot, karede efektin dünyadaki
+// noktaya oturan pikseli (ör. yükselme ışığının tabanı); Ms, animasyonun
+// paketteki toplam süresi (milisaniye).
+type FX struct {
+	Sheet *Sheet
+	Pivot image.Point
+	Ms    int
+}
+
 // Art, oyunun tüm görselleri.
 type Art struct {
 	Tiles *Sheet // 64×64 karolu çim/yol karo seti
@@ -107,7 +131,54 @@ type Art struct {
 	Leafbug, Scorpion, Firebug, MagmaCrab Enemy
 	// Uçanlar
 	VoidButterfly, Firewasp, Locust, Clampbeetle Enemy
+	// Karakter paketlerinden gelen düşmanlar (yandan çizim)
+	Orc, Slime, Demon, BloodMonster Enemy
+
+	// Kışla askerleri: I-II. seviye piyade, III. seviye şövalye.
+	Soldier, Knight *Sheet
+
+	// Efektler (PVFX Foundry)
+	LevelUp, Coin, Roar, Heal, SlimeSplat, HitSpark, Respawn, BloodSplat, Boom, DeathPoof FX
+	// Mağaza ve ganimet efektleri (Effect and FX Pixel): 64×64, pivot ortada.
+	Bomb, Freeze, Potion, Horn, Sparkle, Perk, GemBurst FX
+
+	// Ganimet: sandıklar 48×32 (satır = ChestRow), paralar 16×16 (satır = CoinRow).
+	Chests, ChestsSnow, Coins *Sheet
+
+	// Zindan teması: döşenen zemin ve yol dokusu, süsler ve canlı süsler.
+	DungeonGround, DungeonPath  *ebiten.Image
+	DungeonDecor, DungeonLitter *Sheet // tek satır, 64×64: kasa/fıçı/küp... ve altın yığınları
+	Brazier, Torch              *Sheet // tek satır, 96×96 alev animasyonu
+	Trap                        *Sheet // tek satır, 64×64 diken tuzağı
 }
+
+// Sandık sayfasının satırları: her sandık türünün kapalı (parlama) ve
+// açılış satırı alt alta. ChestRow(tür, açılıyor mu).
+const (
+	ChestWood = iota
+	ChestBlack
+	ChestGold
+	ChestIce
+)
+
+func ChestRow(kind int, opening bool) int {
+	if opening {
+		return kind*2 + 1
+	}
+	return kind * 2
+}
+
+// Para sayfasının satırları: üç para (dönerek), sonra beş renk elmas.
+const (
+	CoinGold = iota
+	CoinSilver
+	CoinRed
+	GemYellow
+	GemBlue
+	GemGray
+	GemRed
+	GemGreen
+)
 
 // Load, gömülü görselleri çözüp GPU dokularına yükler.
 func Load() (*Art, error) {
@@ -160,6 +231,45 @@ func Load() (*Art, error) {
 		Firewasp:      l.enemy("enemies/firewasp.png", 96, 96, AnimIdle, false),
 		Locust:        l.enemy("enemies/locust.png", 64, 64, AnimIdle, false),
 		Clampbeetle:   l.enemy("enemies/clampbeetle.png", 64, 64, AnimIdle, true),
+
+		Orc:          l.enemy("enemies/orc.png", 96, 64, AnimWalk, false),
+		Slime:        l.enemy("enemies/slime.png", 96, 64, AnimWalk, false),
+		Demon:        l.enemy("enemies/demon.png", 96, 64, AnimWalk, false),
+		BloodMonster: l.enemy("enemies/blood_monster.png", 96, 64, AnimWalk, false),
+
+		Soldier: l.sheet("units/soldier.png", 96, 64),
+		Knight:  l.sheet("units/knight.png", 96, 64),
+
+		LevelUp:    l.fx("levelup", 64, 96, 32, 88, 1400),
+		Coin:       l.fx("coin", 32, 32, 16, 16, 600),
+		Roar:       l.fx("roar", 128, 104, 64, 58, 1050),
+		Heal:       l.fx("heal", 64, 96, 32, 86, 1680),
+		SlimeSplat: l.fx("slime", 64, 44, 32, 36, 1120),
+		HitSpark:   l.fx("hit", 64, 64, 32, 32, 640),
+		Respawn:    l.fx("respawn", 64, 64, 32, 54, 975),
+		BloodSplat: l.fx("blood", 128, 120, 28, 62, 1120),
+		Boom:       l.fx("boom", 128, 128, 64, 113, 1260),
+		DeathPoof:  l.fx("poof", 48, 48, 24, 28, 910),
+
+		Bomb:     l.fx2("bomb", 900),
+		Freeze:   l.fx2("freeze", 1050),
+		Potion:   l.fx2("potion", 1120),
+		Horn:     l.fx2("horn", 900),
+		Sparkle:  l.fx2("sparkle", 420),
+		Perk:     l.fx2("perk", 900),
+		GemBurst: l.fx2("gem", 640),
+
+		Chests:     l.sheet("loot/chests.png", 48, 32),
+		ChestsSnow: l.sheet("loot/chests_snow.png", 48, 32),
+		Coins:      l.sheet("loot/coins.png", 16, 16),
+
+		DungeonGround: l.image("dungeon/ground.png"),
+		DungeonPath:   l.image("dungeon/path.png"),
+		DungeonDecor:  l.sheet("dungeon/decor.png", 64, 64),
+		DungeonLitter: l.sheet("dungeon/litter.png", 64, 64),
+		Brazier:       l.sheet("dungeon/brazier.png", 96, 96),
+		Torch:         l.sheet("dungeon/torch.png", 96, 96),
+		Trap:          l.sheet("dungeon/trap.png", 64, 64),
 	}
 	if l.err != nil {
 		return nil, l.err
@@ -216,6 +326,28 @@ func (l *loader) levelSheet(base, level string, fw, fh int) *Sheet {
 		name = "towers/" + base + ".png"
 	}
 	return l.sheet(name, fw, fh)
+}
+
+func (l *loader) fx(name string, fw, fh, px, py, ms int) FX {
+	return FX{Sheet: l.sheet("effects/"+name+".png", fw, fh), Pivot: image.Pt(px, py), Ms: ms}
+}
+
+// fx2, ikinci efekt paketinin 64×64 karelik, pivotu ortada şeritleri.
+func (l *loader) fx2(name string, ms int) FX {
+	return FX{Sheet: l.sheet("fx2/"+name+".png", 64, 64), Pivot: image.Pt(32, 32), Ms: ms}
+}
+
+// image, tek parça (kare kare bölünmeyen) bir görsel: döşenen dokular.
+func (l *loader) image(name string) *ebiten.Image {
+	if l.err != nil {
+		return nil
+	}
+	img, err := decode(name)
+	if err != nil {
+		l.err = err
+		return nil
+	}
+	return ebiten.NewImageFromImage(img)
 }
 
 func (l *loader) enemy(name string, fw, fh, moveAnim int, sideFacesLeft bool) Enemy {

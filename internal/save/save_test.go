@@ -142,3 +142,45 @@ func TestShopFieldsRoundTrip(t *testing.T) {
 		t.Fatalf("okunan: %+v, %v", got, err)
 	}
 }
+
+func TestBuyPerkLevelsAndRoundTrip(t *testing.T) {
+	p := New()
+	p.Gems = 25
+	if !p.BuyPerk("hazine", 10, 2) || !p.BuyPerk("hazine", 10, 2) {
+		t.Fatal("elmas yeterken güçlendirme alınamadı")
+	}
+	if p.BuyPerk("hazine", 1, 2) {
+		t.Fatal("son seviyedeki güçlendirme yeniden alındı")
+	}
+	if p.BuyPerk("surlar", 10, 3) {
+		t.Fatal("elmas yetmezken güçlendirme alındı")
+	}
+	if p.Perk("hazine") != 2 || p.Perk("surlar") != 0 || p.Gems != 5 {
+		t.Fatalf("beklenmeyen durum: %+v", p)
+	}
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Perk("hazine") != 2 {
+		t.Fatalf("güçlendirme kayıttan okunamadı: %+v", got.Perks)
+	}
+}
+
+func TestBrokenPerkLevelsAreDropped(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"perks":{"hazine":-3,"surlar":1}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.Perks["hazine"]; ok || p.Perk("surlar") != 1 {
+		t.Fatalf("bozuk seviye temizlenmedi: %+v", p.Perks)
+	}
+}

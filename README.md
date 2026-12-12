@@ -2,9 +2,14 @@
 
 [Ebitengine](https://ebitengine.org) ile Go'da yazılmış küçük bir kule savunma oyunu. Haritanın boş karolarına kule kur, dalga dalga gelen yer ve hava düşmanlarını yolun sonuna varmadan durdur.
 
-- **12 kule:** Okçu, Mancınık, Şimşek, Büyücü, Füze, Şok, Zehir, Balista, Buz, Nişancı, Totem ve Maden. Kulelerin her biri üç seviyeye yükseltilebilir.
-- **Çok sayıda düşman:** yer ve hava düşmanlarının yanında zırhlı, hızlı, şifacı, bölünen, kalkanlı ve hayalet düşmanlar var. Her 5. dalgada bir boss gelir; her haritanın son dalgasında da o haritaya özgü, dev ve parlayan bir bölüm sonu bossu bekler.
-- **6 bölüm:** Yeşil Çayır, Yılan Vadisi, Sonbahar Ormanı, Kayalık Geçit, Buzul Tepeleri ve Volkan Ağzı. Bir bölümü bitirince sıradaki açılır.
+- **13 kule:** Okçu, Mancınık, Şimşek, Büyücü, Füze, Şok, Zehir, Balista, Buz, Nişancı, Totem, Maden ve Kışla. Kulelerin her biri üç seviyeye yükseltilebilir.
+- **Kışla ve askerler:** Kışla kendisi saldırmaz; en yakın yol karosuna asker çıkarır (I-II. seviyede 2 piyade, III. seviyede 3 şövalye). Askerler yer düşmanını yolda durdurup kılıçla dövüşür, ölünce 10 saniye sonra kışladan yeniden çıkar. Uçanlara ve bosslara karışmazlar. Kışla yola en çok 2 karo uzağa kurulabilir.
+- **Çok sayıda düşman:** yer ve hava düşmanlarının yanında zırhlı, hızlı, şifacı, bölünen, kalkanlı ve hayalet düşmanlar var. Ork Savaşçı (zırhlı), Balçık (ölünce ikiye bölünür), İblis (çok hızlı, kalkanlı) ve Kan Canavarı (zehirlenmedikçe iyileşir) kendi animasyonlarıyla gelir. Her 5. dalgada bir boss gelir; her haritanın son dalgasında da o haritaya özgü, dev ve parlayan bir bölüm sonu bossu bekler.
+- **7 bölüm:** Yeşil Çayır, Yılan Vadisi, Sonbahar Ormanı, Kayalık Geçit, Buzul Tepeleri, Volkan Ağzı ve Karanlık Zindan. Bir bölümü bitirince sıradaki açılır.
+- **Zindan teması:** taş zemin, döşeme yol, kasalar ve fıçılar, yanan mangallar ve meşaleler, inip kalkan diken tuzakları. Hem 7. bölümün (bossu Zindan Efendisi) hem de seed haritalarının bir kısmının teması.
+- **Ganimet:** ölen düşmanlar bazen yere para (gümüş, altın, kızıl) ya da sandık bırakır. Üstüne tıklayınca hemen toplanır; tıklamazsan birkaç saniye sonra kendiliğinden toplanır, hiçbiri kaybolmaz. Tahta ve demir sandıklardan altın, nadir altın ve buz sandıklarından elmas da çıkar. Boss demir sandık, bölüm sonu bossu elmaslı altın sandık bırakır.
+- **Mağaza:** oyun sırasında **Mağaza [M]** ile altınla tek kullanımlık eşya alınır: Bomba (her düşmana canının %35'i kadar hasar), Buz Fırtınası (herkesi 4 saniye dondurur), Can İksiri (+3 can) ve Savaş Borusu (kuleler 15 saniye %50 sert vurur). Aynı eşya her alınışta pahalanır.
+- **Hazine Odası:** elmasla kalıcı güçlendirmeler alınır: Hazine (başlangıç altını), Surlar (başlangıç canı), Şanslı Sandık (sandık şansı) ve Bereket (paraların değeri). Her biri üç seviyelidir ve bütün haritalarda geçer (test haritası hariç).
 - **Kule canı:** kuleler dalga sürerken yıpranır (yaklaşık 6 dalga dayanır) ve canı bitince yıkılır. Seçili kuleyi **Onar** ile altın karşılığı onarabilir ya da yükselterek yenileyebilirsin. Yıpranmış kule satılınca daha az altın getirir.
 - **Elmas ve gelişim ağacı:** başta sadece Okçu kurulabilir ve hiçbir kule yükseltilemez. Kazandığın her harita elmas verir (haritanın zorluğuna ve kalan canına göre; aynı haritayı yeniden kazanmak yarısını verir). Elmaslarla **Gelişim Ağacı**'ndan yeni kuleler ve kulelerin II. ve III. seviyelerini sırayla açarsın; açtığın her şey bütün haritalarda geçerlidir. Test modunda bütün ağaç açıktır.
 - **Sınırsız seed haritası:** haritalar bir sayıdan (seed) üretilir. Harita seçme ekranındaki **Seed Haritası** düğmesiyle seed'ler arasında gezinip istediğini oynayabilirsin. Aynı seed her zaman aynı yolu, temayı, bossu ve zorluğu verir; arkadaşına seed numarasını söylemen yeter.
@@ -94,14 +99,14 @@ Bayrakların anlamı:
 make run ARGS=-test    # ya da: go run . -test
 ```
 
-Test modunda altın sınırsızdır, bütün haritalar açıktır ve ilerleme kaydedilmez. Test modunu ana menüden **T** tuşuyla da açıp kapatabilirsin. Test modu açıkken harita seçme ekranında bir **Test Haritası** belirir. Bu haritada istediğin düşmanı tek tek çağırabilir (**Shift**+tıklama ile bir sürü birden), dalga numarasını da **[** ve **]** tuşlarıyla değiştirebilirsin.
+Test modunda her şey sınırsızdır: altın azalmaz, can düşmez (kaçan düşman can götürmez), elmas sınırsız görünür; gelişim ağacının tamamı ve hazine odasının bütün güçlendirmeleri en üst seviyede açıktır. Bütün haritalar açıktır ve hiçbir şey kaydedilmez: test modunu kapatınca gerçek ilerlemen olduğu gibi geri gelir. Test modunu ana menüden **T** tuşuyla da açıp kapatabilirsin. Test modu açıkken harita seçme ekranında bir **Test Haritası** belirir. Bu haritada istediğin düşmanı tek tek çağırabilir (**Shift**+tıklama ile bir sürü birden), dalga numarasını da **[** ve **]** tuşlarıyla değiştirebilirsin.
 
 ## Kontroller
 
 | Tuş / fare | İşlev |
 |---|---|
 | Sol tık (boş karo) | Kule kurma menüsünü açar |
-| `1`–`9`, `0`, `-`, `=` | Kurma menüsü açıkken kule seçer |
+| `1`–`9`, `0`, `-`, `=`, `B` | Kurma menüsü açıkken kule seçer (`B`: Kışla) |
 | Sol tık (kule) | Kuleyi seçer |
 | `U` | Seçili kuleyi yükseltir |
 | `R` | Seçili kuleyi onarır (eksik can oranında altın) |
@@ -111,8 +116,11 @@ Test modunda altın sınırsızdır, bütün haritalar açıktır ve ilerleme ka
 | `Z` / `X` | Oyunu yavaşlatır / hızlandırır (0,5×, 1×, 2×, 3×) |
 | Sağ tık / `Esc` | Seçimi iptal eder; seçim yoksa oyunu duraklatır |
 | `F11` | Tam ekranı açar/kapatır |
+| Sol tık (para / sandık) | Ganimeti toplar |
+| `M` | Mağazayı açar / kapatır; açıkken `1`–`4` eşya alır |
 | `S` (harita seçme ekranı) | Seed haritası ekranını açar |
 | `G` (ana menü, harita seçme ekranı) | Gelişim ağacını açar |
+| `O` (ana menü, harita seçme ekranı) | Hazine odasını açar |
 | `←` / `→` (seed ekranı) | Önceki / sonraki seed |
 
 Haritada kırmızı oklar düşmanların girdiği yeri, sarı oklar kaçtıkları (ve can götürdükleri) yeri gösterir; dalgalar arasında yanlarında **GİRİŞ** ve **ÇIKIŞ** yazar.
@@ -123,7 +131,7 @@ Pencerenin boyutu değiştirilebilir, oyun pencereye göre ölçeklenir. Ses dü
 
 ## Kayıt dosyası
 
-Açılan haritalar, elmaslar, gelişim ağacında açılanlar ve ayarlar `kule-savunma/save.json` dosyasına kaydedilir. Dosya işletim sisteminin ayar klasöründe durur:
+Açılan haritalar, elmaslar, gelişim ağacında açılanlar, hazine odasının güçlendirmeleri ve ayarlar `kule-savunma/save.json` dosyasına kaydedilir. Dosya işletim sisteminin ayar klasöründe durur:
 
 | Sistem | Konum |
 |---|---|
@@ -163,4 +171,8 @@ Etiketi gören Actions, paketleri o etiketin GitHub sürümüne (Release) yükle
 
 ## Görseller ve lisans
 
-Görsellerin hepsi Foozle'ın **Spire** paketlerinden alındı (çizer: Baldur, [foozle.io](https://foozle.io)). Bu paketler CC0 1.0 lisanslıdır. Hangi dosyanın hangi paketten geldiği [internal/assets/CREDITS.md](internal/assets/CREDITS.md) dosyasında yazıyor.
+Kuleler, böcek düşmanlar, harita ve inşaat görselleri Foozle'ın **Spire** paketlerinden alındı (çizer: Baldur, [foozle.io](https://foozle.io), CC0 1.0). Efektler **PVFX Foundry** paketinden (CC0 1.0). Ork, iblis, kan canavarı ve piyade **Tiny RPG Character Asset Pack** paketlerinden; balçık ve şövalye **Free Characters Animations Asset Pack**'ten. Bu iki karakter paketi oyunda kullanılabilir ama ham hâliyle yeniden dağıtılamaz. Sandıklar **Animated Chests**, paralar ve elmaslar **Coin_Gems**, mağaza ve ganimet efektleri **Effect and FX Pixel** paketlerinden; zindan karoları CraftPix'in **Free 2D Top-Down Pixel Dungeon Asset Pack** paketinden (oyunda kullanılabilir, ayrıca dağıtılamaz). Ayrıntılar: [`internal/assets/CREDITS.md`](internal/assets/CREDITS.md).
+
+Oyundaki yazı tipi **BoldPixels by YukiPixels** ([yukipixels.itch.io/boldpixels](https://yukipixels.itch.io/boldpixels)), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) lisanslıdır; değiştirilmeden kullanılmıştır.
+
+Hangi dosyanın hangi paketten geldiği [internal/assets/CREDITS.md](internal/assets/CREDITS.md) dosyasında yazıyor.

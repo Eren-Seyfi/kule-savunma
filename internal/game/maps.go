@@ -11,6 +11,11 @@ type Theme struct {
 	// Saturation, çimin doygunluk çarpanı (0 = değiştirme). Çarpan tek
 	// başına yeşili beyaza ya da kızıla çeviremez; önce rengi soldurmak gerekir.
 	Saturation float64
+
+	Snow    bool // karlı tema: sandıklar karlı çizilir
+	Dungeon bool // zindan: taş zemin ve döşeme yol; ağaç yerine kasa ve fıçı,
+	// sonbahar ağacı yerine mangal, kaya yerine diken tuzağı, ot yerine
+	// altın yığını ya da meşale
 }
 
 // MapDef, oynanabilir bir harita (bölüm). Yeni bir harita eklemek için
@@ -103,12 +108,13 @@ func (m MapDef) GateCounts() (entries, exits int) {
 }
 
 var (
-	themeMeadow = Theme{Tree: 0.14, Autumn: 0.06, Rock: 0.05, Tuft: 0.15, Ground: [3]float32{1, 1, 1}}
-	themeValley = Theme{Tree: 0.22, Autumn: 0.02, Rock: 0.04, Tuft: 0.20, Ground: [3]float32{0.86, 1, 0.88}}
-	themeAutumn = Theme{Tree: 0.04, Autumn: 0.20, Rock: 0.04, Tuft: 0.10, Ground: [3]float32{1.3, 0.95, 0.5}}
-	themeRocky  = Theme{Tree: 0.02, Autumn: 0.03, Rock: 0.22, Tuft: 0.08, Ground: [3]float32{1.2, 1.02, 0.72}}
-	themeFrost  = Theme{Tree: 0.12, Autumn: 0, Rock: 0.08, Tuft: 0.04, Ground: [3]float32{1.45, 1.5, 1.65}, Saturation: 0.12}
-	themeLava   = Theme{Tree: 0, Autumn: 0.03, Rock: 0.26, Tuft: 0.03, Ground: [3]float32{1.05, 0.55, 0.42}, Saturation: 0.55}
+	themeMeadow  = Theme{Tree: 0.14, Autumn: 0.06, Rock: 0.05, Tuft: 0.15, Ground: [3]float32{1, 1, 1}}
+	themeValley  = Theme{Tree: 0.22, Autumn: 0.02, Rock: 0.04, Tuft: 0.20, Ground: [3]float32{0.86, 1, 0.88}}
+	themeAutumn  = Theme{Tree: 0.04, Autumn: 0.20, Rock: 0.04, Tuft: 0.10, Ground: [3]float32{1.3, 0.95, 0.5}}
+	themeRocky   = Theme{Tree: 0.02, Autumn: 0.03, Rock: 0.22, Tuft: 0.08, Ground: [3]float32{1.2, 1.02, 0.72}}
+	themeFrost   = Theme{Tree: 0.12, Autumn: 0, Rock: 0.08, Tuft: 0.04, Ground: [3]float32{1.45, 1.5, 1.65}, Saturation: 0.12, Snow: true}
+	themeLava    = Theme{Tree: 0, Autumn: 0.03, Rock: 0.26, Tuft: 0.03, Ground: [3]float32{1.05, 0.55, 0.42}, Saturation: 0.55}
+	themeDungeon = Theme{Tree: 0.12, Autumn: 0.05, Rock: 0.07, Tuft: 0.14, Ground: [3]float32{1, 1, 1}, Dungeon: true}
 )
 
 // maps, oyundaki bölümler; seçim ekranında bu sırayla görünür
@@ -167,6 +173,14 @@ var maps = []MapDef{
 		Waves: 20, StartMoney: 260, HPScale: 2.1, Boss: EnemyBossMagma,
 		Entries: 2, // kısa yolda ek çıkış koluna yer yok
 	},
+	{
+		ID:   "zindan",
+		Name: "Karanlık Zindan",
+		Desc: "Dar koridorlar, ölümsüz efendi.",
+		Seed: 7, Theme: themeDungeon,
+		Waves: 22, StartMoney: 280, HPScale: 2.4, Boss: EnemyBossDungeon,
+		Entries: 2, Exits: 2,
+	},
 }
 
 // Difficulty, haritanın zorluk etiketi (seçim ekranı için).
@@ -207,6 +221,10 @@ var biomes = []biome{
 	{"Volkan", themeLava, EnemyBossMagma},
 }
 
+// dungeonBiome, seed haritalarının yedide birinde çıkan zindan. Ayrı
+// tutulur: biomes'a eklenseydi eski seed'lerin teması değişirdi.
+var dungeonBiome = biome{"Zindan", themeDungeon, EnemyBossDungeon}
+
 // seedTier, seed haritalarının zorluk kademeleri (bölümlerdekine yakın).
 type seedTier struct {
 	waves, money int
@@ -226,6 +244,9 @@ var seedTiers = []seedTier{
 func seedMap(seed uint64) MapDef {
 	h := mix(seed)
 	b := biomes[h%uint64(len(biomes))]
+	if mix(seed^0xd1b54a32d192ed03)%7 == 0 {
+		b = dungeonBiome
+	}
 	t := seedTiers[h/uint64(len(biomes))%uint64(len(seedTiers))]
 	// Giriş/çıkış sayısı için ayrı bir karışım: tema ve zorlukla ilişkisiz.
 	g := mix(seed ^ 0x6a09e667f3bcc909)

@@ -1,24 +1,63 @@
 package game
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
 
-	"github.com/hajimehoshi/bitmapfont/v4"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 )
 
 // --- Yazı ----------------------------------------------------------------
 
-// uiFace: piksel yazı tipi (12 px). Türkçe karakterleri (ı, ş, ğ...) içerir
-// ve tam sayı katlarıyla büyütüldüğünde keskin kalır.
-var uiFace = text.NewGoXFace(bitmapfont.Face)
+// Bütün yazılar BoldPixels piksel yazı tipiyle çizilir (Türkçe harfleri
+// içerir). Tasarım ızgarası 16 px'tir. Başlıklar 64 px'te (4 kat) tam
+// keskindir; gövde yazıları 12 px'in katlarında (24 px = 1,5 kat) çizilir:
+// 32 px alt panelin sütunlarına sığmayacak kadar geniş kalıyordu. Her ölçek
+// için ayrı bir yüz kullanılır (görüntüyü büyütmek bulanıklaştırırdı).
+var fontSource = func() *text.GoTextFaceSource {
+	src, err := text.NewGoTextFaceSource(bytes.NewReader(assets.TitleFont))
+	if err != nil {
+		panic("gömülü yazı tipi bozuk: " + err.Error()) // testler hemen yakalar
+	}
+	return src
+}()
 
-// Yazı boyutları (12 px'in katları).
+// fontUnit: ölçek 1'deki yazı boyu (piksel); titleSize başlıklarınki.
+const (
+	fontUnit  = 12
+	titleSize = 64
+)
+
+// uiFace, ölçek 1'deki yüz. Genişlik ölçmek için kullanılır: yazının
+// k ölçekli genişliği, buradaki genişliğin k katıdır.
+var uiFace = faceFor(1)
+
+var faces = map[float64]*text.GoTextFace{}
+
+// faceFor, ölçek k'nın yüzü (önbellekli).
+func faceFor(k float64) *text.GoTextFace {
+	if f, ok := faces[k]; ok {
+		return f
+	}
+	size := fontUnit * k
+	if k == textTitle {
+		size = titleSize
+	}
+	f := &text.GoTextFace{Source: fontSource, Size: size}
+	faces[k] = f
+	return f
+}
+
+// Yazı boyutları (fontUnit'in katları). lineH satır aralığıdır; yazı
+// tipinin kendi satır yüksekliğinden biraz kısa, ama büyük harfler ve
+// alt uzantılar (g, ş) üst üste binmez.
 const (
 	textBody  = 2 // panel yazıları
 	textTitle = 4 // menü başlıkları
@@ -43,10 +82,9 @@ var (
 func drawText(dst *ebiten.Image, s string, x, y float64, scale float64, clr color.Color, align text.Align) {
 	op := &text.DrawOptions{}
 	op.PrimaryAlign = align
-	op.GeoM.Scale(scale, scale)
 	op.GeoM.Translate(x, y)
 	op.ColorScale.ScaleWithColor(clr)
-	text.Draw(dst, s, uiFace, op)
+	text.Draw(dst, s, faceFor(scale), op)
 }
 
 // --- Düğme ---------------------------------------------------------------
@@ -143,6 +181,7 @@ func (g *Game) buttons() []button {
 		return menuButtons(0, []menuItem{
 			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
 			{"Gelişim Ağacı", []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMenu) }},
+			{"Hazine Odası", []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMenu) }},
 			{"Nasıl Oynanır?", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
 			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenMenu) }},
 			{g.testModeLabel(), []ebiten.Key{ebiten.KeyT}, func() { g.testMode = !g.testMode }},
@@ -190,6 +229,8 @@ func (g *Game) buttons() []button {
 		return g.seedSelectButtons()
 	case screenShop:
 		return g.shopButtons()
+	case screenPerks:
+		return g.perkButtons()
 	}
 	return g.hudButtons()
 }
@@ -241,7 +282,9 @@ func menuHeight(n, lines int) int {
 	return menuHeaderH + menuTextH(lines) + n*(menuBtnH+menuGap) + panelPad*2
 }
 
-func menuTop(n, lines int) int { return hudTop/2 - menuHeight(n, lines)/2 }
+// Kutu haritanın ortasına hizalanır; uzun kutu (yardım) ekranın üstünden
+// taşmasın diye aşağı kayar.
+func menuTop(n, lines int) int { return max(panelPad, hudTop/2-menuHeight(n, lines)/2) }
 
 // waveBtnW, "Dalgayı Başlat" düğmesinin genişliği.
 const waveBtnW = 290
@@ -251,6 +294,7 @@ func (g *Game) hudButtons() []button {
 	// Kurma menüsü en önde: haritanın üstünde açıldığı için tıklamayı
 	// altındaki düğmelerden (test şeridi) önce o almalı.
 	bs := g.buildMenuButtons()
+	bs = append(bs, g.itemShopButtons()...)
 
 	if g.mapIndex == testMapIndex {
 		bs = append(bs, g.testBarButtons()...)
@@ -365,6 +409,7 @@ var towerHotkeys = [towerKindCount]hotkey{
 	TowerSniper:   {ebiten.Key0, "0"},
 	TowerTotem:    {ebiten.KeyMinus, "-"},
 	TowerMine:     {ebiten.KeyEqual, "="},
+	TowerBarracks: {ebiten.KeyB, "B"},
 }
 
 // Kurma menüsü: boş karoya tıklayınca karonun yanında açılan kule
@@ -453,8 +498,9 @@ func (g *Game) overBuildMenu() bool {
 // Test haritasının üst şeridi: her düşman türü için bir gönderme
 // düğmesi, yanında gönderilenlerin gücü (dalga no) ve -/+ düğmeleri.
 const (
-	testBarH           = 64
-	spawnBtnSize       = 46 // 19 tür + boss + güç ayarı ekrana sığsın
+	testBarH = 64
+	// Bütün türler + boss + güç ayarı tek satırda ekrana sığsın.
+	spawnBtnSize       = (ScreenWidth-7*panelPad-2*testWaveBtnW-testWaveLabelWidth)/spawnSlots - spawnBtnGap
 	spawnBtnGap        = 2
 	testWaveBtnW       = 40
 	testWaveLabelWidth = 168 // "Güç: Dalga 30" sığsın
@@ -541,10 +587,11 @@ func (g *Game) hoveredSpawnKind() (EnemyKind, bool) {
 
 // Harita seçim ekranı: 2 sütunlu kart ızgarası ve altında "Geri".
 const (
-	cardW, cardH = 440, 200
-	cardGap      = 16 // 3 satır kart + "Geri" ekrana sığsın
-	cardsTop     = 104
-	previewTile  = 10 // önizlemede bir karo kaç piksel
+	cardW, cardH = 440, 150
+	cardGap      = 12 // 4 satır kart + alttaki düğmeler ekrana sığsın
+	cardsTop     = 96
+	previewTile  = 9                           // önizlemede bir karo kaç piksel
+	cardInfoX    = 12 + GridW*previewTile + 12 // kartta bilgi sütununun başı
 )
 
 func (g *Game) mapSelectButtons() []button {
@@ -567,6 +614,7 @@ func (g *Game) mapSelectButtons() []button {
 	items := []menuItem{
 		{"Seed Haritası [S]", []ebiten.Key{ebiten.KeyS}, g.openSeedSelect},
 		{"Gelişim Ağacı [G]", []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMapSelect) }},
+		{"Hazine Odası [O]", []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMapSelect) }},
 	}
 	if g.testMode {
 		items = append(items, menuItem{"Test Haritası [T]", []ebiten.Key{ebiten.KeyT}, func() { g.loadMap(testMapIndex) }})

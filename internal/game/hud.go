@@ -32,11 +32,13 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	case screenMapSelect:
 		vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
 		drawText(dst, "Harita Seç", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
-		drawGemCount(dst, g.progress.Gems, ScreenWidth-24, 52, text.AlignEnd)
+		g.drawGemCount(dst, ScreenWidth-24, 52, text.AlignEnd)
 	case screenSeedSelect:
 		g.drawSeedSelect(dst)
 	case screenShop:
 		g.drawShop(dst)
+	case screenPerks:
+		g.drawPerks(dst)
 	case screenPaused:
 		g.drawMenu(dst, "Duraklatıldı",
 			fmt.Sprintf("%s - Dalga %d/%d", g.mapDef().Name, g.wave, g.mapDef().Waves), nil)
@@ -57,6 +59,9 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	}
 	if g.screen == screenPlaying && g.menuOpen {
 		g.drawBuildMenu(dst)
+	}
+	if g.screen == screenPlaying && g.itemShopOpen {
+		g.drawItemShop(dst)
 	}
 	for _, b := range g.buttons() {
 		g.drawButton(dst, b)
@@ -102,7 +107,7 @@ func (g *Game) drawEnemyIcon(dst *ebiten.Image, k EnemyKind, r image.Rectangle) 
 }
 
 var helpLines = []string{
-	"Boş karoya tıkla: kurma menüsü ([1]-[0], [-], [=])",
+	"Boş karoya tıkla: kurma menüsü ([1]-[0], [-], [=], [B])",
 	"Sol tık kuleye: seç  -  [U] yükselt, [S] sat",
 	"Sağ tık / Esc: iptal  -  Esc: menü",
 	"Boşluk: dalgayı başlat  P: durdur  Z/X: yavaş/hızlı",
@@ -112,7 +117,7 @@ var helpLines = []string{
 	"Buz dondurur; nişancı en güçlüyü vurur.",
 	"Totem yakın kuleleri güçlendirir; maden altın verir.",
 	"Kurulan/yükseltilen kule bitene kadar ateş etmez.",
-	"Şifacıyı önce vur. Bölünen, ölünce kıvılcım saçar.",
+	"Şifacıyı önce vur. Bölünen ve balçık ölünce bölünür.",
 	"Her 5. dalgada boss, son dalgada dev boss gelir.",
 	"Kalkanlı ilk vuruşları savar: hızlı kuleler iyi gelir.",
 	"Hayalet ara ara görünmez; alev ruhu yavaşlamaz, donmaz.",
@@ -120,7 +125,8 @@ var helpLines = []string{
 	"Kuleler dalgada yıpranır: [R] onar ya da yükselt.",
 	"Zaferde elmas: gelişim ağacında kule ve seviye açılır.",
 	"Kırmızı oklar: düşmanın girişi. Sarı oklar: çıkışı.",
-	"F11: tam ekran",
+	"Kışla askeri yolu keser. Kan canavarını zehirle.",
+	"Düşen paraya tıkla: topla. [M] mağaza. F11: tam ekran",
 }
 
 // drawMenu, ekranın ortasına başlıklı bir kutu çizer; düğmeler
@@ -161,6 +167,14 @@ func (g *Game) drawToast(dst *ebiten.Image, msg string) {
 	drawText(dst, msg, ScreenWidth/2, 20, textBody, colText, text.AlignCenter)
 }
 
+// Panelin ilk satırı: altın, can (livesX'te) ve dalga (waveX'te). Test
+// modunda altınla can yerine tek yazı durur; dalgaya kadar sığmalı.
+const (
+	livesX             = 176
+	waveX              = 284
+	testResourcesLabel = "Altın, can sınırsız"
+)
+
 // drawPanel, alt bilgi panelinin arka planını ve yazılarını çizer.
 func (g *Game) drawPanel(dst *ebiten.Image) {
 	vector.FillRect(dst, 0, hudTop, ScreenWidth, hudHeight, colPanel, false)
@@ -172,20 +186,33 @@ func (g *Game) drawPanel(dst *ebiten.Image) {
 	// 1. sütun: kaynaklar (kule düğmeleri buttons()'ta).
 	y := float64(hudTop + panelPad)
 	if g.testMode {
-		drawText(dst, "Altın sınırsız", col1X, y, textBody, colGood, text.AlignStart)
+		drawText(dst, testResourcesLabel, col1X, y, textBody, colGood, text.AlignStart)
 	} else {
 		drawText(dst, fmt.Sprintf("Altın %d", g.money), col1X, y, textBody, colGold, text.AlignStart)
+		livesClr := color.Color(colText)
+		if g.lives <= 5 {
+			livesClr = colWarn
+		}
+		drawText(dst, fmt.Sprintf("Can %d", g.lives), col1X+livesX, y, textBody, livesClr, text.AlignStart)
 	}
-	livesClr := color.Color(colText)
-	if g.lives <= 5 {
-		livesClr = colWarn
-	}
-	drawText(dst, fmt.Sprintf("Can %d", g.lives), col1X+176, y, textBody, livesClr, text.AlignStart)
-	drawText(dst, fmt.Sprintf("Dalga %d/%d", g.wave, g.mapDef().Waves), col1X+284, y, textBody, colText, text.AlignStart)
-	drawText(dst, "Boş karoya tıkla: kule kur", col1X, y+lineH+12, textBody, colDim, text.AlignStart)
-	drawText(dst, "Kuleye tıkla: seç, yükselt, sat", col1X, y+2*lineH+12, textBody, colDim, text.AlignStart)
+	drawText(dst, fmt.Sprintf("Dalga %d/%d", g.wave, g.mapDef().Waves), col1X+waveX, y, textBody, colText, text.AlignStart)
+	drawText(dst, "Boş karoya tıkla: kule kur", col1X, y+lineH+8, textBody, colDim, text.AlignStart)
 	if n := g.mineTotal(); n > 0 {
-		drawText(dst, fmt.Sprintf("Madenler: dalga başına +%d altın", n), col1X, y+3*lineH+12, textBody, colGold, text.AlignStart)
+		drawText(dst, fmt.Sprintf("Madenler: dalga başına +%d altın", n), col1X, y+2*lineH+8, textBody, colGold, text.AlignStart)
+	} else {
+		drawText(dst, "Kuleye tıkla: seç, yükselt, sat", col1X, y+2*lineH+8, textBody, colDim, text.AlignStart)
+	}
+	// Mağaza düğmesinin sağında: savaş borusunun süresi ya da ganimet ipucu.
+	note, noteClr := "", color.Color(colDim)
+	switch {
+	case g.hornLeft > 0:
+		note, noteClr = fmt.Sprintf("Savaş borusu %d sn", (g.hornLeft+TPS-1)/TPS), colGood
+	case len(g.loot) > 0:
+		note = "Ganimete tıkla: topla"
+	}
+	if note != "" && g.screen == screenPlaying {
+		r := itemShopButtonRect()
+		drawText(dst, note, float64(r.Max.X+12), float64(r.Min.Y+(r.Dy()-lineH)/2), textBody, noteClr, text.AlignStart)
 	}
 
 	g.drawWaveInfo(dst)
@@ -321,6 +348,8 @@ func statLine(k TowerKind, level int) string {
 		return fmt.Sprintf("Kule hasarı +%%%.0f  Menzil %.2g", s.Buff*100, rng)
 	case s.Income > 0:
 		return fmt.Sprintf("Her dalga sonunda +%d altın", s.Income)
+	case s.Units > 0:
+		return fmt.Sprintf("%d asker  Can %.0f  Hasar %.0f", s.Units, s.UnitHP, s.Damage)
 	case s.FreezeTicks > 0:
 		return fmt.Sprintf("Hasar %.0f  Dondur %.1fsn  Menzil %.1f", s.Damage, float64(s.FreezeTicks)/TPS, rng)
 	}
@@ -397,8 +426,13 @@ func (g *Game) drawTowerIcon(dst *ebiten.Image, kind TowerKind, top image.Point,
 	dst.DrawImage(crop, op)
 
 	weapon := art.Weapons[0].Frame(0, 0)
+	cs := towerTint(kind, alpha)
+	if kind.Spec().Attack == attackUnits {
+		weapon = g.art.Soldier.Frame(assets.UnitIdle, 0) // kışlanın nöbetçisi
+		cs = towerAlpha(alpha)
+	}
 	pos := geom.Vec{X: float64(top.X), Y: float64(top.Y + above/2)}
-	drawSpriteCS(dst, weapon, pos, 0, 0.5, false, towerTint(kind, alpha))
+	drawSpriteCS(dst, weapon, pos, 0, 0.5, false, cs)
 }
 
 // drawCardBoss, kartın bölüm sonu bossu satırı: küçük resmi ve adı.
@@ -444,26 +478,21 @@ func (g *Game) drawMapCard(dst *ebiten.Image, i int, r image.Rectangle) {
 	if locked {
 		nameClr, infoClr, diffClr = colDim, colDim, colDim
 	}
-	x, y := float64(r.Min.X+228), float64(r.Min.Y+10)
-	drawText(dst, m.Name, x, y, textBody, nameClr, text.AlignStart)
-	drawText(dst, m.Difficulty(), x, y+26, textBody, diffClr, text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d dalga", m.Waves), x, y+50, textBody, infoClr, text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d altın", m.StartMoney), x, y+74, textBody, infoClr, text.AlignStart)
-	g.drawCardBoss(dst, m, locked, x, y+98)
+	// Ad, kısayol tuşunun numarasıyla: "3. Sonbahar Ormanı".
+	x, y := float64(r.Min.X+cardInfoX), float64(r.Min.Y+8)
+	drawText(dst, fmt.Sprintf("%d. %s", i+1, m.Name), x, y, textBody, nameClr, text.AlignStart)
+	drawText(dst, m.Difficulty(), x, y+24, textBody, diffClr, text.AlignStart)
+	if best, ok := g.progress.Best[m.ID]; ok {
+		drawText(dst, fmt.Sprintf("Rekor %d can", best), float64(r.Max.X-12), y+24, textBody, colGood, text.AlignEnd)
+	}
+	drawText(dst, fmt.Sprintf("%d dalga, %d altın", m.Waves, m.StartMoney), x, y+48, textBody, infoClr, text.AlignStart)
+	g.drawCardBoss(dst, m, locked, x, y+72)
 
 	x = float64(r.Min.X + 12)
-	desc := float64(r.Min.Y + 138)
-	bottom := float64(r.Min.Y + 166)
+	desc := float64(r.Min.Y + 12 + GridH*previewTile + 6)
 	if locked {
 		drawText(dst, "Açmak için: "+maps[i-1].Name, x, desc, textBody, colWarn, text.AlignStart)
 		return
 	}
 	drawText(dst, m.Desc, x, desc, textBody, colDim, text.AlignStart)
-	if mapHotkeys(i) != nil {
-		drawText(dst, fmt.Sprintf("[%d] seç", i+1), x, bottom, textBody, colDim, text.AlignStart)
-	}
-	if best, ok := g.progress.Best[m.ID]; ok {
-		drawText(dst, fmt.Sprintf("Kazanıldı (en iyi %d can)", best), float64(r.Max.X-12), bottom,
-			textBody, colGood, text.AlignEnd)
-	}
 }

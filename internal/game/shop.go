@@ -60,8 +60,9 @@ func levelKey(k TowerKind, lvl int) string {
 }
 
 // ownsLevel, ağaçta k kulesinin lvl. düğümü açık mı?
+// Test modunda ağacın tamamı açık sayılır (elmas sınırsız).
 func (g *Game) ownsLevel(k TowerKind, lvl int) bool {
-	return levelPrice(k, lvl) == 0 || g.progress.Owns(levelKey(k, lvl))
+	return g.testMode || levelPrice(k, lvl) == 0 || g.progress.Owns(levelKey(k, lvl))
 }
 
 // ownsTower, kule türü oyuncunun elinde mi (baştan açık ya da satın alınmış)?
@@ -152,12 +153,12 @@ func mapByID(id string) (MapDef, bool) {
 
 // --- Gelişim ağacı ekranı --------------------------------------------------
 
-// Ağaç iki sütunda altışar dal: solda kule simgesi, sağında üç düğüm
+// Ağaç iki sütunda dallar: solda kule simgesi, sağında üç düğüm
 // oklarla bağlı. Altta üstüne gelinen düğümün değerleri ve "Geri".
 const (
 	treeTop     = 150
-	treeRowH    = 92
-	treeRows    = 6
+	treeRowH    = 80
+	treeRows    = (int(towerKindCount) + 1) / 2
 	treeColW    = 600
 	treeColGap  = 40
 	treeIconW   = 70
@@ -230,7 +231,7 @@ func (g *Game) hoveredNode() (TowerKind, int, bool) {
 func (g *Game) drawShop(dst *ebiten.Image) {
 	vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
 	drawText(dst, "Gelişim Ağacı", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
-	drawGemCount(dst, g.progress.Gems, ScreenWidth/2, 94, text.AlignCenter)
+	g.drawGemCount(dst, ScreenWidth/2, 94, text.AlignCenter)
 	drawText(dst, "Kuleleri ve seviyelerini elmasla aç. Her düğüm bir öncekini ister.",
 		ScreenWidth/2, treeTop-28, textBody, colDim, text.AlignCenter)
 
@@ -260,8 +261,8 @@ func (g *Game) drawShop(dst *ebiten.Image) {
 		info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, lvl))
 		w, _ := text.Measure(info, uiFace, 0)
 		w = w*textBody + 24
-		vector.FillRect(dst, float32(ScreenWidth/2-w/2), treeInfoY-4, float32(w), lineH+8, colPanel, false)
-		drawText(dst, info, ScreenWidth/2, treeInfoY, textBody, colText, text.AlignCenter)
+		vector.FillRect(dst, float32(ScreenWidth/2-w/2), float32(treeInfoY-4), float32(w), lineH+8, colPanel, false)
+		drawText(dst, info, ScreenWidth/2, float64(treeInfoY), textBody, colText, text.AlignCenter)
 	}
 }
 
@@ -313,10 +314,13 @@ func drawGem(dst *ebiten.Image, cx, cy, rad float32) {
 	vector.StrokePath(dst, &p, &vector.StrokeOptions{Width: 2, LineJoin: vector.LineJoinRound}, op)
 }
 
-// drawGemCount, "◆ 120 elmas" göstergesi; x, align'a göre yazının
-// başı/ortası/sonu.
-func drawGemCount(dst *ebiten.Image, gems int, x, y float64, align text.Align) {
-	s := fmt.Sprintf("%d elmas", gems)
+// drawGemCount, "◆ 120 elmas" göstergesi (test modunda "◆ sınırsız
+// elmas"); x, align'a göre yazının başı/ortası/sonu.
+func (g *Game) drawGemCount(dst *ebiten.Image, x, y float64, align text.Align) {
+	s := fmt.Sprintf("%d elmas", g.progress.Gems)
+	if g.testMode {
+		s = "sınırsız elmas"
+	}
 	w, _ := text.Measure(s, uiFace, 0)
 	w = w*textBody + 22 // elmas simgesi + boşluk
 	left := x

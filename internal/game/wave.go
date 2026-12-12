@@ -18,10 +18,10 @@ type WaveSpec struct {
 // Yer ve hava karışık: oyuncu iki kule türüne de ihtiyaç duysun.
 // Her bossEvery. dalga, sıradaki tür yerine boss dalgasıdır.
 var waveOrder = []EnemyKind{
-	EnemyLeafbug, EnemyScorpion, EnemyVoidButterfly, EnemyFirebug,
-	EnemyRunner, EnemyFirewasp, EnemyArmored, EnemyLocust,
-	EnemyEnraged, EnemyHealer, EnemyClampbeetle, EnemyShielded,
-	EnemySplitter, EnemyPhantom, EnemySwarm, EnemyBlazing, EnemyMagmaCrab,
+	EnemyLeafbug, EnemyScorpion, EnemyVoidButterfly, EnemySlime, EnemyFirebug,
+	EnemyRunner, EnemyFirewasp, EnemyOrc, EnemyArmored, EnemyLocust,
+	EnemyDemon, EnemyEnraged, EnemyHealer, EnemyClampbeetle, EnemyBloodMonster,
+	EnemyShielded, EnemySplitter, EnemyPhantom, EnemySwarm, EnemyBlazing, EnemyMagmaCrab,
 }
 
 // flyingHPScale: uçanlara sadece okçu hasar verebildiği için canları

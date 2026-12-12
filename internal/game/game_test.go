@@ -342,7 +342,7 @@ func TestTestBarBossButtonCyclesChapterBosses(t *testing.T) {
 	g := New(nil)
 	g.loadMap(testMapIndex)
 	var seen []EnemyKind
-	for range 7 {
+	for range 8 {
 		seen = append(seen, g.spawnSlotKind(bossSpawnSlot))
 		for _, b := range g.buttons() {
 			if b.rect == spawnButtonRect(bossSpawnSlot) {
@@ -350,12 +350,12 @@ func TestTestBarBossButtonCyclesChapterBosses(t *testing.T) {
 			}
 		}
 	}
-	want := []EnemyKind{EnemyBossLeaf, EnemyBossSting, EnemyBossWasp, EnemyBossGranite, EnemyBossFrost, EnemyBossMagma, EnemyBossLeaf}
+	want := []EnemyKind{EnemyBossLeaf, EnemyBossSting, EnemyBossWasp, EnemyBossGranite, EnemyBossFrost, EnemyBossMagma, EnemyBossDungeon, EnemyBossLeaf}
 	if !slices.Equal(seen, want) {
 		t.Errorf("boss düğmesi sırası %v, beklenen %v", seen, want)
 	}
-	if len(g.enemies) != 7 {
-		t.Errorf("%d düşman gönderildi, beklenen 7", len(g.enemies))
+	if len(g.enemies) != 8 {
+		t.Errorf("%d düşman gönderildi, beklenen 8", len(g.enemies))
 	}
 }
 
@@ -1049,6 +1049,7 @@ func TestTowerTargetMatrix(t *testing.T) {
 		TowerSniper:   {true, true},
 		TowerTotem:    {false, false}, // saldırmaz
 		TowerMine:     {false, false},
+		TowerBarracks: {true, false}, // askerler uçanlara yetişemez
 	}
 	for k := range towerKindCount {
 		w, ok := want[k]
@@ -1079,7 +1080,7 @@ func TestTowerSpecsAreComplete(t *testing.T) {
 			case lv.Cost <= 0:
 				t.Errorf("%s seviye %d: bedel yok", s.Name, i+1)
 			case k.Support():
-				if lv.Buff <= 0 && lv.Income <= 0 {
+				if lv.Buff <= 0 && lv.Income <= 0 && (lv.Units <= 0 || lv.UnitHP <= 0 || lv.Damage <= 0) {
 					t.Errorf("%s seviye %d: destek kulesinin etkisi yok", s.Name, i+1)
 				}
 			case lv.Range <= 0 || lv.Cooldown <= 0:
@@ -1538,7 +1539,8 @@ func TestSpawnTestEnemiesUsesChosenKindAndStrength(t *testing.T) {
 			break
 		}
 	}
-	if len(g.enemies) != 0 || g.lives != testMap.StartLives-3*EnemyBoss.LivesCost() {
+	// Test modunda can sınırsız: kaçan düşman can götürmez.
+	if len(g.enemies) != 0 || g.lives != testMap.StartLives {
 		t.Errorf("kalan %d düşman, can %d", len(g.enemies), g.lives)
 	}
 }
@@ -1952,15 +1954,21 @@ func TestEveryFiringTowerHasASound(t *testing.T) {
 		}
 		seen[id] = k
 	}
-	if len(seen) != int(towerKindCount)-2 {
-		t.Errorf("%d ateş eden kulenin sesi var, beklenen %d", len(seen), towerKindCount-2)
+	firing := 0
+	for k := range towerKindCount {
+		if !k.Support() {
+			firing++
+		}
+	}
+	if len(seen) != firing {
+		t.Errorf("%d ateş eden kulenin sesi var, beklenen %d", len(seen), firing)
 	}
 }
 
 // Harita kartında bossun resmi ve adı sağ sütuna (kart kenarına 12 piksel
 // kalana dek) sığmalı.
 func TestChapterBossNamesFitMapCard(t *testing.T) {
-	const column = cardW - 228 - 12
+	const column = cardW - cardInfoX - 12
 	for _, m := range maps {
 		boss, ok := m.FinalBoss()
 		if !ok {
@@ -2275,7 +2283,7 @@ func TestSeedMapsAreStableAndVaried(t *testing.T) {
 			t.Fatalf("%s: bölüm sonu bossu yok", m.Name)
 		}
 	}
-	if len(diffs) != len(seedTiers) || len(bosses) != len(biomes) {
+	if len(diffs) != len(seedTiers) || len(bosses) != len(biomes)+1 { // +1: zindan
 		t.Fatalf("ilk 100 seed'de %d zorluk, %d boss var", len(diffs), len(bosses))
 	}
 }
@@ -2475,7 +2483,7 @@ func TestLevelPrices(t *testing.T) {
 
 // Zafer elması: ilk zafer tam, tekrarı yarım; test oyunu elmas vermez.
 func TestVictoryGems(t *testing.T) {
-	m := maps[len(maps)-1] // Volkan Ağzı: 3 × 20 × 2,1 = 126
+	m, _ := mapByID("volkan") // 3 × 20 × 2,1 = 126
 	if got := victoryGems(m, 20, true); got != 126+20 {
 		t.Fatalf("ilk zafer = %d", got)
 	}
@@ -2772,6 +2780,162 @@ func TestEnemiesSpreadOverRoutes(t *testing.T) {
 			if p.route != ri {
 				t.Fatalf("parça rota %d yerine %d'de", ri, p.route)
 			}
+		}
+	}
+}
+
+// --- Kışla ve karakter düşmanları -------------------------------------------
+
+// Kışlanın askeri yere gelen düşmanı yolda durdurur ve öldürür; uçana
+// ve bossa dokunmaz.
+func TestBarracksSoldiersBlockGroundEnemies(t *testing.T) {
+	g := playing()
+	bar := builtTower(g, TowerBarracks, 5, 3) // (4,3) yol karosunun yanı
+	g.step()
+	if len(g.units) != bar.Stats().Units {
+		t.Fatalf("%d asker çıktı, beklenen %d", len(g.units), bar.Stats().Units)
+	}
+	if !g.level.IsPath(4, 3) || bar.Rally.Dist(tileCenter(4, 3)) > TileSize {
+		t.Fatalf("toplanma noktası yolda değil: %v", bar.Rally)
+	}
+
+	ground := NewEnemy(g.level, waveSpecOf(1, EnemyLeafbug))
+	ground.Pos = bar.Rally
+	air := NewEnemy(g.level, waveSpecOf(1, EnemyFirewasp))
+	air.Pos = bar.Rally
+	g.enemies = []*Enemy{ground, air}
+	airStart := air.Pos
+	for range TPS / 2 {
+		g.step()
+	}
+	if !ground.Blocked() {
+		t.Error("yer düşmanı askerin önünde durmalı")
+	}
+	if air.Blocked() || air.Pos == airStart {
+		t.Error("uçan düşman askere takılmamalı")
+	}
+	for range 10 * TPS {
+		g.step()
+	}
+	if ground.Active() {
+		t.Errorf("asker düşmanı öldürmeliydi (can %.0f)", ground.HP)
+	}
+}
+
+// Ölen asker bir süre sonra kışladan yeniden çıkar; yükseltilen kışlanın
+// askerleri güçlenir ve III. seviyede bir asker daha gelir.
+func TestBarracksRespawnAndUpgrade(t *testing.T) {
+	g := playing()
+	bar := builtTower(g, TowerBarracks, 5, 3)
+	g.step()
+	u := g.units[0]
+	u.HP = 0
+	for range unitRespawn {
+		g.step()
+	}
+	if u.Dead() || u.HP != u.MaxHP {
+		t.Errorf("asker yeniden çıkmalıydı (can %.0f/%.0f)", u.HP, u.MaxHP)
+	}
+
+	bar.Level = 2
+	g.step()
+	if len(g.units) != 3 {
+		t.Errorf("III. seviye kışlada %d asker var, beklenen 3", len(g.units))
+	}
+	for _, u := range g.units {
+		if u.MaxHP != bar.Stats().UnitHP {
+			t.Errorf("asker canı %.0f, beklenen %.0f", u.MaxHP, bar.Stats().UnitHP)
+		}
+	}
+
+	// Kışla satılınca askerler de gider ve tuttukları düşman serbest kalır.
+	e := NewEnemy(g.level, waveSpecOf(1, EnemyOrc))
+	e.Pos = bar.Rally
+	g.enemies = []*Enemy{e}
+	for range TPS / 2 {
+		g.step()
+	}
+	g.removeTower(bar)
+	g.step()
+	if len(g.units) != 0 || e.Blocked() {
+		t.Errorf("satılan kışlanın askerleri kalmamalı (%d asker, tutuluyor=%v)", len(g.units), e.Blocked())
+	}
+}
+
+// Kışla yoldan uzağa kurulamaz.
+func TestBarracksNeedsNearbyPath(t *testing.T) {
+	g := playing()
+	g.money = 1000
+	if g.tryBuild(TowerBarracks, 19, 0) {
+		t.Error("yola uzak kışla kurulmamalı")
+	}
+	if !g.tryBuild(TowerBarracks, 5, 3) {
+		t.Error("yol kenarına kışla kurulabilmeli")
+	}
+}
+
+// Kan canavarı yenilenir; zehir yenilenmeyi durdurur.
+func TestBloodMonsterRegenerates(t *testing.T) {
+	g := playing()
+	e := NewEnemy(g.level, waveSpecOf(3, EnemyBloodMonster))
+	e.HP = e.MaxHP / 2
+	e.Update(g.level)
+	if e.HP <= e.MaxHP/2 {
+		t.Error("kan canavarı iyileşmeli")
+	}
+	e.Poison(1, TPS)
+	hp := e.HP
+	e.Update(g.level)
+	if e.HP >= hp {
+		t.Error("zehirli kan canavarı iyileşmemeli")
+	}
+}
+
+// Balçık ölünce iki küçük balçığa bölünür ve yerinde bir efekt bırakır.
+func TestSlimeSplits(t *testing.T) {
+	g := playing()
+	e := NewEnemy(g.level, waveSpecOf(4, EnemySlime))
+	g.enemies = []*Enemy{e}
+	e.Hit(e.MaxHP * 10)
+	g.removeFinished()
+	if len(g.enemies) != 2 || g.enemies[0].Kind != EnemySlimelet {
+		t.Fatalf("balçık iki küçük balçığa bölünmeli, %d düşman var", len(g.enemies))
+	}
+	found := false
+	for _, fx := range g.effects {
+		found = found || (fx.Style == effectSprite && fx.Sprite == fxSlime)
+	}
+	if !found {
+		t.Error("balçık ölünce sıçrama efekti çıkmalı")
+	}
+}
+
+// Hazır efektlerin süreleri paketteki sürelerle aynı tabloda; her efektin
+// ömrü olmalı ki listeden silinsin.
+func TestSpriteEffectsExpire(t *testing.T) {
+	for id := range fxCount {
+		fx := &Effect{Style: effectSprite, Sprite: id}
+		for range fxTicks(id) {
+			fx.Update()
+		}
+		if fxTicks(id) <= 0 || !fx.Done() {
+			t.Errorf("efekt %d bitmiyor", id)
+		}
+	}
+}
+
+// Yardım kutusu (en uzun menü) ekrana sığmalı ve her satırı kutunun
+// içinde kalmalı.
+func TestHelpMenuFits(t *testing.T) {
+	n := len(menuButtons(len(helpLines), []menuItem{{label: "Geri"}}))
+	top, h := menuTop(n, len(helpLines)), menuHeight(n, len(helpLines))
+	if top < 0 || top+h > ScreenHeight {
+		t.Errorf("yardım kutusu ekrandan taşıyor: y %d..%d", top, top+h)
+	}
+	for _, l := range helpLines {
+		w, _ := text.Measure(l, uiFace, 0)
+		if int(w*textBody)+6*panelPad > 720 {
+			t.Errorf("satır kutuya sığmıyor: %q", l)
 		}
 	}
 }

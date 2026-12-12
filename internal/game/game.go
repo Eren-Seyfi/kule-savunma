@@ -4,11 +4,13 @@ package game
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
+	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 	"github.com/Eren-Seyfi/kule-savunma/internal/save"
 	"github.com/Eren-Seyfi/kule-savunma/internal/sound"
 )
@@ -27,6 +29,7 @@ const (
 	screenSettings
 	screenSeedSelect
 	screenShop
+	screenPerks
 )
 
 // Game, oyunun tüm durumu. ebiten.Game arayüzünü uygular.
@@ -36,8 +39,9 @@ type Game struct {
 
 	sys *session // ses, sarsıntı, gösterge: haritalar arasında yaşar (bkz. system.go)
 
-	// testMode: denemek için sınırsız altın ve bütün haritalar açık.
-	// Bu modda kazanılan haritalar kayda işlenmez.
+	// testMode: denemek için her şey sınırsız: altın azalmaz, can
+	// düşmez, gelişim ağacı ve hazine odası baştan sona açık, bütün
+	// haritalar açık. Bu modda hiçbir şey kayda işlenmez.
 	testMode  bool
 	countdown int  // sıradaki dalganın kendiliğinden başlamasına kalan tick (0 = sayım yok)
 	halted    bool // oyuncu oyunu durdurdu: dünya ilerlemez
@@ -62,6 +66,16 @@ type Game struct {
 	projectiles []*Projectile
 	effects     []*Effect
 	corpses     []*Corpse
+	units       []*Unit // kışla askerleri
+	loot        []*Loot // yerdeki paralar ve sandıklar
+
+	// rng, ganimetin şansı. Haritanın tohumundan kurulur: aynı oyun aynı
+	// ganimeti verir (testler buna güvenir).
+	rng *rand.Rand
+
+	itemShopOpen bool               // maç içi mağaza penceresi açık
+	itemsBought  [itemKindCount]int // bu oyunda alınan eşyalar (bedel artar)
+	hornLeft     int                // savaş borusunun kalan süresi (tick)
 
 	money int
 	lives int
@@ -144,6 +158,7 @@ func (g *Game) load(i int, def MapDef) {
 		level:        def.Level(),
 		money:        def.StartMoney,
 		lives:        lives,
+		rng:          rand.New(rand.NewPCG(def.Seed, 0x5eed_100d)),
 	}
 	if def.ID == g.def.ID {
 		fresh.mapImage = g.mapImage
@@ -151,6 +166,9 @@ func (g *Game) load(i int, def MapDef) {
 		g.mapImage.Deallocate() // seed'ler arasında gezinirken resimler birikmesin
 	}
 	*g = fresh
+	// Hazine odasının güçlendirmeleri (test haritasında perk() 0 döner).
+	g.money += g.perk(perkTreasure) * perkTreasureStep
+	g.lives += g.perk(perkWalls) * perkWallsStep
 	if g.autoWaves() {
 		g.countdown = firstWaveDelay
 	}
@@ -276,7 +294,9 @@ func (g *Game) step() {
 	}
 	for _, e := range g.enemies {
 		if e.HealPulse(g.enemies) {
-			g.effects = append(g.effects, &Effect{Style: effectHeal, Pos: e.Pos, Radius: healRadius, Life: healFxTicks})
+			g.effects = append(g.effects,
+				&Effect{Style: effectHeal, Pos: e.Pos, Radius: healRadius, Life: healFxTicks},
+				&Effect{Style: effectSprite, Sprite: fxHeal, Pos: e.Pos.Add(geom.Vec{Y: 12})})
 		}
 	}
 	g.applyTotems()
@@ -295,6 +315,11 @@ func (g *Game) step() {
 		}
 	}
 	g.wearTowers()
+	g.updateUnits()
+	g.updateLoot()
+	if g.hornLeft > 0 {
+		g.hornLeft--
+	}
 	for _, p := range g.projectiles {
 		g.effects = append(g.effects, p.Update(g.enemies)...)
 	}
@@ -332,7 +357,7 @@ func (g *Game) Layout(_, _ int) (int, int) {
 // clickTile, haritada sol tık: boş karoya kurma menüsünü açar (açıksa
 // oraya taşır), kuleye tıklanırsa onu seçer, başka yerde ikisini de kapatır.
 func (g *Game) clickTile(tx, ty int) {
-	g.menuOpen, g.selected = false, nil
+	g.menuOpen, g.selected, g.itemShopOpen = false, nil, false
 	if g.canBuild(tx, ty) {
 		g.menuOpen, g.menuTX, g.menuTY = true, tx, ty
 		return
@@ -377,6 +402,12 @@ func (g *Game) tryBuild(kind TowerKind, tx, ty int) bool {
 		g.showMessage("Bu kule kilitli: gelişim ağacından aç")
 		return false
 	}
+	if kind.Spec().Attack == attackUnits {
+		if _, ok := g.rallyPoint(tx, ty); !ok {
+			g.showMessage("Kışla yola en çok 2 karo uzakta kurulabilir")
+			return false
+		}
+	}
 	cost := kind.BuildCost()
 	if !g.canAfford(cost) {
 		g.showMessage("Yetersiz altın!")
@@ -395,8 +426,15 @@ func (g *Game) tryBuild(kind TowerKind, tx, ty int) bool {
 // olduğu totemlerden en güçlüsü geçer (güçler toplanmaz, yoksa totem
 // yığmak her şeyi ezerdi). Totemler birbirini güçlendirmez.
 func (g *Game) applyTotems() {
+	horn := 0.0
+	if g.hornLeft > 0 {
+		horn = hornBuff // savaş borusu totemin üstüne eklenir
+	}
 	for _, t := range g.towers {
 		t.buff = 0
+		if t.Kind.Spec().Attack != attackNone {
+			t.buff = horn
+		}
 	}
 	for _, totem := range g.towers {
 		s := totem.Stats()
@@ -404,8 +442,8 @@ func (g *Game) applyTotems() {
 			continue
 		}
 		for _, t := range g.towers {
-			if !t.Kind.Support() && t.Pos.Dist(totem.Pos) <= s.Range {
-				t.buff = max(t.buff, s.Buff)
+			if t.Kind.Spec().Attack != attackNone && t.Pos.Dist(totem.Pos) <= s.Range {
+				t.buff = max(t.buff, s.Buff+horn)
 			}
 		}
 	}
@@ -429,8 +467,9 @@ func (g *Game) mineIncome() int {
 	for _, t := range g.towers {
 		if n := t.Stats().Income; n > 0 && t.Active() {
 			total += n
-			g.effects = append(g.effects, &Effect{Style: effectFloatText, Pos: t.WeaponPos(),
-				Text: fmt.Sprintf("+%d", n), Life: floatTextTicks})
+			g.effects = append(g.effects,
+				&Effect{Style: effectFloatText, Pos: t.WeaponPos(), Text: fmt.Sprintf("+%d", n), Life: floatTextTicks},
+				&Effect{Style: effectSprite, Sprite: fxCoin, Pos: t.WeaponPos(), Scale: 2})
 		}
 	}
 	return total
@@ -550,7 +589,11 @@ func (g *Game) updateWave() {
 	if g.toSpawn > 0 {
 		g.spawnTimer--
 		if g.spawnTimer <= 0 {
-			g.enemies = append(g.enemies, NewEnemyOn(g.level, g.spawned%len(g.level.Routes), g.waveSpec))
+			e := NewEnemyOn(g.level, g.spawned%len(g.level.Routes), g.waveSpec)
+			g.enemies = append(g.enemies, e)
+			if e.Kind.Spec().Chapter { // bölüm sonu bossu girişte kükrer
+				g.effects = append(g.effects, &Effect{Style: effectSprite, Sprite: fxRoar, Pos: e.Pos, Scale: 1.5})
+			}
 			g.spawned++
 			g.toSpawn--
 			g.spawnTimer = spawnInterval
@@ -567,6 +610,7 @@ func (g *Game) updateWave() {
 		}
 		g.showMessage(msg)
 		if g.wave >= g.mapDef().Waves {
+			g.collectAllLoot() // yerde kalan ganimet kaybolmasın
 			g.win()
 		} else {
 			g.play(sound.WaveClear)
@@ -627,6 +671,7 @@ func (g *Game) removeFinished() {
 			case spec.Chapter:
 				g.play(sound.BossDie)
 				g.shake(1)
+				g.effects = append(g.effects, &Effect{Style: effectSprite, Sprite: fxBoom, Pos: e.HitPos().Add(geom.Vec{Y: 30}), Scale: 1.5})
 			case spec.Boss:
 				g.play(sound.BossDie)
 				g.shake(0.6)
@@ -636,8 +681,14 @@ func (g *Game) removeFinished() {
 			g.money += e.Reward
 			g.corpses = append(g.corpses, newCorpse(e))
 			spawned = append(spawned, e.Split()...)
+			if fx := deathFx(e); fx != nil {
+				g.effects = append(g.effects, fx)
+			}
+			g.dropLoot(e)
 		case e.Escaped:
-			g.lives -= e.Kind.LivesCost()
+			if !g.testMode { // test modunda can sınırsız
+				g.lives -= e.Kind.LivesCost()
+			}
 			g.play(sound.LifeLost)
 			g.shake(0.25 * float64(e.Kind.LivesCost()))
 		}
@@ -649,6 +700,7 @@ func (g *Game) removeFinished() {
 	g.projectiles = slices.DeleteFunc(g.projectiles, func(p *Projectile) bool { return p.Done })
 	g.effects = slices.DeleteFunc(g.effects, (*Effect).Done)
 	g.corpses = slices.DeleteFunc(g.corpses, (*Corpse).Done)
+	g.loot = slices.DeleteFunc(g.loot, func(l *Loot) bool { return l.done })
 }
 
 // enemiesLeft, bu dalgada henüz ölmemiş/kaçmamış düşman sayısı

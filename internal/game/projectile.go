@@ -136,7 +136,52 @@ const (
 	effectCollapse                     // satılan kulenin yıkılışı; Pos = karo merkezi
 	effectFloatText                    // Pos'tan yükselip solan yazı (madenin altını)
 	effectHeal                         // şifacının iyileştirmesi; Radius = etki alanı
+	effectSprite                       // paketten hazır efekt animasyonu (Sprite); Pos = pivot noktası
 )
+
+// fxID, hazır efekt animasyonlarından biri (bkz. render.go fxArt).
+type fxID int
+
+const (
+	fxLevelUp fxID = iota // yükseltme bitti
+	fxCoin                // madenin altını
+	fxRoar                // bölüm sonu bossunun kükremesi
+	fxHeal                // şifacının ışığı
+	fxSlime               // balçık bölündü
+	fxHit                 // asker darbesi
+	fxRespawn             // asker yeniden çıktı
+	fxBlood               // kan canavarı öldü
+	fxBoom                // bölüm sonu bossu öldü
+	fxPoof                // ork/iblis öldü
+	fxBomb                // mağaza: bomba
+	fxFreeze              // mağaza: buz fırtınası
+	fxPotion              // mağaza: can iksiri
+	fxHorn                // mağaza: savaş borusu
+	fxSparkle             // ganimet toplandı
+	fxPerk                // hazine odasında güçlendirme alındı
+	fxGem                 // sandıktan elmas çıktı
+	fxCount
+)
+
+// fxMs, efektlerin paketteki süreleri (milisaniye); assets.Load ile aynı.
+var fxMs = [fxCount]int{1400, 600, 1050, 1680, 1120, 640, 975, 1120, 1260, 910,
+	900, 1050, 1120, 900, 420, 900, 640}
+
+// fxTicks, efektin oyundaki süresi (tick).
+func fxTicks(id fxID) int { return fxMs[id] * TPS / 1000 }
+
+// deathFx, ölen düşmanın türüne özgü efekt (yoksa nil).
+func deathFx(e *Enemy) *Effect {
+	switch e.Kind.Spec().Look {
+	case EnemySlime:
+		return &Effect{Style: effectSprite, Sprite: fxSlime, Pos: e.Pos, Scale: enemyScale(e.Kind)}
+	case EnemyBloodMonster:
+		return &Effect{Style: effectSprite, Sprite: fxBlood, Pos: e.Pos}
+	case EnemyOrc, EnemyDemon:
+		return &Effect{Style: effectSprite, Sprite: fxPoof, Pos: e.Pos}
+	}
+	return nil
+}
 
 // Effect, çarpma/patlama gibi kısa süreli görsel efekt. Oyunu etkilemez.
 type Effect struct {
@@ -148,6 +193,8 @@ type Effect struct {
 	Radius float64 // alan hasarı / dalga yarıçapı; 0 ise tek hedef vuruşu
 	Life   int     // ömrü (tick); 0 ise impactDuration
 	Text   string  // sadece effectFloatText
+	Sprite fxID    // sadece effectSprite
+	Scale  float64 // sadece effectSprite; 0 = 1
 	Age    int
 }
 
@@ -158,9 +205,16 @@ func (fx *Effect) Update() { fx.Age++ }
 func (fx *Effect) onGround() bool { return fx.Style == effectPulse || fx.Style == effectHeal }
 
 func (fx *Effect) Done() bool {
-	life := fx.Life
-	if life == 0 {
-		life = impactDuration
+	return fx.Age >= fx.life()
+}
+
+// life, efektin toplam ömrü (tick).
+func (fx *Effect) life() int {
+	switch {
+	case fx.Life > 0:
+		return fx.Life
+	case fx.Style == effectSprite:
+		return fxTicks(fx.Sprite)
 	}
-	return fx.Age >= life
+	return impactDuration
 }

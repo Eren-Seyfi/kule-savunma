@@ -88,10 +88,16 @@ func (g *Game) Draw(screen *ebiten.Image) {
 // mermiler, efektler) çizer.
 func (g *Game) drawWorld(screen *ebiten.Image) {
 	screen.DrawImage(g.mapLayer(), nil)
+	if g.def.Theme.Dungeon {
+		g.drawDungeonAnim(screen, g.level)
+	}
 	g.drawTileMarkers(screen)
 
 	for _, c := range g.corpses {
 		g.drawCorpse(screen, c)
+	}
+	for _, l := range g.loot {
+		g.drawLoot(screen, l)
 	}
 	for _, e := range g.enemies {
 		if e.Flying() {
@@ -143,6 +149,9 @@ func (g *Game) drawSorted(screen *ebiten.Image) {
 		if !e.Flying() {
 			items = append(items, item{e.Pos.Y, func() { g.drawEnemy(screen, e) }})
 		}
+	}
+	for _, u := range g.units {
+		items = append(items, item{u.Pos.Y, func() { g.drawUnit(screen, u) }})
 	}
 	if ghost := g.ghostTower(); ghost != nil {
 		items = append(items, item{ghost.Pos.Y + TileSize/2, func() { g.drawTower(screen, ghost, 0.5) }})
@@ -197,8 +206,12 @@ func (g *Game) renderMap(l *Level, th Theme) *ebiten.Image {
 	// Çim: temanın rengiyle boyanır (sonbahar sarı, buzul karlı...).
 	g.drawGround(img, th)
 
-	g.drawPath(img, l.Routes)
+	g.drawPath(img, l.Routes, th)
 	drawGateArrows(img, l)
+	if th.Dungeon {
+		g.drawDungeonDecor(img, l)
+		return img
+	}
 	for _, d := range l.Decor {
 		t := decorTiles[d.Kind][d.Variant%len(decorTiles[d.Kind])]
 		// İki ağaç karosunun sol sütunu, karo setindeki komşu çimden kalma
@@ -219,7 +232,7 @@ func (g *Game) renderMap(l *Level, th Theme) *ebiten.Image {
 // noktalarından yuvarlak köşeli bir şerit oluşturur, önce kenar rengiyle
 // biraz geniş, sonra yol dokusuyla doldurulmuş olarak. Böylece karo
 // ek yerlerinde çentik oluşmaz.
-func (g *Game) drawPath(dst *ebiten.Image, routes []Route) {
+func (g *Game) drawPath(dst *ebiten.Image, routes []Route, th Theme) {
 	// Bütün rotalar tek yolun alt yolları: kenar hepsine birden, doku da
 	// hepsine birden çizilir. Böylece kavşakta bir rotanın kenar çizgisi
 	// diğerinin dokusunun üstünde kalmaz.
@@ -241,13 +254,17 @@ func (g *Game) drawPath(dst *ebiten.Image, routes []Route) {
 	}
 
 	// 1) Kenar: biraz daha geniş, düz renk.
-	stroke(dst, pathWidth+2*pathEdgeWidth, colPathEdge)
+	edge, tile := color.Color(colPathEdge), g.art.Tiles.Frame(tilePathFil[1], tilePathFil[0])
+	if th.Dungeon {
+		edge, tile = colDungeonEdge, g.art.DungeonPath
+	}
+	stroke(dst, pathWidth+2*pathEdgeWidth, edge)
 
 	// 2) Doku: yol dokusunu tüm alana döşe, sonra şerit maskesiyle kes.
 	b := dst.Bounds()
 	tex := ebiten.NewImage(b.Dx(), b.Dy())
 	defer tex.Deallocate()
-	fillTiled(tex, g.art.Tiles.Frame(tilePathFil[1], tilePathFil[0]))
+	fillTiled(tex, tile)
 	mask := ebiten.NewImage(b.Dx(), b.Dy())
 	defer mask.Deallocate()
 	stroke(mask, pathWidth, color.White)
@@ -306,14 +323,27 @@ func (g *Game) drawTileMarkers(screen *ebiten.Image) {
 
 // drawRanges, kurulacak ya da seçili kulenin menzil halkası.
 func (g *Game) drawRanges(screen *ebiten.Image) {
-	circle := func(c geom.Vec, r float64, clr color.Color) {
+	circle := func(t *Tower, clr color.Color) {
+		c, r := t.Pos, t.Stats().Range
+		if r <= 0 {
+			return
+		}
+		if t.Kind.Spec().Attack == attackUnits {
+			// Kışlanın halkası askerlerin toplandığı yolun üstünde.
+			var ok bool
+			if c, ok = g.rallyPoint(t.TX, t.TY); !ok {
+				clr = colWarn // buraya kurulamaz: yol çok uzak
+				c = t.Pos
+			}
+			vector.FillCircle(screen, float32(c.X), float32(c.Y), 4, clr, true)
+		}
 		vector.StrokeCircle(screen, float32(c.X), float32(c.Y), float32(r), 2, clr, true)
 	}
-	if ghost := g.ghostTower(); ghost != nil && ghost.Stats().Range > 0 {
-		circle(ghost.Pos, ghost.Stats().Range, colRange)
+	if ghost := g.ghostTower(); ghost != nil {
+		circle(ghost, colRange)
 	}
-	if t := g.selected; t != nil && t.Stats().Range > 0 {
-		circle(t.Pos, t.Stats().Range, colSelect)
+	if t := g.selected; t != nil {
+		circle(t, colSelect)
 	}
 }
 
@@ -370,6 +400,14 @@ func (g *Game) enemyArt(k EnemyKind) *assets.Enemy {
 		return &g.art.Locust
 	case EnemyClampbeetle:
 		return &g.art.Clampbeetle
+	case EnemyOrc:
+		return &g.art.Orc
+	case EnemySlime:
+		return &g.art.Slime
+	case EnemyDemon:
+		return &g.art.Demon
+	case EnemyBloodMonster:
+		return &g.art.BloodMonster
 	default:
 		return &g.art.Leafbug
 	}
@@ -389,6 +427,13 @@ func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
 	op.ColorScale = towerTint(t.Kind, alpha)
 	screen.DrawImage(art.Base.Frame(0, t.Level), op)
 
+	if t.Kind.Spec().Attack == attackUnits {
+		// Kışlanın silahı yok: tepesinde bir nöbetçi durur.
+		sheet := g.unitSheet(t.Level)
+		frame := sheet.Frame(assets.UnitIdle, (t.Age/animFrameTicks)%sheet.Frames(assets.UnitIdle))
+		drawSpriteCS(screen, frame, t.WeaponPos(), 0, 1, false, towerAlpha(alpha))
+		return
+	}
 	weapon := art.Weapons[t.Level]
 	row, frame := weaponFrame(t, weapon)
 	// Sprite yukarı bakıyor; açı 0 sağı gösterdiği için +90° döndürüyoruz.
@@ -696,6 +741,9 @@ func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
 	case effectFloatText:
 		drawFloatText(screen, fx)
 		return
+	case effectSprite:
+		g.drawSpriteFx(screen, fx)
+		return
 	}
 	sheet := g.towerArt(fx.Kind).Impacts[fx.Level]
 	if sheet == nil {
@@ -887,4 +935,83 @@ func (g *Game) drawCollapse(dst *ebiten.Image, fx *Effect) {
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(fx.Pos.X-128, fx.Pos.Y+TileSize/2-156)
 	dst.DrawImage(dust.Frame(0, min(fx.Age*n/collapseTicks, n-1)), op)
+}
+
+// --- Askerler ve hazır efektler ---------------------------------------------
+
+// unitSheet, kışla seviyesinin askeri: I-II piyade, III şövalye.
+func (g *Game) unitSheet(level int) *assets.Sheet {
+	if level >= 2 {
+		return g.art.Knight
+	}
+	return g.art.Soldier
+}
+
+// towerAlpha, sadece saydamlık (hayalet kule önizlemesi için).
+func towerAlpha(alpha float32) ebiten.ColorScale {
+	var cs ebiten.ColorScale
+	cs.ScaleAlpha(alpha)
+	return cs
+}
+
+// drawUnit, askeri o anki işine göre (bekleme, yürüme, saldırı, ölüm) çizer.
+func (g *Game) drawUnit(screen *ebiten.Image, u *Unit) {
+	sheet := g.unitSheet(u.Tower.Level)
+	var row, col int
+	switch {
+	case u.Dead():
+		if u.deadTicks > unitDeathTicks+TPS {
+			return // ceset bir saniye sonra kaybolur
+		}
+		row = assets.UnitDeath
+		n := sheet.Frames(row)
+		col = min(u.deadTicks*n/unitDeathTicks, n-1)
+	case u.AttackAge < unitAttackTicks:
+		row = assets.UnitAttack
+		col = u.AttackAge * sheet.Frames(row) / unitAttackTicks
+	case u.Moving:
+		row = assets.UnitWalk
+		col = (u.Age / animFrameTicks) % sheet.Frames(row)
+	default:
+		row = assets.UnitIdle
+		col = (u.Age / animFrameTicks) % sheet.Frames(row)
+	}
+	drawSpriteCS(screen, sheet.Frame(row, col), u.Pos, 0, 1, u.FaceLeft, ebiten.ColorScale{})
+	if u.Dead() || u.HP >= u.MaxHP {
+		return
+	}
+	const w, h = 24, 3
+	x, y := float32(u.Pos.X)-w/2, float32(u.Pos.Y)-26
+	vector.FillRect(screen, x-1, y-1, w+2, h+2, colHPBorder, false)
+	vector.FillRect(screen, x, y, w, h, colHPBack, false)
+	vector.FillRect(screen, x, y, w*float32(u.HP/u.MaxHP), h, colUnitHP, false)
+}
+
+// colUnitHP, askerin can çubuğu (düşmanlarınkinden ayırt edilsin diye mavi).
+var colUnitHP = color.RGBA{90, 170, 255, 255}
+
+// fxArt, hazır efektin görselleri.
+func (g *Game) fxArt(id fxID) *assets.FX {
+	a := g.art
+	return [fxCount]*assets.FX{
+		fxLevelUp: &a.LevelUp, fxCoin: &a.Coin, fxRoar: &a.Roar, fxHeal: &a.Heal,
+		fxSlime: &a.SlimeSplat, fxHit: &a.HitSpark, fxRespawn: &a.Respawn,
+		fxBlood: &a.BloodSplat, fxBoom: &a.Boom, fxPoof: &a.DeathPoof,
+		fxBomb: &a.Bomb, fxFreeze: &a.Freeze, fxPotion: &a.Potion, fxHorn: &a.Horn,
+		fxSparkle: &a.Sparkle, fxPerk: &a.Perk, fxGem: &a.GemBurst,
+	}[id]
+}
+
+// drawSpriteFx, hazır efekti pivot noktası Pos'a gelecek şekilde, ömrüne
+// yayarak bir kez oynatır.
+func (g *Game) drawSpriteFx(screen *ebiten.Image, fx *Effect) {
+	art := g.fxArt(fx.Sprite)
+	n := art.Sheet.Frames(0)
+	col := min(fx.Age*n/fx.life(), n-1)
+	scale := or1(fx.Scale)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(-float64(art.Pivot.X), -float64(art.Pivot.Y))
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Translate(fx.Pos.X, fx.Pos.Y)
+	screen.DrawImage(art.Sheet.Frame(0, col), op)
 }

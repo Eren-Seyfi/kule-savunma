@@ -27,6 +27,10 @@ type session struct {
 
 	settingsBack Screen // ayarlardan dönülecek ekran
 	shopBack     Screen // gelişim ağacından dönülecek ekran
+	perksBack    Screen // hazine odasından dönülecek ekran
+
+	clock  int       // gerçek zamanlı tick sayacı (menü ve süs animasyonları)
+	perkFx perkFlash // az önce alınan güçlendirmenin parıltısı
 
 	// Oyun hızı: gameSpeeds içindeki sıra ve biriken kesirli adım.
 	// Haritalar arasında korunur.
@@ -103,6 +107,8 @@ func (g *Game) shake(amount float64) {
 func (g *Game) updateSystem() {
 	s := g.sys
 	s.sound.Update()
+	s.clock++
+	g.updatePerkFx()
 
 	s.trauma = max(0, s.trauma-shakeDecay/TPS)
 	s.shakeOff = geom.Vec{}

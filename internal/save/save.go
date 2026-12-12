@@ -31,6 +31,9 @@ type Progress struct {
 	// önceki bir sürümün kaydı demektir (oyun bunu bir kez dönüştürür);
 	// boş liste ise "henüz bir şey alınmadı".
 	Towers []string `json:"towers"`
+	// Perks: hazine odasından alınan kalıcı güçlendirmeler: kimlik ->
+	// seviye. Eski kayıtlarda yoktur (hiçbiri alınmamış demektir).
+	Perks map[string]int `json:"perks,omitempty"`
 
 	Settings Settings `json:"settings"`
 }
@@ -89,6 +92,24 @@ func (p *Progress) Buy(tower string, price int) bool {
 	return true
 }
 
+// Perk, kimliği verilen güçlendirmenin seviyesi (alınmadıysa 0).
+func (p Progress) Perk(id string) int { return p.Perks[id] }
+
+// BuyPerk, güçlendirmeyi bir seviye yükseltir ve price elması düşer.
+// Elmas yetmiyorsa ya da güçlendirme zaten maxLevel'daysa false döner ve
+// hiçbir şey değişmez.
+func (p *Progress) BuyPerk(id string, price, maxLevel int) bool {
+	if p.Perk(id) >= maxLevel || p.Gems < price {
+		return false
+	}
+	if p.Perks == nil {
+		p.Perks = map[string]int{}
+	}
+	p.Gems -= price
+	p.Perks[id]++
+	return true
+}
+
 // Record, kazanılan bir oyunu işler. İlk zafer ya da daha çok canla
 // kazanılan bir rekorsa true döner (yani kaydetmeye değer).
 func (p *Progress) Record(mapID string, lives int) bool {
@@ -135,6 +156,11 @@ func Load(path string) (Progress, error) {
 	}
 	p.Settings.clamp()
 	p.Gems = max(p.Gems, 0)
+	for id, lvl := range p.Perks {
+		if lvl <= 0 {
+			delete(p.Perks, id) // elle bozulmuş dosya
+		}
+	}
 	p.Version = version
 	return p, nil
 }

@@ -2,10 +2,7 @@ module github.com/Eren-Seyfi/kule-savunma
 
 go 1.25.0
 
-require (
-	github.com/hajimehoshi/bitmapfont/v4 v4.2.0
-	github.com/hajimehoshi/ebiten/v2 v2.10.7
-)
+require github.com/hajimehoshi/ebiten/v2 v2.10.7
 
 require (
 	github.com/ebitengine/gomobile v0.0.0-20260820040257-d11f821a26a6 // indirect

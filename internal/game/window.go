@@ -96,6 +96,10 @@ func (g *Game) letterboxImage(cols, rows int) *ebiten.Image {
 
 // drawGround, dst'yi temanın rengiyle boyanmış çim dokusuyla doldurur.
 func (g *Game) drawGround(dst *ebiten.Image, th Theme) {
+	if th.Dungeon {
+		fillTiled(dst, g.art.DungeonGround)
+		return
+	}
 	ground := ebiten.NewImage(dst.Bounds().Dx(), dst.Bounds().Dy())
 	defer ground.Deallocate()
 	fillTiled(ground, g.art.Tiles.Frame(tileGrass[1], tileGrass[0]))

@@ -35,6 +35,13 @@ const (
 	EnemyEnraged  // öfkeli: canı yarının altına inince hızlanır
 	EnemyBlazing  // alev ruhu: yavaşlatılamaz, dondurulamaz
 
+	// Karakter paketlerinden gelen düşmanlar: kendi görselleri var.
+	EnemyOrc          // ork savaşçı: iri, yavaş, zırhlı
+	EnemySlime        // balçık: ölünce iki küçük balçığa bölünür
+	EnemySlimelet     // küçük balçık: balçıktan çıkar (dalgada tek başına gelmez)
+	EnemyDemon        // iblis: çok hızlı, ilk iki vuruşu kalkanla savar
+	EnemyBloodMonster // kan canavarı: zehirlenmedikçe canı yenilenir
+
 	// Bölüm sonu bossları: her haritanın son dalgasında tek başına gelir
 	// (MapDef.Boss). Hepsi dev, parlayan ve kendine özgü yetenekli.
 	EnemyBossLeaf    // Yaprak Ana: Yeşil Çayır
@@ -43,6 +50,7 @@ const (
 	EnemyBossGranite // Granit Dev: Kayalık Geçit
 	EnemyBossFrost   // Ayaz Kanat: Buzul Tepeleri
 	EnemyBossMagma   // Magma Lordu: Volkan Ağzı
+	EnemyBossDungeon // Zindan Efendisi: Karanlık Zindan
 
 	enemyKindCount // her zaman en sonda kalmalı
 )
@@ -73,6 +81,7 @@ type EnemySpec struct {
 	Phase       bool    // ara ara görünmez olur: o sırada hedef alınamaz, vurulamaz
 	Enrage      float64 // canı enrageAt'in altına inince hızı bu kadarla çarpılır
 	Unstoppable bool    // yavaşlatma ve dondurma işlemez
+	Regen       float64 // saniyede azami canın bu oranı kadar iyileşir (zehirliyken durur)
 
 	Boss    bool     // boss: adı kırmızı yazılır, ölümü yer sarsar
 	Chapter bool     // bölüm sonu bossu: parlar, ekranın altında can çubuğu çıkar
@@ -163,6 +172,29 @@ var enemySpecs = [enemyKindCount]EnemySpec{
 		HP: 0.9, Speed: 1.15, Reward: 1.3, Unstoppable: true,
 	},
 
+	EnemyOrc: {
+		Name: "Ork Savaşçı", Tag: "zırhlı", Look: EnemyOrc,
+		HP: 1.6, Speed: 0.75, Count: 0.7, Reward: 1.6, Armor: 4,
+	},
+	EnemySlime: {
+		Name: "Balçık", Tag: "bölünür", Look: EnemySlime, Scale: 1.3,
+		Speed: 0.8, Count: 0.7, Reward: 1.2,
+		SplitInto: EnemySlimelet, SplitCount: 2,
+	},
+	EnemySlimelet: {
+		Name: "Küçük Balçık", Look: EnemySlime,
+		Tint: [3]float32{0.8, 1.2, 0.8}, Scale: 0.85,
+		Speed: 1.15, Reward: 0.4,
+	},
+	EnemyDemon: {
+		Name: "İblis", Tag: "kalkanlı", Look: EnemyDemon,
+		HP: 0.75, Speed: 1.45, Reward: 1.4, Shield: 2,
+	},
+	EnemyBloodMonster: {
+		Name: "Kan Canavarı", Tag: "yenilenir", Look: EnemyBloodMonster, Scale: 1.1,
+		HP: 1.3, Speed: 0.85, Count: 0.7, Reward: 1.5, Regen: 0.04,
+	},
+
 	// Bölüm sonu bossları: dev yengeçten (12 kat can, 1.8 boy) çok daha
 	// iri ve dayanıklı. Kaçarlarsa chapterBossLives can götürürler.
 	EnemyBossLeaf: chapterBoss(EnemySpec{
@@ -194,6 +226,11 @@ var enemySpecs = [enemyKindCount]EnemySpec{
 		Name: "Magma Lordu", Tag: "durdurulamaz", Look: EnemyFirebug,
 		Tint: [3]float32{1.6, 0.85, 0.35}, Aura: [3]uint8{255, 140, 40},
 		HP: 38, Armor: 8, Enrage: 1.5, Unstoppable: true,
+	}),
+	EnemyBossDungeon: chapterBoss(EnemySpec{
+		Name: "Zindan Efendisi", Tag: "yenilenir", Look: EnemyDemon,
+		Tint: [3]float32{0.8, 0.55, 1.35}, Aura: [3]uint8{170, 90, 255},
+		HP: 40, Speed: 0.5, Shield: 8, Regen: 0.015,
 	}),
 }
 
@@ -265,7 +302,12 @@ type Enemy struct {
 	immuneTicks int // çözüldükten sonra yeniden donmayacağı süre
 
 	shield int // kalan kalkan (savuşturulacak vuruş sayısı)
+
+	blocker *Unit // yolu kesen kışla askeri (yoksa nil)
 }
+
+// Blocked, bir asker düşmanı yolda tutuyor mu?
+func (e *Enemy) Blocked() bool { return e.blocker != nil && e.blocker.blocks(e) }
 
 // NewEnemy, düşmanı yolun başına koyar.
 func NewEnemy(l *Level, w WaveSpec) *Enemy { return NewEnemyOn(l, 0, w) }
@@ -339,11 +381,18 @@ func (e *Enemy) Update(l *Level) {
 		}
 	}
 
+	if r := e.Kind.Spec().Regen; r > 0 && e.poisonTicks == 0 {
+		e.HP = min(e.MaxHP, e.HP+e.MaxHP*r/TPS)
+	}
+
 	if e.freezeTicks > 0 {
 		if e.freezeTicks--; e.freezeTicks == 0 {
 			e.immuneTicks = freezeImmuneTicks
 		}
 		return
+	}
+	if e.Blocked() {
+		return // bir askerle dövüşüyor: yolda bekler
 	}
 
 	speed := e.Speed
