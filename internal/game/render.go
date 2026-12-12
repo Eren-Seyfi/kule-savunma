@@ -63,6 +63,29 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	if g.art == nil {
 		return // görselsiz oyun (testler) çizilemez
 	}
+	// Sarsıntı varsa dünya ara katmana çizilip kaydırılır; arayüz
+	// (panel, menüler) yerinde kalır, okunabilir olsun.
+	off := g.sys.shakeOff
+	if off == (geom.Vec{}) {
+		g.drawWorld(screen)
+	} else {
+		if g.sys.world == nil {
+			g.sys.world = ebiten.NewImage(ScreenWidth, hudTop)
+		}
+		g.sys.world.Clear()
+		g.drawWorld(g.sys.world)
+		// Kayan katmanın açtığı kenar boşluğunu sarsılmayan harita örter.
+		screen.DrawImage(g.mapLayer(), nil)
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(math.Round(off.X), math.Round(off.Y))
+		screen.DrawImage(g.sys.world, op)
+	}
+	g.drawUI(screen)
+}
+
+// drawWorld, haritayı ve üstündeki her şeyi (kuleler, düşmanlar,
+// mermiler, efektler) çizer.
+func (g *Game) drawWorld(screen *ebiten.Image) {
 	screen.DrawImage(g.mapLayer(), nil)
 	g.drawTileMarkers(screen)
 
@@ -97,8 +120,6 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 	}
 	g.drawRanges(screen)
-
-	g.drawUI(screen)
 }
 
 // drawSorted, kuleleri ve yerdeki düşmanları yukarıdan aşağıya (Y'ye

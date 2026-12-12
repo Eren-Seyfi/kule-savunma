@@ -15,6 +15,7 @@ import (
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 	"github.com/Eren-Seyfi/kule-savunma/internal/save"
+	"github.com/Eren-Seyfi/kule-savunma/internal/sound"
 )
 
 func TestLevelPathTiles(t *testing.T) {
@@ -616,7 +617,7 @@ func TestButtonsFitAndDoNotOverlap(t *testing.T) {
 	g.money = 10000
 	g.tryBuild(TowerArrow, 0, 0)
 	g.clickTile(0, 0) // yükselt/sat düğmeleri görünsün
-	screens := []Screen{screenMenu, screenHelp, screenMapSelect, screenPlaying, screenPaused, screenGameOver, screenVictory}
+	screens := []Screen{screenMenu, screenHelp, screenMapSelect, screenPlaying, screenPaused, screenGameOver, screenVictory, screenSettings}
 	for _, sc := range screens {
 		g.screen = sc
 		bs := g.buttons()
@@ -1663,5 +1664,119 @@ func TestBlazingIgnoresSlowAndFreeze(t *testing.T) {
 	e.Poison(10, 60)
 	if !e.Poisoned() {
 		t.Fatal("alev ruhu zehirlenebilmeli")
+	}
+}
+
+func TestSettingsScreenChangesAndSaves(t *testing.T) {
+	g := New(nil)
+	saves := 0
+	var saved save.Progress
+	g.UseProgress(save.New(), func(p save.Progress) error { saves++; saved = p; return nil })
+
+	g.openSettings(screenMenu)
+	if g.screen != screenSettings {
+		t.Fatal("ayarlar açılmalı")
+	}
+	press := func(label string, row int) {
+		t.Helper()
+		want := g.settingRowRect(row)
+		for _, b := range g.buttons() {
+			if b.label == label && b.rect.Overlaps(want) && b.enabled {
+				b.action()
+				return
+			}
+		}
+		t.Fatalf("%d. satırda %q düğmesi yok ya da kapalı", row, label)
+	}
+	before := g.settings().Master
+	press("+", 0)
+	if g.settings().Master != before+volumeStep || saves != 1 || saved.Settings.Master != before+volumeStep {
+		t.Fatalf("genel ses artmalı ve kaydedilmeli: %d, kayıt %d", g.settings().Master, saves)
+	}
+	for range 20 {
+		g.changeVolume(&g.settings().Music, -volumeStep)
+	}
+	if g.settings().Music != 0 {
+		t.Fatalf("ses 0'ın altına inmemeli: %d", g.settings().Music)
+	}
+	press("Kapalı", 4) // FPS göster
+	if !g.settings().ShowFPS || len(g.statsLines()) != 1 {
+		t.Fatal("FPS göstergesi açılmalı")
+	}
+
+	g.closeSettings()
+	if g.screen != screenMenu {
+		t.Fatal("ayarlardan açıldığı ekrana dönülmeli")
+	}
+	g.screen = screenPaused
+	g.openSettings(screenPaused)
+	g.closeSettings()
+	if g.screen != screenPaused {
+		t.Fatal("duraklatma menüsünden açılan ayarlar oraya dönmeli")
+	}
+
+	// Ayarlar (ve ses/sarsıntı durumu) harita değişince kaybolmamalı.
+	g.loadMap(1)
+	if !g.settings().ShowFPS || g.sys == nil {
+		t.Fatal("harita değişince ayarlar korunmalı")
+	}
+}
+
+func TestShakeRespectsSettingAndDecays(t *testing.T) {
+	g := playing()
+	g.shake(0.5)
+	if g.sys.trauma != 0.5 {
+		t.Fatalf("sarsıntı = %v", g.sys.trauma)
+	}
+	g.updateSystem()
+	if g.sys.shakeOff == (geom.Vec{}) || g.sys.trauma >= 0.5 {
+		t.Fatal("sarsıntı ekranı kaydırmalı ve sönmeli")
+	}
+	for range TPS {
+		g.updateSystem()
+	}
+	if g.sys.trauma != 0 || g.sys.shakeOff != (geom.Vec{}) {
+		t.Fatal("sarsıntı bir saniyede durmalı")
+	}
+
+	g.toggleSetting(&g.settings().Shake)
+	g.shake(1)
+	if g.sys.trauma != 0 {
+		t.Fatal("ayardan kapatılınca sarsılmamalı")
+	}
+}
+
+func TestStatsOverlayOnlyShowsEnabledLines(t *testing.T) {
+	g := playing()
+	if len(g.statsLines()) != 0 {
+		t.Fatal("varsayılan olarak gösterge kapalı olmalı")
+	}
+	s := g.settings()
+	s.ShowCPU, s.ShowRAM = true, true
+	g.sampleStats()
+	g.sampleStats()
+	lines := g.statsLines()
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "CPU") || !strings.HasPrefix(lines[1], "RAM") {
+		t.Fatalf("satırlar: %q", lines)
+	}
+	if g.sys.stats.mem == 0 {
+		t.Error("bellek ölçülmeli")
+	}
+}
+
+func TestEveryFiringTowerHasASound(t *testing.T) {
+	seen := map[sound.ID]TowerKind{}
+	for k := range towerKindCount {
+		if k.Support() {
+			continue
+		}
+		id := towerShotSound[k]
+		if other, dup := seen[id]; dup {
+			t.Errorf("%s ile %s aynı atış sesini kullanıyor", k.Spec().Name, other.Spec().Name)
+		}
+		seen[id] = k
+	}
+	if len(seen) != int(towerKindCount)-2 {
+		t.Errorf("%d ateş eden kulenin sesi var, beklenen %d", len(seen), towerKindCount-2)
 	}
 }

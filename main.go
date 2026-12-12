@@ -7,10 +7,12 @@ import (
 	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/audio"
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/game"
 	"github.com/Eren-Seyfi/kule-savunma/internal/save"
+	"github.com/Eren-Seyfi/kule-savunma/internal/sound"
 )
 
 func main() {
@@ -39,6 +41,8 @@ func main() {
 	if progress, persist, ok := loadProgress(); ok {
 		g.UseProgress(progress, persist)
 	}
+	// Bütün sesler ve müzik kodla üretilir (internal/sound); ses dosyası yok.
+	g.UseSound(sound.NewBank(audio.NewContext(sound.SampleRate)))
 	if err := ebiten.RunGame(g); err != nil {
 		log.Fatal(err)
 	}

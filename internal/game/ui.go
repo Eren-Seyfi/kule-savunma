@@ -143,6 +143,7 @@ func (g *Game) buttons() []button {
 		return menuButtons(0, []menuItem{
 			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
 			{"Nasıl Oynanır?", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
+			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenMenu) }},
 			{g.testModeLabel(), []ebiten.Key{ebiten.KeyT}, func() { g.testMode = !g.testMode }},
 			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
 		})
@@ -154,9 +155,12 @@ func (g *Game) buttons() []button {
 		return menuButtons(0, []menuItem{
 			{"Devam Et", []ebiten.Key{ebiten.KeyEnter}, func() { g.screen = screenPlaying }},
 			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR}, g.restart},
+			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenPaused) }},
 			{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
 			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
 		})
+	case screenSettings:
+		return g.settingsButtons()
 	case screenGameOver:
 		return menuButtons(0, []menuItem{
 			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR, ebiten.KeyEnter}, g.restart},

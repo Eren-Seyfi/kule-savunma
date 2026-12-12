@@ -73,3 +73,39 @@ func TestNewerVersionIsRejected(t *testing.T) {
 		t.Fatal("bilinmeyen yeni sürüm reddedilmeli")
 	}
 }
+
+func TestOldSaveGetsDefaultSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "save.json")
+	// Ayarlar eklenmeden önceki biçim.
+	if err := os.WriteFile(path, []byte(`{"version":1,"best":{"cayir":12}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Cleared("cayir") || p.Settings != DefaultSettings() {
+		t.Fatalf("eski kayıt: ilerleme korunmalı, ayarlar varsayılan olmalı: %+v", p)
+	}
+}
+
+func TestSettingsRoundTripAndClamp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "save.json")
+	p := New()
+	p.Settings.Music, p.Settings.ShowFPS, p.Settings.Shake = 30, true, false
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil || got.Settings != p.Settings {
+		t.Fatalf("ayarlar korunmalı: %+v, hata %v", got.Settings, err)
+	}
+	// Elle bozulmuş değerler ve eksik alanlar.
+	if err := os.WriteFile(path, []byte(`{"version":1,"best":{},"settings":{"master":250,"sfx":-5}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = Load(path)
+	if got.Settings.Master != 100 || got.Settings.SFX != 0 || got.Settings.Music != DefaultSettings().Music {
+		t.Fatalf("düzeyler 0..100'e çekilmeli, eksikler varsayılan kalmalı: %+v", got.Settings)
+	}
+}

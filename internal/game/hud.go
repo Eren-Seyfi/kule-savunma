@@ -26,6 +26,8 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 		g.drawMenu(dst, "Kule Savunma", "Yolu koru, dalgaları durdur!", nil)
 	case screenHelp:
 		g.drawMenu(dst, "Nasıl Oynanır?", "", helpLines)
+	case screenSettings:
+		g.drawSettings(dst)
 	case screenMapSelect:
 		vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
 		drawText(dst, "Harita Seç", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
@@ -46,6 +48,7 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	for _, b := range g.buttons() {
 		g.drawButton(dst, b)
 	}
+	g.drawStats(dst)
 }
 
 // drawTestBar, test haritasının üst şeridinin zemini ve güç yazısı;

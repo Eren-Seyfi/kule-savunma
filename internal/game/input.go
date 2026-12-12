@@ -3,6 +3,8 @@ package game
 import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+
+	"github.com/Eren-Seyfi/kule-savunma/internal/sound"
 )
 
 // readInput, fare ve klavyeyi okuyup oyuncu eylemlerine çevirir.
@@ -24,6 +26,7 @@ func (g *Game) readInput() {
 			continue
 		}
 		if (leftClick && b.contains(g.mouseX, g.mouseY)) || b.keyPressed() {
+			g.play(sound.Click)
 			b.action()
 			return
 		}
@@ -49,6 +52,10 @@ func (g *Game) readInput() {
 	case screenHelp, screenMapSelect:
 		if esc {
 			g.screen = screenMenu
+		}
+	case screenSettings:
+		if esc {
+			g.closeSettings()
 		}
 	}
 }

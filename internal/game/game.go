@@ -10,6 +10,7 @@ import (
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/save"
+	"github.com/Eren-Seyfi/kule-savunma/internal/sound"
 )
 
 // Screen, oyunun hangi ekranda olduğu. Sadece screenPlaying'de zaman akar.
@@ -23,12 +24,15 @@ const (
 	screenPaused
 	screenGameOver
 	screenVictory
+	screenSettings
 )
 
 // Game, oyunun tüm durumu. ebiten.Game arayüzünü uygular.
 type Game struct {
 	screen Screen
 	quit   bool // true olunca Update ebiten.Termination döner
+
+	sys *session // ses, sarsıntı, gösterge: haritalar arasında yaşar (bkz. system.go)
 
 	// testMode: denemek için sınırsız altın ve bütün haritalar açık.
 	// Bu modda kazanılan haritalar kayda işlenmez.
@@ -85,7 +89,7 @@ var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
 // New, ana menüde bekleyen yeni bir oyun oluşturur. art, çizim için
 // gereken görsellerdir; sadece mantığı test eden kod nil verebilir.
 func New(art *assets.Art) *Game {
-	g := &Game{art: art, progress: save.New()}
+	g := &Game{art: art, progress: save.New(), sys: &session{}}
 	g.loadMap(0)
 	g.screen = screenMenu
 	return g
@@ -102,6 +106,7 @@ func (g *Game) loadMap(i int) {
 	}
 	fresh := Game{
 		screen:       screenPlaying,
+		sys:          g.sys,
 		art:          g.art,
 		progress:     g.progress,
 		saveProgress: g.saveProgress,
@@ -169,6 +174,7 @@ func (g *Game) placeTestTowers() {
 // zafer olunca ilerlemeyi kaydetmek için çağrılır.
 func (g *Game) UseProgress(p save.Progress, persist func(save.Progress) error) {
 	g.progress, g.saveProgress = p, persist
+	g.applyVolumes() // kayıttaki ses ayarları
 }
 
 // cleared, i. harita en az bir kez kazanıldı mı?
@@ -206,6 +212,7 @@ func (g *Game) Update() error {
 	if g.quit {
 		return ebiten.Termination
 	}
+	g.updateSystem()
 	if g.screen == screenPlaying {
 		g.step()
 	}
@@ -231,11 +238,17 @@ func (g *Game) step() {
 			g.projectiles = append(g.projectiles, p)
 		}
 		g.effects = append(g.effects, fx...)
+		if t.FireAge == 0 && !t.Busy() { // bu tick ateş etti
+			g.play(towerShotSound[t.Kind])
+		}
 	}
 	for _, p := range g.projectiles {
 		g.effects = append(g.effects, p.Update(g.enemies)...)
 	}
 	for _, fx := range g.effects {
+		if fx.Age == 0 { // bu tick doğan efekt: sesi ve sarsıntısı
+			g.effectFeedback(fx)
+		}
 		fx.Update()
 	}
 	for _, c := range g.corpses {
@@ -249,6 +262,8 @@ func (g *Game) step() {
 	}
 	if g.lives <= 0 {
 		g.lives = 0
+		g.play(sound.GameOver)
+		g.shake(0.8)
 		g.screen = screenGameOver
 		g.menuOpen, g.selected = false, nil
 	}
@@ -318,6 +333,7 @@ func (g *Game) tryBuild(kind TowerKind, tx, ty int) bool {
 	t.StartConstruction()
 	g.towers = append(g.towers, t)
 	g.occupied[tx][ty] = true
+	g.play(sound.Build)
 	return true
 }
 
@@ -387,6 +403,7 @@ func (g *Game) upgradeSelected() {
 	}
 	g.spend(t.UpgradeCost())
 	t.Upgrade()
+	g.play(sound.Build)
 }
 
 // sellSelected, seçili kuleyi kaldırır ve bedelinin bir kısmını geri verir.
@@ -412,6 +429,7 @@ func (g *Game) startWave() {
 	g.spawnTimer = 0
 	g.waveTicks = 0
 	g.waveActive = true
+	g.play(sound.WaveStart)
 	msg := fmt.Sprintf("Dalga %d: %d × %s", g.wave, g.waveSpec.Count, g.waveSpec.Kind.Spec().Name)
 	if g.waveSpec.Kind.Spec().Flying {
 		msg += " (uçan!)"
@@ -446,6 +464,8 @@ func (g *Game) updateWave() {
 		g.showMessage(msg)
 		if g.wave >= g.mapDef().Waves {
 			g.win()
+		} else {
+			g.play(sound.WaveClear)
 		}
 	}
 }
@@ -455,6 +475,7 @@ func (g *Game) updateWave() {
 func (g *Game) win() {
 	g.screen = screenVictory
 	g.menuOpen, g.selected = false, nil
+	g.play(sound.Victory)
 
 	if g.testMode || g.mapIndex == testMapIndex {
 		return // test oyunu ilerlemeye sayılmaz
@@ -486,11 +507,19 @@ func (g *Game) removeFinished() {
 	for _, e := range g.enemies {
 		switch {
 		case e.Dead:
+			if e.Kind == EnemyBoss {
+				g.play(sound.BossDie)
+				g.shake(0.6)
+			} else {
+				g.play(sound.EnemyDie)
+			}
 			g.money += e.Reward
 			g.corpses = append(g.corpses, newCorpse(e))
 			spawned = append(spawned, e.Split()...)
 		case e.Escaped:
 			g.lives -= e.Kind.LivesCost()
+			g.play(sound.LifeLost)
+			g.shake(0.25 * float64(e.Kind.LivesCost()))
 		}
 	}
 	// slices.DeleteFunc yerinde siler ve kalan kuyruğu sıfırlar,

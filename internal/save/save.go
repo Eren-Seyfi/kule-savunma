@@ -1,5 +1,5 @@
-// Package save, oyuncunun ilerlemesini (kazanılan haritalar) diske yazar
-// ve okur. Oyun mantığından ayrıdır: game paketi diske hiç dokunmaz,
+// Package save, oyuncunun ilerlemesini (kazanılan haritalar) ve
+// ayarlarını diske yazar ve okur. Oyun mantığından ayrıdır: game paketi diske hiç dokunmaz,
 // kaydetme işini main'den aldığı bir fonksiyonla yaptırır.
 package save
 
@@ -23,11 +23,42 @@ type Progress struct {
 	Version int `json:"version"`
 	// Best: kazanılan harita kimliği -> o haritayı bitirirken kalan en çok can.
 	Best map[string]int `json:"best"`
+
+	Settings Settings `json:"settings"`
+}
+
+// Settings, oyuncunun ayarları. Ses düzeyleri yüzde (0..100).
+//
+// Eski kayıtlarda bu alan yoktur: Load, dosyayı varsayılan ayarlarla
+// dolu bir değerin üstüne okur, böylece eksik alanlar varsayılanda kalır.
+type Settings struct {
+	Master int `json:"master"`
+	Music  int `json:"music"`
+	SFX    int `json:"sfx"`
+
+	Shake bool `json:"shake"` // ekran sarsıntısı ve gamepad titreşimi
+
+	ShowFPS bool `json:"showFPS"`
+	ShowCPU bool `json:"showCPU"`
+	ShowRAM bool `json:"showRAM"`
+	ShowGPU bool `json:"showGPU"`
+}
+
+// DefaultSettings, ilk açılıştaki ayarlar.
+func DefaultSettings() Settings {
+	return Settings{Master: 80, Music: 60, SFX: 80, Shake: true}
+}
+
+// clamp, ses düzeylerini 0..100 aralığına çeker (elle bozulmuş dosya).
+func (s *Settings) clamp() {
+	for _, v := range []*int{&s.Master, &s.Music, &s.SFX} {
+		*v = min(max(*v, 0), 100)
+	}
 }
 
 // New, boş bir ilerleme döndürür.
 func New() Progress {
-	return Progress{Version: version, Best: map[string]int{}}
+	return Progress{Version: version, Best: map[string]int{}, Settings: DefaultSettings()}
 }
 
 // Cleared, harita en az bir kez kazanıldı mı?
@@ -80,6 +111,7 @@ func Load(path string) (Progress, error) {
 	if p.Best == nil {
 		p.Best = map[string]int{}
 	}
+	p.Settings.clamp()
 	p.Version = version
 	return p, nil
 }
