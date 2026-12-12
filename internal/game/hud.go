@@ -17,6 +17,7 @@ import (
 // ekrana göre menü kutusu.
 func (g *Game) drawUI(dst *ebiten.Image) {
 	g.drawPanel(dst)
+	g.drawHalted(dst)
 	if g.messageTimer > 0 && (g.screen == screenPlaying || g.screen == screenVictory) {
 		g.drawToast(dst, g.message)
 	}
@@ -95,7 +96,7 @@ var helpLines = []string{
 	"Boş karoya tıkla: kurma menüsü ([1]-[0], [-], [=])",
 	"Sol tık kuleye: seç  -  [U] yükselt, [S] sat",
 	"Sağ tık / Esc: iptal  -  Esc: menü",
-	"Boşluk: sıradaki dalgayı başlat",
+	"Boşluk: dalgayı başlat  P: durdur  Z/X: yavaş/hızlı",
 	"Mancınık sadece yeri, füze sadece havayı vurur.",
 	"Şimşek zincirleme seker, şok düşmanı yavaşlatır.",
 	"Zehir zırhı deler; balista sıradakileri deler.",
@@ -181,6 +182,7 @@ func (g *Game) drawPanel(dst *ebiten.Image) {
 
 // drawWaveInfo, 2. sütun: sürmekte olan ya da sıradaki dalganın bilgisi.
 func (g *Game) drawWaveInfo(dst *ebiten.Image) {
+	g.drawSpeed(dst)
 	x, y := float64(col2X), float64(hudTop+panelPad)
 	if g.waveActive {
 		w := g.waveSpec
@@ -259,6 +261,12 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 		t := g.selected
 		drawText(dst, fmt.Sprintf("%s  Seviye %s", t.Kind.Spec().Name, roman(t.Level+1)), x, row(0), textBody, colGold, text.AlignStart)
 		switch {
+		case t.Busy() && !g.buildingWorks():
+			what := "kurulacak"
+			if t.Upgrading() {
+				what = "yükseltilecek"
+			}
+			drawText(dst, "Dalga başlayınca "+what, x, row(1), textBody, colGold, text.AlignStart)
 		case t.Upgrading():
 			drawText(dst, fmt.Sprintf("Yükseltiliyor (%s)  %%%.0f", roman(t.Level+2), t.WorkProgress()*100),
 				x, row(1), textBody, colGold, text.AlignStart)

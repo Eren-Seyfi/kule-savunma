@@ -232,6 +232,9 @@ func menuHeight(n, lines int) int {
 
 func menuTop(n, lines int) int { return hudTop/2 - menuHeight(n, lines)/2 }
 
+// waveBtnW, "Dalgayı Başlat" düğmesinin genişliği.
+const waveBtnW = 290
+
 // hudButtons, oyun sırasında alt paneldeki düğmeler.
 func (g *Game) hudButtons() []button {
 	// Kurma menüsü en önde: haritanın üstünde açıldığı için tıklamayı
@@ -243,10 +246,13 @@ func (g *Game) hudButtons() []button {
 	}
 
 	// Dalga başlatma: panelin altında, dalga bilgisinin üç satırının altında.
-	const sw, sh = 300, 32
+	// Sağında oyun hızı düğmeleri.
+	const sh = 32
+	bs = append(bs, g.speedButtons()...)
+	bs = append(bs, g.haltButton())
 	bs = append(bs, button{
-		rect:    image.Rect(col2X, ScreenHeight-sh-panelPad, col2X+sw, ScreenHeight-panelPad),
-		label:   "Dalgayı Başlat [Boşluk]",
+		rect:    image.Rect(col2X, ScreenHeight-sh-panelPad, col2X+waveBtnW, ScreenHeight-panelPad),
+		label:   g.waveButtonLabel(),
 		keys:    []ebiten.Key{ebiten.KeySpace},
 		enabled: !g.waveActive,
 		action:  g.startWave,
@@ -266,6 +272,9 @@ func (g *Game) hudButtons() []button {
 		switch {
 		case t.Busy():
 			up.label = "İnşaat sürüyor"
+			if !g.buildingWorks() {
+				up.label = "Dalgayı bekliyor"
+			}
 			up.sub = fmt.Sprintf("%.1f sn", float64(t.WorkLeft())/TPS)
 		case t.CanUpgrade():
 			up.sub = fmt.Sprintf("%d altın", t.UpgradeCost())

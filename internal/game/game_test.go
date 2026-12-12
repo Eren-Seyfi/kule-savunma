@@ -1889,3 +1889,204 @@ func TestChapterBossNamesFitMapCard(t *testing.T) {
 		}
 	}
 }
+
+// Oyun hızı, bir karede atılan dünya adımı sayısını belirler.
+func TestGameSpeedScalesSteps(t *testing.T) {
+	for _, tc := range []struct {
+		idx    int
+		frames int
+		steps  int
+	}{
+		{0, 10, 5},  // 0,5×: iki karede bir adım
+		{1, 10, 10}, // 1×
+		{2, 10, 20}, // 2×
+		{3, 10, 30}, // 3×
+	} {
+		g := New(nil)
+		g.loadMap(0)
+		g.sys.speedIdx = tc.idx
+		g.startWave()
+		for range tc.frames {
+			g.runSteps()
+		}
+		if g.waveTicks != tc.steps {
+			t.Errorf("%s hızda %d karede %d adım, beklenen %d", speedLabel(g.speed()), tc.frames, g.waveTicks, tc.steps)
+		}
+	}
+}
+
+func TestGameSpeedClampsAndSurvivesMapChange(t *testing.T) {
+	g := New(nil)
+	if g.speed() != 1 {
+		t.Fatalf("başlangıç hızı %v, beklenen 1", g.speed())
+	}
+	for range 10 {
+		g.changeSpeed(-1)
+	}
+	if g.speed() != gameSpeeds[0] {
+		t.Errorf("en yavaşın altına indi: %v", g.speed())
+	}
+	for range 10 {
+		g.changeSpeed(+1)
+	}
+	if g.speed() != gameSpeeds[len(gameSpeeds)-1] {
+		t.Errorf("en hızlının üstüne çıktı: %v", g.speed())
+	}
+	g.loadMap(1)
+	if g.speed() != gameSpeeds[len(gameSpeeds)-1] {
+		t.Errorf("harita değişince hız sıfırlandı: %v", g.speed())
+	}
+	if got := speedLabel(0.5); got != "0,5×" {
+		t.Errorf("speedLabel(0.5) = %q", got)
+	}
+}
+
+// Hızlı oyunda adımlar çoğalır ama mesajlar gerçek zamanda söner.
+func TestMessagesIgnoreGameSpeed(t *testing.T) {
+	g := New(nil)
+	g.loadMap(0)
+	g.sys.speedIdx = len(gameSpeeds) - 1
+	g.showMessage("deneme")
+	before := g.messageTimer
+	g.runSteps()
+	if g.messageTimer != before {
+		t.Errorf("dünya adımları mesaj süresini kısalttı: %d → %d", before, g.messageTimer)
+	}
+}
+
+// Hız düğmeleri 2. sütunda kalmalı ve dalga düğmesiyle çakışmamalı.
+func TestSpeedButtonsFitColumn(t *testing.T) {
+	slower, label, faster := speedRects()
+	if slower.Min.X < col2X+waveBtnW || faster.Max.X > col3X-panelPad {
+		t.Errorf("hız düğmeleri sütun dışında: %v … %v", slower, faster)
+	}
+	w, _ := text.Measure(speedLabel(0.5), uiFace, 0)
+	if w*textBody > float64(label.Dx()) {
+		t.Errorf("hız yazısı %0.f piksel, alan %d", w*textBody, label.Dx())
+	}
+}
+
+// Haritaya girince geri sayım başlar; süre dolunca dalga kendiliğinden
+// başlar, bitince sıradaki sayım kurulur. Test haritasında sayım yoktur.
+func TestWaveCountdownStartsWavesAutomatically(t *testing.T) {
+	g := New(nil)
+	g.loadMap(0)
+	if g.countdown != firstWaveDelay {
+		t.Fatalf("ilk geri sayım %d, beklenen %d", g.countdown, firstWaveDelay)
+	}
+	for range firstWaveDelay - 1 {
+		g.step()
+	}
+	if g.waveActive {
+		t.Fatal("dalga süre dolmadan başladı")
+	}
+	g.step()
+	if !g.waveActive || g.wave != 1 || g.countdown != 0 {
+		t.Fatalf("süre dolunca 1. dalga başlamalı: aktif=%v dalga=%d sayım=%d", g.waveActive, g.wave, g.countdown)
+	}
+
+	// Dalgayı bitir: düşmanları sil, çıkacak kalmasın.
+	g.toSpawn, g.enemies = 0, nil
+	g.step()
+	if g.waveActive || g.countdown != waveDelay {
+		t.Errorf("dalga bitince %d tick sayım kurulmalı: aktif=%v sayım=%d", waveDelay, g.waveActive, g.countdown)
+	}
+	if label := g.waveButtonLabel(); !strings.Contains(label, "15 sn") {
+		t.Errorf("düğme kalan süreyi göstermeli: %q", label)
+	}
+
+	// Boşlukla erken başlatınca sayım biter.
+	g.startWave()
+	if g.countdown != 0 || g.wave != 2 {
+		t.Errorf("erken başlatma: sayım=%d dalga=%d", g.countdown, g.wave)
+	}
+
+	g.loadMap(testMapIndex)
+	for range firstWaveDelay + 1 {
+		g.step()
+	}
+	if g.countdown != 0 || g.waveActive {
+		t.Error("test haritasında dalga kendiliğinden başlamamalı")
+	}
+}
+
+// Durdurulan oyunda dünya ve geri sayım bekler; emir verilebilir.
+func TestHaltFreezesWorldAndCountdown(t *testing.T) {
+	g := New(nil)
+	g.loadMap(0)
+	g.money = 1000
+	before := g.countdown
+	g.toggleHalt()
+	for range 10 {
+		g.runSteps()
+	}
+	if g.countdown != before {
+		t.Errorf("durmuşken geri sayım ilerledi: %d → %d", before, g.countdown)
+	}
+	if x, y := freeTile(g); !g.tryBuild(TowerArrow, x, y) {
+		t.Error("durmuşken kule kurma emri verilebilmeli")
+	}
+	if b := g.haltButton(); b.label != "Devam [P]" || !b.active {
+		t.Errorf("durmuşken düğme %q", b.label)
+	}
+	g.toggleHalt()
+	g.runSteps()
+	if g.countdown != before-1 {
+		t.Errorf("devam edince sayım ilerlemeli: %d", g.countdown)
+	}
+	if g.loadMap(1); g.halted {
+		t.Error("yeni harita durdurulmuş başlamamalı")
+	}
+}
+
+// freeTile, haritada kule kurulabilecek ilk karo.
+func freeTile(g *Game) (int, int) {
+	for x := range GridW {
+		for y := range GridH {
+			if g.canBuild(x, y) {
+				return x, y
+			}
+		}
+	}
+	panic("boş karo yok")
+}
+
+// Dalgalar arasında kurulan ya da yükseltilen kule bekler; iş dalga
+// başlayınca ilerler.
+func TestConstructionWaitsForWave(t *testing.T) {
+	g := New(nil)
+	g.loadMap(0)
+	g.money = 10000
+	tx, ty := freeTile(g)
+	if !g.tryBuild(TowerArrow, tx, ty) {
+		t.Fatal("kule kurulamadı")
+	}
+	tw := g.towerAt(tx, ty)
+	g.countdown = 0 // sayım dalgayı başlatmasın
+	for range workTicks[0] * 3 {
+		g.step()
+	}
+	if !tw.Busy() || tw.WorkProgress() != 0 {
+		t.Fatalf("dalga yokken inşaat ilerledi: %%%.0f", tw.WorkProgress()*100)
+	}
+	g.startWave()
+	for range workTicks[0] {
+		g.step()
+	}
+	if tw.Busy() {
+		t.Fatal("dalga başlayınca inşaat bitmeliydi")
+	}
+
+	// Yükseltme de dalga bitince bekler.
+	g.toSpawn, g.enemies = 0, nil
+	g.step()
+	g.countdown = 0
+	g.selected = tw
+	g.upgradeSelected()
+	for range workTicks[1] * 2 {
+		g.step()
+	}
+	if !tw.Upgrading() || tw.Level != 0 {
+		t.Fatalf("dalga yokken yükseltme ilerledi (seviye %d)", tw.Level)
+	}
+}

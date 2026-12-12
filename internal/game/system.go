@@ -27,6 +27,11 @@ type session struct {
 
 	settingsBack Screen // ayarlardan dönülecek ekran
 
+	// Oyun hızı: gameSpeeds içindeki sıra ve biriken kesirli adım.
+	// Haritalar arasında korunur.
+	speedIdx int
+	stepAcc  float64
+
 	stats statsSnapshot
 }
 

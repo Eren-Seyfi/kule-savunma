@@ -101,9 +101,13 @@ Test modunda altın sınırsızdır, bütün haritalar açıktır ve ilerleme ka
 | Sol tık (kule) | Kuleyi seçer |
 | `U` | Seçili kuleyi yükseltir |
 | `S` | Seçili kuleyi satar (inşaat bitmeden basarsan bedelin tamamı geri gelir) |
-| `Boşluk` | Sonraki dalgayı başlatır |
+| `Boşluk` | Sonraki dalgayı geri sayımı beklemeden başlatır |
+| `P` | Oyunu durdurur / sürdürür (dururken kule kurma ve yükseltme emri verilebilir) |
+| `Z` / `X` | Oyunu yavaşlatır / hızlandırır (0,5×, 1×, 2×, 3×) |
 | Sağ tık / `Esc` | Seçimi iptal eder; seçim yoksa oyunu duraklatır |
 | `F11` | Tam ekranı açar/kapatır |
+
+Dalgalar kendiliğinden de başlar: haritaya girince 30 saniyelik, iki dalga arasında 15 saniyelik bir geri sayım vardır. Dalgalar arasında verilen kurma ve yükseltme emirleri, dalga başlayınca işlemeye başlar.
 
 Pencerenin boyutu değiştirilebilir, oyun pencereye göre ölçeklenir. Ses düzeylerini, ekran sarsıntısını ve FPS/CPU göstergelerini **Ayarlar** menüsünden değiştirebilirsin.
 

@@ -36,7 +36,10 @@ type Game struct {
 
 	// testMode: denemek için sınırsız altın ve bütün haritalar açık.
 	// Bu modda kazanılan haritalar kayda işlenmez.
-	testMode bool
+	testMode  bool
+	countdown int  // sıradaki dalganın kendiliğinden başlamasına kalan tick (0 = sayım yok)
+	halted    bool // oyuncu oyunu durdurdu: dünya ilerlemez
+
 	testWave int       // test haritasında gönderilen düşmanların gücü (dalga no)
 	testBoss EnemyKind // test şeridindeki boss düğmesinin göndereceği bölüm sonu bossu
 
@@ -90,7 +93,7 @@ var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
 // New, ana menüde bekleyen yeni bir oyun oluşturur. art, çizim için
 // gereken görsellerdir; sadece mantığı test eden kod nil verebilir.
 func New(art *assets.Art) *Game {
-	g := &Game{art: art, progress: save.New(), sys: &session{}}
+	g := &Game{art: art, progress: save.New(), sys: &session{speedIdx: normalSpeed}}
 	g.loadMap(0)
 	g.screen = screenMenu
 	return g
@@ -125,6 +128,9 @@ func (g *Game) loadMap(i int) {
 		fresh.mapImage = g.mapImage
 	}
 	*g = fresh
+	if g.autoWaves() {
+		g.countdown = firstWaveDelay
+	}
 	if i == testMapIndex {
 		g.testWave = 1
 		g.testBoss = EnemyBossLeaf
@@ -216,13 +222,18 @@ func (g *Game) Update() error {
 	}
 	g.updateSystem()
 	if g.screen == screenPlaying {
-		g.step()
+		g.runSteps()
+	}
+	// Mesajlar oyun hızından bağımsız, gerçek zamanda söner.
+	if g.messageTimer > 0 {
+		g.messageTimer--
 	}
 	return nil
 }
 
 // step, oyun dünyasını bir tick ilerletir.
 func (g *Game) step() {
+	g.updateCountdown()
 	g.updateWave()
 
 	for _, e := range g.enemies {
@@ -234,7 +245,11 @@ func (g *Game) step() {
 		}
 	}
 	g.applyTotems()
+	building := g.buildingWorks()
 	for _, t := range g.towers {
+		if t.Busy() && !building {
+			continue // inşaat dalgayı bekliyor
+		}
 		p, fx := t.Update(g.enemies)
 		if p != nil {
 			g.projectiles = append(g.projectiles, p)
@@ -259,9 +274,6 @@ func (g *Game) step() {
 
 	g.removeFinished()
 
-	if g.messageTimer > 0 {
-		g.messageTimer--
-	}
 	if g.lives <= 0 {
 		g.lives = 0
 		g.play(sound.GameOver)
@@ -426,6 +438,7 @@ func (g *Game) startWave() {
 		return
 	}
 	g.wave++
+	g.countdown = 0
 	g.waveSpec = g.waveFor(g.wave)
 	g.toSpawn = g.waveSpec.Count
 	g.spawnTimer = 0
@@ -475,6 +488,9 @@ func (g *Game) updateWave() {
 			g.win()
 		} else {
 			g.play(sound.WaveClear)
+			if g.autoWaves() {
+				g.countdown = waveDelay
+			}
 		}
 	}
 }
