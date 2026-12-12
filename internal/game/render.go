@@ -197,7 +197,7 @@ func (g *Game) renderMap(l *Level, th Theme) *ebiten.Image {
 	// Çim: temanın rengiyle boyanır (sonbahar sarı, buzul karlı...).
 	g.drawGround(img, th)
 
-	g.drawPath(img, l.Waypoints)
+	g.drawPath(img, l.Routes)
 	drawGateArrows(img, l)
 	for _, d := range l.Decor {
 		t := decorTiles[d.Kind][d.Variant%len(decorTiles[d.Kind])]
@@ -219,14 +219,20 @@ func (g *Game) renderMap(l *Level, th Theme) *ebiten.Image {
 // noktalarından yuvarlak köşeli bir şerit oluşturur, önce kenar rengiyle
 // biraz geniş, sonra yol dokusuyla doldurulmuş olarak. Böylece karo
 // ek yerlerinde çentik oluşmaz.
-func (g *Game) drawPath(dst *ebiten.Image, wps []geom.Vec) {
+func (g *Game) drawPath(dst *ebiten.Image, routes []Route) {
+	// Bütün rotalar tek yolun alt yolları: kenar hepsine birden, doku da
+	// hepsine birden çizilir. Böylece kavşakta bir rotanın kenar çizgisi
+	// diğerinin dokusunun üstünde kalmaz.
 	var path vector.Path
-	path.MoveTo(float32(wps[0].X), float32(wps[0].Y))
-	for i := 1; i+1 < len(wps); i++ {
-		path.ArcTo(float32(wps[i].X), float32(wps[i].Y), float32(wps[i+1].X), float32(wps[i+1].Y), pathCornerRadi)
+	for _, r := range routes {
+		wps := r.Waypoints
+		path.MoveTo(float32(wps[0].X), float32(wps[0].Y))
+		for i := 1; i+1 < len(wps); i++ {
+			path.ArcTo(float32(wps[i].X), float32(wps[i].Y), float32(wps[i+1].X), float32(wps[i+1].Y), pathCornerRadi)
+		}
+		last := wps[len(wps)-1]
+		path.LineTo(float32(last.X), float32(last.Y))
 	}
-	last := wps[len(wps)-1]
-	path.LineTo(float32(last.X), float32(last.Y))
 
 	stroke := func(img *ebiten.Image, width float32, clr color.Color) {
 		op := &vector.DrawPathOptions{AntiAlias: true}

@@ -1819,13 +1819,13 @@ func TestEnragedSpeedsUpBelowHalfHP(t *testing.T) {
 	l := testLevel()
 	e := NewEnemy(l, WaveSpec{Kind: EnemyEnraged, EnemyHP: 100, EnemySpeed: 1})
 	e.Update(l)
-	calm := e.Progress()
+	calm := e.traveled
 	e.HP = 49
 	if !e.Enraged() {
 		t.Fatal("canı yarının altındaki öfkeli düşman öfkelenmeli")
 	}
 	e.Update(l)
-	if got, want := e.Progress()-calm, calm*EnemyEnraged.Spec().Enrage; math.Abs(got-want) > 1e-9 {
+	if got, want := e.traveled-calm, calm*EnemyEnraged.Spec().Enrage; math.Abs(got-want) > 1e-9 {
 		t.Fatalf("öfkeli adım = %v, beklenen %v", got, want)
 	}
 }
@@ -2318,16 +2318,22 @@ func TestPathGatesSitOnPath(t *testing.T) {
 	}
 	for _, m := range defs {
 		l := m.Level()
-		entry, exit := pathGates(l)
-		for _, p := range []geom.Vec{entry.pos, exit.pos,
-			entry.pos.Add(entry.dir.Scale(TileSize)), exit.pos.Sub(exit.dir.Scale(TileSize))} {
-			if !onPath(l, p) {
-				t.Fatalf("%s: işaret %v yolda değil", m.Name, p)
+		for ri, r := range l.Routes {
+			entry, exit := routeGates(r)
+			for _, p := range []geom.Vec{entry.pos, exit.pos,
+				entry.pos.Add(entry.dir.Scale(TileSize)), exit.pos.Sub(exit.dir.Scale(TileSize))} {
+				if !onPath(l, p) {
+					t.Fatalf("%s rota %d: işaret %v yolda değil", m.Name, ri, p)
+				}
+			}
+			e := NewEnemyOn(l, ri, WaveSpec{EnemyHP: 1, EnemySpeed: 1})
+			if e.Dir.Sub(entry.dir).Len() > 0.01 {
+				t.Fatalf("%s: giriş oku %v, düşman %v yönüne yürüyor", m.Name, entry.dir, e.Dir)
 			}
 		}
-		e := NewEnemy(l, WaveSpec{EnemyHP: 1, EnemySpeed: 1})
-		if e.Dir.Sub(entry.dir).Len() > 0.01 {
-			t.Fatalf("%s: giriş oku %v, düşman %v yönüne yürüyor", m.Name, entry.dir, e.Dir)
+		entries, exits := pathGates(l)
+		if ne, nx := m.GateCounts(); len(entries) != ne || len(exits) != nx {
+			t.Fatalf("%s: %d/%d işaret, %d/%d giriş/çıkış", m.Name, len(entries), len(exits), ne, nx)
 		}
 	}
 }
@@ -2685,5 +2691,87 @@ func TestSelectedTowerButtonsFit(t *testing.T) {
 	up, rep, sell := selectedTowerRects()
 	if up.Overlaps(rep) || rep.Overlaps(sell) || sell.Max.X > col3X+colW {
 		t.Fatal("düğmeler üst üste ya da sütundan taşıyor")
+	}
+}
+
+// Kollu haritalar: her rota kurallara uyar ve yeterince uzundur, ana yol
+// kolsuz hâliyle aynıdır, kollar ana yola sadece kavşakta değer.
+func TestRoutesWithBranchesAreValid(t *testing.T) {
+	both := 0
+	for seed := uint64(1); seed <= 1000; seed++ {
+		rs := GenerateRoutes(seed, true, true)
+		if !slices.Equal(rs[0], GeneratePath(seed)) {
+			t.Fatalf("seed %d: ana yol kollarla değişti", seed)
+		}
+		for i, r := range rs {
+			checkPath(t, fmt.Sprintf("seed %d rota %d", seed, i), r)
+			if i > 0 && pathTiles(r) < routeMinTiles {
+				t.Errorf("seed %d rota %d: %d karo, çok kısa", seed, i, pathTiles(r))
+			}
+			if i > 0 && r[0][1] == GridH {
+				t.Errorf("seed %d rota %d: alttan giriyor", seed, i)
+			}
+		}
+		if len(rs) == 4 {
+			both++
+		}
+		if t.Failed() {
+			return
+		}
+	}
+	if both < 400 {
+		t.Fatalf("1000 tohumun sadece %d'inde iki kol birden çıktı", both)
+	}
+}
+
+// Bölümlerin giriş/çıkış sayıları tanımlarıyla aynı (kol için yer var).
+func TestChapterGateCounts(t *testing.T) {
+	for _, m := range maps {
+		ne, nx := m.GateCounts()
+		if ne != max(m.Entries, 1) || nx != max(m.Exits, 1) {
+			t.Errorf("%s: %d giriş, %d çıkış (istenen %d/%d)", m.Name, ne, nx, m.Entries, m.Exits)
+		}
+	}
+}
+
+// Düşmanlar rotalara sırayla dağılır; her biri kendi rotasından çıkar ve
+// bölünen düşmanın parçaları aynı rotada kalır.
+func TestEnemiesSpreadOverRoutes(t *testing.T) {
+	g := New(nil)
+	g.loadMap(4) // Buzul Tepeleri: 2 giriş, 2 çıkış
+	n := len(g.level.Routes)
+	if n != 4 {
+		t.Fatalf("Buzul Tepeleri'nde %d rota var", n)
+	}
+	g.startWave()
+	g.toSpawn = n
+	seen := map[int]bool{}
+	for g.toSpawn > 0 {
+		g.step()
+	}
+	for _, e := range g.enemies {
+		seen[e.route] = true
+	}
+	if len(seen) != n {
+		t.Fatalf("%d rotadan %d'ine düşman çıktı", n, len(seen))
+	}
+	for ri := range g.level.Routes {
+		e := NewEnemyOn(g.level, ri, WaveSpec{Kind: EnemySplitter, EnemyHP: 1, EnemySpeed: 4})
+		for range 100_000 {
+			if e.Escaped {
+				break
+			}
+			e.Update(g.level)
+		}
+		wps := g.level.Routes[ri].Waypoints
+		if !e.Escaped || e.Pos.Dist(wps[len(wps)-1]) > 1 {
+			t.Fatalf("rota %d: düşman rotanın çıkışından çıkmadı (%v)", ri, e.Pos)
+		}
+		e.Escaped = false
+		for _, p := range e.Split() {
+			if p.route != ri {
+				t.Fatalf("parça rota %d yerine %d'de", ri, p.route)
+			}
+		}
 	}
 }

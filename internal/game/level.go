@@ -26,39 +26,52 @@ type Decor struct {
 	Variant int
 }
 
-// Level, haritanın değişmeyen kısmı: yol, süslemeler ve kurulamayan kareler.
+// Route, düşmanların izleyebileceği bir yol: girişten çıkışa.
+type Route struct {
+	Waypoints []geom.Vec // piksel koordinatında köşe noktaları
+	Length    float64    // toplam uzunluk (piksel)
+}
+
+func newRoute(corners [][2]int) Route {
+	var r Route
+	for i, c := range corners {
+		wp := tileCenter(c[0], c[1])
+		if i > 0 {
+			r.Length += wp.Dist(r.Waypoints[i-1])
+		}
+		r.Waypoints = append(r.Waypoints, wp)
+	}
+	return r
+}
+
+// Level, haritanın değişmeyen kısmı: yollar, süslemeler ve kurulamayan kareler.
 type Level struct {
-	Waypoints  []geom.Vec // piksel koordinatında yol noktaları
-	PathLength float64    // yolun toplam uzunluğu (piksel)
+	// Routes, haritanın rotaları; ilki ana yoldur. Birden fazla giriş ya
+	// da çıkışı olan haritada birden fazla rota vardır.
+	Routes []Route
+	// Waypoints ve PathLength, ana yolun (Routes[0]) kısayolları.
+	Waypoints  []geom.Vec
+	PathLength float64
 	Decor      []Decor
 
 	pathTile [GridW][GridH]bool
 	blocked  [GridW][GridH]bool // süsleme yüzünden kurulamayan kareler
 }
 
-// NewLevel, köşe listesinden süslemesiz bir harita kurar.
-func NewLevel(corners [][2]int) *Level {
+// NewLevel, köşe listelerinden (rotalardan) süslemesiz bir harita kurar;
+// ilk rota ana yoldur.
+func NewLevel(routes ...[][2]int) *Level {
 	l := &Level{}
-	for i, c := range corners {
-		wp := tileCenter(c[0], c[1])
-		if i > 0 {
-			l.PathLength += wp.Dist(l.Waypoints[i-1])
-		}
-		l.Waypoints = append(l.Waypoints, wp)
-	}
-	// Köşeler arasındaki tüm kareleri "yol" olarak işaretle.
-	for i := 0; i+1 < len(corners); i++ {
-		a, b := corners[i], corners[i+1]
-		dx, dy := sign(b[0]-a[0]), sign(b[1]-a[1])
-		for x, y := a[0], a[1]; ; x, y = x+dx, y+dy {
-			if inBounds(x, y) {
-				l.pathTile[x][y] = true
-			}
-			if x == b[0] && y == b[1] {
-				break
+	for _, corners := range routes {
+		l.Routes = append(l.Routes, newRoute(corners))
+		// Köşeler arasındaki tüm kareleri "yol" olarak işaretle.
+		for _, c := range expandPath(corners) {
+			if inBounds(c[0], c[1]) {
+				l.pathTile[c[0]][c[1]] = true
 			}
 		}
 	}
+	l.Waypoints, l.PathLength = l.Routes[0].Waypoints, l.Routes[0].Length
 	return l
 }
 

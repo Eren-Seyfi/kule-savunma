@@ -8,6 +8,7 @@
 - **Kule canı:** kuleler dalga sürerken yıpranır (yaklaşık 6 dalga dayanır) ve canı bitince yıkılır. Seçili kuleyi **Onar** ile altın karşılığı onarabilir ya da yükselterek yenileyebilirsin. Yıpranmış kule satılınca daha az altın getirir.
 - **Elmas ve gelişim ağacı:** başta sadece Okçu kurulabilir ve hiçbir kule yükseltilemez. Kazandığın her harita elmas verir (haritanın zorluğuna ve kalan canına göre; aynı haritayı yeniden kazanmak yarısını verir). Elmaslarla **Gelişim Ağacı**'ndan yeni kuleler ve kulelerin II. ve III. seviyelerini sırayla açarsın; açtığın her şey bütün haritalarda geçerlidir. Test modunda bütün ağaç açıktır.
 - **Sınırsız seed haritası:** haritalar bir sayıdan (seed) üretilir. Harita seçme ekranındaki **Seed Haritası** düğmesiyle seed'ler arasında gezinip istediğini oynayabilirsin. Aynı seed her zaman aynı yolu, temayı, bossu ve zorluğu verir; arkadaşına seed numarasını söylemen yeter.
+- **Birden fazla giriş ve çıkış:** bazı haritalarda yola yandan ek kollar bağlanır. Düşmanlar girişlerden sırayla çıkar ve her biri kendi koluyla ana yolu izler; ek çıkış kolu varsa bir kısmı oradan kaçmaya çalışır. Geçit, Buzul Tepeleri ve Volkan bölümleri ile seed haritalarının bir kısmı böyledir; seed ekranı haritanın kaç girişi ve çıkışı olduğunu gösterir.
 - **Kodla üretilen ses:** müzik ve efektlerin hepsi programın içinde sentezlenir, oyunda tek bir ses dosyası yok.
 - **Tek dosya:** görseller programın içine gömülüdür. Derlenen program başka hiçbir dosyaya ihtiyaç duymadan çalışır.
 

@@ -28,6 +28,11 @@ type MapDef struct {
 	Path  [][2]int // elle verilen yol (test haritası); boşsa Seed'den üretilir
 	Theme Theme
 
+	// Entries ve Exits, giriş ve çıkış sayısı (0 ya da 1 = bir tane, 2 =
+	// ana yola bağlı bir kol daha). Kol için yer bulunamayan haritada kol
+	// olmaz; gerçek sayıları GateCounts verir.
+	Entries, Exits int
+
 	Waves      int     // bu kadar dalga atlatılınca bölüm kazanılır
 	StartMoney int     // başlangıç altını
 	StartLives int     // başlangıç canı (0 = startLives)
@@ -77,12 +82,24 @@ func testTowerTile(k TowerKind, level int) (tx, ty int) {
 // oynandığı Game.def'te (ve seçim ekranında session.seedPick'te) durur.
 const seedMapIndex = -2
 
-// Corners, haritanın yolunun köşe noktaları; ilki ve sonuncusu harita dışında.
-func (m MapDef) Corners() [][2]int {
+// Corners, haritanın ana yolunun köşe noktaları; ilki ve sonuncusu harita dışında.
+func (m MapDef) Corners() [][2]int { return m.Routes()[0] }
+
+// Routes, haritanın bütün rotaları (köşe listeleri); ilki ana yoldur.
+func (m MapDef) Routes() [][][2]int {
 	if m.Path != nil {
-		return m.Path
+		return [][][2]int{m.Path}
 	}
-	return GeneratePath(m.Seed)
+	return GenerateRoutes(m.Seed, m.Entries > 1, m.Exits > 1)
+}
+
+// GateCounts, haritanın gerçek giriş ve çıkış sayısı.
+func (m MapDef) GateCounts() (entries, exits int) {
+	in, out := map[[2]int]bool{}, map[[2]int]bool{}
+	for _, r := range m.Routes() {
+		in[r[0]], out[r[len(r)-1]] = true, true
+	}
+	return len(in), len(out)
 }
 
 var (
@@ -132,6 +149,7 @@ var maps = []MapDef{
 		Desc: "Az kule yeri, sert düşmanlar.",
 		Seed: 25, Theme: themeRocky,
 		Waves: 15, StartMoney: 200, HPScale: 1.5, Boss: EnemyBossGranite,
+		Exits: 2,
 	},
 	{
 		ID:   "buzul",
@@ -139,6 +157,7 @@ var maps = []MapDef{
 		Desc: "Uzun iniş, dayanıklı düşmanlar.",
 		Seed: 3, Theme: themeFrost,
 		Waves: 18, StartMoney: 220, HPScale: 1.75, Boss: EnemyBossFrost,
+		Entries: 2, Exits: 2,
 	},
 	{
 		ID:   "volkan",
@@ -146,6 +165,7 @@ var maps = []MapDef{
 		Desc: "Kısa yol, dar alan, güçlü düşman.",
 		Seed: 16, Theme: themeLava,
 		Waves: 20, StartMoney: 260, HPScale: 2.1, Boss: EnemyBossMagma,
+		Entries: 2, // kısa yolda ek çıkış koluna yer yok
 	},
 }
 
@@ -165,7 +185,7 @@ func (m MapDef) Difficulty() string {
 
 // Level, haritanın yolunu kurar ve temaya göre süsler.
 func (m MapDef) Level() *Level {
-	l := NewLevel(m.Corners())
+	l := NewLevel(m.Routes()...)
 	l.Decorate(m.Seed, m.Theme)
 	return l
 }
@@ -207,7 +227,18 @@ func seedMap(seed uint64) MapDef {
 	h := mix(seed)
 	b := biomes[h%uint64(len(biomes))]
 	t := seedTiers[h/uint64(len(biomes))%uint64(len(seedTiers))]
+	// Giriş/çıkış sayısı için ayrı bir karışım: tema ve zorlukla ilişkisiz.
+	g := mix(seed ^ 0x6a09e667f3bcc909)
+	entries, exits := 1, 1
+	if g%10 < 4 {
+		entries = 2
+	}
+	if g/10%10 < 3 {
+		exits = 2
+	}
 	return MapDef{
+		Entries:    entries,
+		Exits:      exits,
 		ID:         fmt.Sprintf("seed-%d", seed),
 		Name:       fmt.Sprintf("%s #%d", b.name, seed),
 		Desc:       fmt.Sprintf("Seed %d", seed),

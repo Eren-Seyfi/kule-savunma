@@ -251,6 +251,8 @@ type Enemy struct {
 	Age      int     // doğduğundan beri geçen tick (animasyon için)
 	next     int     // sıradaki yol noktasının indeksi
 	traveled float64 // yolda katedilen toplam mesafe (piksel)
+	route    int     // izlediği rota (Level.Routes içinde)
+	routeLen float64 // rotanın uzunluğu: ilerleme çıkışa kalan yolla ölçülür
 
 	slowFactor float64 // yavaşken hız çarpanı (0..1)
 	slowTicks  int     // yavaşlığın kalan süresi
@@ -266,18 +268,24 @@ type Enemy struct {
 }
 
 // NewEnemy, düşmanı yolun başına koyar.
-func NewEnemy(l *Level, w WaveSpec) *Enemy {
-	start := l.Waypoints[0]
+func NewEnemy(l *Level, w WaveSpec) *Enemy { return NewEnemyOn(l, 0, w) }
+
+// NewEnemyOn, düşmanı haritanın route. rotasının başına koyar.
+func NewEnemyOn(l *Level, route int, w WaveSpec) *Enemy {
+	r := l.Routes[route]
+	start := r.Waypoints[0]
 	return &Enemy{
-		Kind:   w.Kind,
-		Pos:    start,
-		Dir:    l.Waypoints[1].Sub(start).Normalize(),
-		HP:     w.EnemyHP,
-		MaxHP:  w.EnemyHP,
-		Speed:  w.EnemySpeed,
-		Reward: w.Reward,
-		shield: w.Kind.Spec().Shield,
-		next:   1,
+		route:    route,
+		routeLen: r.Length,
+		Kind:     w.Kind,
+		Pos:      start,
+		Dir:      r.Waypoints[1].Sub(start).Normalize(),
+		HP:       w.EnemyHP,
+		MaxHP:    w.EnemyHP,
+		Speed:    w.EnemySpeed,
+		Reward:   w.Reward,
+		shield:   w.Kind.Spec().Shield,
+		next:     1,
 	}
 }
 
@@ -349,7 +357,8 @@ func (e *Enemy) Update(l *Level) {
 
 	prev := e.Pos
 	var arrived bool
-	e.Pos, arrived = e.Pos.MoveToward(l.Waypoints[e.next], speed)
+	wps := l.Routes[e.route].Waypoints
+	e.Pos, arrived = e.Pos.MoveToward(wps[e.next], speed)
 	step := e.Pos.Sub(prev)
 	e.traveled += step.Len()
 	if step != (geom.Vec{}) {
@@ -358,14 +367,16 @@ func (e *Enemy) Update(l *Level) {
 
 	if arrived {
 		e.next++
-		if e.next >= len(l.Waypoints) {
+		if e.next >= len(wps) {
 			e.Escaped = true
 		}
 	}
 }
 
-// Progress, yolda ne kadar ilerlediği. Kuleler en öndeki düşmanı seçer.
-func (e *Enemy) Progress() float64 { return e.traveled }
+// Progress, düşmanın çıkışa ne kadar yaklaştığı (çıkışa kalan yolun
+// eksi işaretlisi). Rotalar farklı uzunlukta olabileceği için katedilen
+// yol değil kalan yol karşılaştırılır. Kuleler en öndeki düşmanı seçer.
+func (e *Enemy) Progress() float64 { return e.traveled - e.routeLen }
 
 // Hit, bir vuruşun hasarını uygular; can sıfıra inerse düşman ölür.
 // Görünmez hayaleti vuruş ıskalar, kalkan varsa vuruşu bütünüyle yutar.
@@ -433,6 +444,8 @@ func (e *Enemy) Split() []*Enemy {
 			Reward:   max(1, int(float64(e.Reward)*or1(child.Reward))),
 			next:     e.next,
 			traveled: e.traveled - back,
+			route:    e.route,
+			routeLen: e.routeLen,
 		})
 	}
 	return parts

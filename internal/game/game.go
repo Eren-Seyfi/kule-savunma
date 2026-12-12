@@ -46,6 +46,7 @@ type Game struct {
 	testBoss EnemyKind // test şeridindeki boss düğmesinin göndereceği bölüm sonu bossu
 
 	wonGems int // son zaferde kazanılan elmas (zafer ekranı için)
+	spawned int // bu haritada çıkan düşman sayısı: rotalar sırayla dağıtılır
 
 	mapIndex int    // maps içinde oynanan harita (ya da testMapIndex, seedMapIndex)
 	def      MapDef // oynanan haritanın tanımı
@@ -549,7 +550,8 @@ func (g *Game) updateWave() {
 	if g.toSpawn > 0 {
 		g.spawnTimer--
 		if g.spawnTimer <= 0 {
-			g.enemies = append(g.enemies, NewEnemy(g.level, g.waveSpec))
+			g.enemies = append(g.enemies, NewEnemyOn(g.level, g.spawned%len(g.level.Routes), g.waveSpec))
+			g.spawned++
 			g.toSpawn--
 			g.spawnTimer = spawnInterval
 		}

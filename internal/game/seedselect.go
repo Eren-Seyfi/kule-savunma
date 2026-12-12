@@ -115,9 +115,15 @@ func (g *Game) drawSeedSelect(dst *ebiten.Image) {
 	drawText(dst, fmt.Sprintf("%d dalga", m.Waves), x, y+54, textBody, colText, text.AlignStart)
 	drawText(dst, fmt.Sprintf("%d altın", m.StartMoney), x, y+78, textBody, colText, text.AlignStart)
 	drawText(dst, fmt.Sprintf("Yol: %d karo", pathTiles(m.Corners())), x, y+102, textBody, colText, text.AlignStart)
-	g.drawCardBoss(dst, m, false, x, y+126)
+	ne, nx := m.GateCounts()
+	gateClr := color.Color(colText)
+	if ne+nx > 2 {
+		gateClr = colWarn // birden fazla giriş/çıkış: savunması zor
+	}
+	drawText(dst, fmt.Sprintf("Giriş %d  Çıkış %d", ne, nx), x, y+126, textBody, gateClr, text.AlignStart)
+	g.drawCardBoss(dst, m, false, x, y+150)
 	if best, ok := g.progress.Best[m.ID]; ok {
-		drawText(dst, fmt.Sprintf("Kazanıldı (en iyi %d can)", best), x, y+158, textBody, colGood, text.AlignStart)
+		drawText(dst, fmt.Sprintf("Kazanıldı (en iyi %d can)", best), x, y+182, textBody, colGood, text.AlignStart)
 	}
 }
 

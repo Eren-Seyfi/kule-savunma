@@ -3,6 +3,7 @@ package game
 import (
 	"image/color"
 	"math"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -27,10 +28,10 @@ type gate struct {
 	pos, dir geom.Vec
 }
 
-// pathGates, yolun giriş ve çıkış karoları. Yolun ilk ve son noktası
-// harita dışında olduğundan bir karo içeri kayılır.
-func pathGates(l *Level) (entry, exit gate) {
-	wps := l.Waypoints
+// routeGates, bir rotanın giriş ve çıkış karoları. Rotanın ilk ve son
+// noktası harita dışında olduğundan bir karo içeri kayılır.
+func routeGates(r Route) (entry, exit gate) {
+	wps := r.Waypoints
 	in := wps[1].Sub(wps[0]).Normalize()
 	out := wps[len(wps)-1].Sub(wps[len(wps)-2]).Normalize()
 	entry = gate{pos: wps[0].Add(in.Scale(TileSize)), dir: in}
@@ -38,12 +39,31 @@ func pathGates(l *Level) (entry, exit gate) {
 	return entry, exit
 }
 
-// drawGateArrows, giriş ve çıkış karosuna yürüme yönünü gösteren ikişer
-// ok başı çizer.
+// pathGates, haritanın bütün girişleri ve çıkışları (her biri bir kez;
+// rotalar giriş ve çıkışları paylaşır).
+func pathGates(l *Level) (entries, exits []gate) {
+	for _, r := range l.Routes {
+		in, out := routeGates(r)
+		if !slices.Contains(entries, in) {
+			entries = append(entries, in)
+		}
+		if !slices.Contains(exits, out) {
+			exits = append(exits, out)
+		}
+	}
+	return entries, exits
+}
+
+// drawGateArrows, her giriş ve çıkış karosuna yürüme yönünü gösteren
+// ikişer ok başı çizer.
 func drawGateArrows(dst *ebiten.Image, l *Level) {
-	entry, exit := pathGates(l)
-	drawChevrons(dst, entry, colEntry)
-	drawChevrons(dst, exit, colExit)
+	entries, exits := pathGates(l)
+	for _, gt := range entries {
+		drawChevrons(dst, gt, colEntry)
+	}
+	for _, gt := range exits {
+		drawChevrons(dst, gt, colExit)
+	}
 }
 
 func drawChevrons(dst *ebiten.Image, gt gate, clr color.Color) {
@@ -79,10 +99,14 @@ func (g *Game) drawGateLabels(dst *ebiten.Image) {
 	if g.waveActive || g.screen != screenPlaying {
 		return
 	}
-	entry, exit := pathGates(g.level)
+	entries, exits := pathGates(g.level)
 	pulse := float32(0.75 + 0.25*math.Sin(float64(ebiten.Tick())*2*math.Pi/TPS))
-	drawGateLabel(dst, entry.pos.Add(entry.dir.Scale(TileSize)), "GİRİŞ", colEntry, pulse)
-	drawGateLabel(dst, exit.pos.Sub(exit.dir.Scale(TileSize)), "ÇIKIŞ", colExit, pulse)
+	for _, gt := range entries {
+		drawGateLabel(dst, gt.pos.Add(gt.dir.Scale(TileSize)), "GİRİŞ", colEntry, pulse)
+	}
+	for _, gt := range exits {
+		drawGateLabel(dst, gt.pos.Sub(gt.dir.Scale(TileSize)), "ÇIKIŞ", colExit, pulse)
+	}
 }
 
 func drawGateLabel(dst *ebiten.Image, at geom.Vec, label string, clr color.RGBA, alpha float32) {
