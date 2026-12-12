@@ -84,7 +84,9 @@ func (g *Game) drawEnemyIcon(dst *ebiten.Image, k EnemyKind, r image.Rectangle) 
 	art := g.enemyArt(k)
 	face, flip := facing(geom.Vec{Y: 1}, art.SideFacesLeft)
 	frame := art.Sheet.Frame(assets.EnemyRow(art.MoveAnim, face), 0)
-	scale := 0.8 * min(enemyScale(k), 1.3) * 64 / float64(min(art.Sheet.FrameW, art.Sheet.FrameH))
+	// 48 piksellik düğmede kare 64 piksel sayılır; küçük kutularda orantılı küçülür.
+	box := 64 * float64(r.Dx()) / 48
+	scale := 0.8 * min(enemyScale(k), 1.3) * box / float64(min(art.Sheet.FrameW, art.Sheet.FrameH))
 	center := geom.Vec{X: float64(r.Min.X + r.Dx()/2), Y: float64(r.Min.Y + r.Dy()/2)}
 	drawSpriteCS(dst.SubImage(r.Inset(2)).(*ebiten.Image), frame, center, 0, scale, flip, enemyTint(k))
 }
@@ -361,6 +363,24 @@ func (g *Game) drawTowerIcon(dst *ebiten.Image, kind TowerKind, top image.Point,
 	drawSpriteCS(dst, weapon, pos, 0, 0.5, false, towerTint(kind, alpha))
 }
 
+// drawCardBoss, kartın bölüm sonu bossu satırı: küçük resmi ve adı.
+// Kilitli haritanın bossu sürpriz kalır. ("Boss: " öneki sütuna sığmadığı
+// için resim onun yerini tutar.)
+func (g *Game) drawCardBoss(dst *ebiten.Image, m MapDef, locked bool, x, y float64) {
+	boss, ok := m.FinalBoss()
+	if !ok {
+		return
+	}
+	if locked {
+		drawText(dst, "Boss: ???", x, y, textBody, colDim, text.AlignStart)
+		return
+	}
+	const icon = 28
+	iy := int(y) + lineH/2 - icon/2
+	g.drawEnemyIcon(dst, boss, image.Rect(int(x), iy, int(x)+icon, iy+icon))
+	drawText(dst, boss.Spec().Name, x+icon+4, y, textBody, colWarn, text.AlignStart)
+}
+
 // drawMapCard, harita seçim kartının içeriği: solda küçük harita, sağda
 // zorluk ve bilgiler, altta açıklama. Kilitli harita soluk çizilir ve
 // açıklama yerine nasıl açılacağı yazar.
@@ -386,19 +406,21 @@ func (g *Game) drawMapCard(dst *ebiten.Image, i int, r image.Rectangle) {
 	if locked {
 		nameClr, infoClr, diffClr = colDim, colDim, colDim
 	}
-	x, y := float64(r.Min.X+228), float64(r.Min.Y+12)
+	x, y := float64(r.Min.X+228), float64(r.Min.Y+10)
 	drawText(dst, m.Name, x, y, textBody, nameClr, text.AlignStart)
-	drawText(dst, m.Difficulty(), x, y+30, textBody, diffClr, text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d dalga", m.Waves), x, y+60, textBody, infoClr, text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d altın", m.StartMoney), x, y+86, textBody, infoClr, text.AlignStart)
+	drawText(dst, m.Difficulty(), x, y+26, textBody, diffClr, text.AlignStart)
+	drawText(dst, fmt.Sprintf("%d dalga", m.Waves), x, y+50, textBody, infoClr, text.AlignStart)
+	drawText(dst, fmt.Sprintf("%d altın", m.StartMoney), x, y+74, textBody, infoClr, text.AlignStart)
+	g.drawCardBoss(dst, m, locked, x, y+98)
 
 	x = float64(r.Min.X + 12)
-	bottom := float64(r.Min.Y + 164)
+	desc := float64(r.Min.Y + 138)
+	bottom := float64(r.Min.Y + 166)
 	if locked {
-		drawText(dst, "Açmak için: "+maps[i-1].Name, x, float64(r.Min.Y+134), textBody, colWarn, text.AlignStart)
+		drawText(dst, "Açmak için: "+maps[i-1].Name, x, desc, textBody, colWarn, text.AlignStart)
 		return
 	}
-	drawText(dst, m.Desc, x, float64(r.Min.Y+134), textBody, colDim, text.AlignStart)
+	drawText(dst, m.Desc, x, desc, textBody, colDim, text.AlignStart)
 	if mapHotkeys(i) != nil {
 		drawText(dst, fmt.Sprintf("[%d] seç", i+1), x, bottom, textBody, colDim, text.AlignStart)
 	}

@@ -1873,3 +1873,19 @@ func TestEveryFiringTowerHasASound(t *testing.T) {
 		t.Errorf("%d ateş eden kulenin sesi var, beklenen %d", len(seen), towerKindCount-2)
 	}
 }
+
+// Harita kartında bossun resmi ve adı sağ sütuna (kart kenarına 12 piksel
+// kalana dek) sığmalı.
+func TestChapterBossNamesFitMapCard(t *testing.T) {
+	const column = cardW - 228 - 12
+	for _, m := range maps {
+		boss, ok := m.FinalBoss()
+		if !ok {
+			continue
+		}
+		w, _ := text.Measure(boss.Spec().Name, uiFace, 0)
+		if got := 28 + 4 + w*textBody; got > column {
+			t.Errorf("%s kartta %.0f piksel, sütun %d", boss.Spec().Name, got, column)
+		}
+	}
+}
