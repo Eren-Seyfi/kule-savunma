@@ -53,6 +53,10 @@ func (g *Game) readInput() {
 		if esc {
 			g.screen = screenMenu
 		}
+	case screenSeedSelect:
+		if esc {
+			g.screen = screenMapSelect
+		}
 	case screenSettings:
 		if esc {
 			g.closeSettings()

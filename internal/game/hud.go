@@ -32,6 +32,8 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	case screenMapSelect:
 		vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
 		drawText(dst, "Harita Seç", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
+	case screenSeedSelect:
+		g.drawSeedSelect(dst)
 	case screenPaused:
 		g.drawMenu(dst, "Duraklatıldı",
 			fmt.Sprintf("%s - Dalga %d/%d", g.mapDef().Name, g.wave, g.mapDef().Waves), nil)
@@ -108,6 +110,7 @@ var helpLines = []string{
 	"Kalkanlı ilk vuruşları savar: hızlı kuleler iyi gelir.",
 	"Hayalet ara ara görünmez; alev ruhu yavaşlamaz, donmaz.",
 	"Ağaç ve kayaların üstüne kule kurulamaz.",
+	"Kırmızı oklar: düşmanın girişi. Sarı oklar: çıkışı.",
 	"F11: tam ekran",
 }
 
@@ -410,7 +413,7 @@ func (g *Game) drawMapCard(dst *ebiten.Image, i int, r image.Rectangle) {
 	}
 
 	nameClr, infoClr := color.Color(colGold), color.Color(colText)
-	diffClr := map[string]color.Color{"Kolay": colGood, "Orta": colGold, "Zor": colWarn, "Çok Zor": colElite}[m.Difficulty()]
+	diffClr := difficultyColor(m)
 	if locked {
 		nameClr, infoClr, diffClr = colDim, colDim, colDim
 	}

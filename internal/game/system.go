@@ -32,6 +32,11 @@ type session struct {
 	speedIdx int
 	stepAcc  float64
 
+	// Seed seçim ekranında seçili tohum ve onun önizlemesi.
+	seedPick      uint64
+	seedPreview   *ebiten.Image
+	seedPreviewOf uint64
+
 	stats statsSnapshot
 }
 

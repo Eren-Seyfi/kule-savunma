@@ -164,21 +164,29 @@ func (g *Game) buttons() []button {
 	case screenGameOver:
 		return menuButtons(0, []menuItem{
 			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR, ebiten.KeyEnter}, g.restart},
-			{"Haritalar", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenMapSelect }},
+			{"Haritalar", []ebiten.Key{ebiten.KeyH}, func() { g.screen = g.mapsScreen() }},
 			{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
 		})
 	case screenVictory:
 		items := []menuItem{}
-		if g.hasNextMap() {
+		switch {
+		case g.hasNextMap():
 			next := g.mapIndex + 1
 			items = append(items, menuItem{"Sonraki Harita", []ebiten.Key{ebiten.KeyEnter}, func() { g.loadMap(next) }})
+		case g.mapIndex == seedMapIndex:
+			items = append(items, menuItem{"Sonraki Seed", []ebiten.Key{ebiten.KeyEnter}, func() {
+				g.sys.seedPick = g.def.Seed + 1
+				g.loadMap(seedMapIndex)
+			}})
 		}
 		return menuButtons(0, append(items,
-			menuItem{"Haritalar", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenMapSelect }},
+			menuItem{"Haritalar", []ebiten.Key{ebiten.KeyH}, func() { g.screen = g.mapsScreen() }},
 			menuItem{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
 		))
 	case screenMapSelect:
 		return g.mapSelectButtons()
+	case screenSeedSelect:
+		return g.seedSelectButtons()
 	}
 	return g.hudButtons()
 }
@@ -521,28 +529,33 @@ func (g *Game) mapSelectButtons() []button {
 			action:  func() { g.loadMap(i) },
 		})
 	}
-	rows := (len(maps) + 1) / 2
-	y := cardsTop + rows*(cardH+cardGap)
-	x := ScreenWidth/2 - menuBtnW/2
+	// Kartların altında bir sıra düğme: seed haritaları, (test modunda)
+	// test haritası ve "Geri".
+	items := []menuItem{{"Seed Haritası [S]", []ebiten.Key{ebiten.KeyS}, g.openSeedSelect}}
 	if g.testMode {
-		// Test modunda "Geri"nin soluna test haritası düğmesi gelir.
-		x = ScreenWidth/2 + cardGap/2
-		tx := ScreenWidth/2 - cardGap/2 - menuBtnW
-		bs = append(bs, button{
-			rect:    image.Rect(tx, y, tx+menuBtnW, y+menuBtnH),
-			label:   "Test Haritası [T]",
-			keys:    []ebiten.Key{ebiten.KeyT},
-			enabled: true,
-			action:  func() { g.loadMap(testMapIndex) },
-		})
+		items = append(items, menuItem{"Test Haritası [T]", []ebiten.Key{ebiten.KeyT}, func() { g.loadMap(testMapIndex) }})
 	}
-	return append(bs, button{
-		rect:    image.Rect(x, y, x+menuBtnW, y+menuBtnH),
-		label:   "Geri",
-		keys:    []ebiten.Key{ebiten.KeyBackspace},
-		enabled: true,
-		action:  func() { g.screen = screenMenu },
-	})
+	items = append(items, menuItem{"Geri", []ebiten.Key{ebiten.KeyBackspace}, func() { g.screen = screenMenu }})
+	rows := (len(maps) + 1) / 2
+	return append(bs, buttonRow(cardsTop+rows*(cardH+cardGap), items)...)
+}
+
+// buttonRow, düğmeleri y yüksekliğinde ekranın ortasına yan yana dizer.
+func buttonRow(y int, items []menuItem) []button {
+	w := len(items)*menuBtnW + (len(items)-1)*cardGap
+	x := ScreenWidth/2 - w/2
+	var bs []button
+	for _, it := range items {
+		bs = append(bs, button{
+			rect:    image.Rect(x, y, x+menuBtnW, y+menuBtnH),
+			label:   it.label,
+			keys:    it.keys,
+			enabled: true,
+			action:  it.action,
+		})
+		x += menuBtnW + cardGap
+	}
+	return bs
 }
 
 // mapHotkeys: ilk dokuz harita 1-9 tuşlarıyla seçilebilir.

@@ -25,6 +25,7 @@ const (
 	screenGameOver
 	screenVictory
 	screenSettings
+	screenSeedSelect
 )
 
 // Game, oyunun tüm durumu. ebiten.Game arayüzünü uygular.
@@ -43,7 +44,8 @@ type Game struct {
 	testWave int       // test haritasında gönderilen düşmanların gücü (dalga no)
 	testBoss EnemyKind // test şeridindeki boss düğmesinin göndereceği bölüm sonu bossu
 
-	mapIndex int // maps içinde oynanan harita
+	mapIndex int    // maps içinde oynanan harita (ya da testMapIndex, seedMapIndex)
+	def      MapDef // oynanan haritanın tanımı
 
 	// Kalıcı ilerleme. saveProgress nil ise (testler) diske yazılmaz.
 	progress     save.Progress
@@ -93,17 +95,31 @@ var _ ebiten.Game = (*Game)(nil) // derleme zamanı arayüz kontrolü
 // New, ana menüde bekleyen yeni bir oyun oluşturur. art, çizim için
 // gereken görsellerdir; sadece mantığı test eden kod nil verebilir.
 func New(art *assets.Art) *Game {
-	g := &Game{art: art, progress: save.New(), sys: &session{speedIdx: normalSpeed}}
+	g := &Game{art: art, progress: save.New(), sys: &session{speedIdx: normalSpeed, seedPick: 1}}
 	g.loadMap(0)
 	g.screen = screenMenu
 	return g
 }
 
-// loadMap, i. haritada sıfırdan bir oyun kurar. Oturum boyunca geçerli
+// mapAt, i. haritanın tanımı: bir bölüm, test haritası ya da seçim
+// ekranında seçili seed'in haritası.
+func (g *Game) mapAt(i int) MapDef {
+	switch i {
+	case testMapIndex:
+		return testMap
+	case seedMapIndex:
+		return seedMap(g.sys.seedPick)
+	}
+	return maps[i]
+}
+
+// loadMap, i. haritada sıfırdan bir oyun kurar.
+func (g *Game) loadMap(i int) { g.load(i, g.mapAt(i)) }
+
+// load, def haritasında sıfırdan bir oyun kurar. Oturum boyunca geçerli
 // olanlar (görseller, kazanılan haritalar, test modu) korunur; harita resmi sadece
 // harita değiştiyse yeniden çizilir.
-func (g *Game) loadMap(i int) {
-	def := mapAt(i)
+func (g *Game) load(i int, def MapDef) {
 	lives := startLives
 	if def.StartLives > 0 {
 		lives = def.StartLives
@@ -120,12 +136,15 @@ func (g *Game) loadMap(i int) {
 		previews:     g.previews,
 		testMode:     g.testMode,
 		mapIndex:     i,
+		def:          def,
 		level:        def.Level(),
 		money:        def.StartMoney,
 		lives:        lives,
 	}
-	if i == g.mapIndex {
+	if def.ID == g.def.ID {
 		fresh.mapImage = g.mapImage
+	} else if g.mapImage != nil {
+		g.mapImage.Deallocate() // seed'ler arasında gezinirken resimler birikmesin
 	}
 	*g = fresh
 	if g.autoWaves() {
@@ -206,10 +225,19 @@ func (g *Game) spend(cost int) {
 }
 
 // restart, aynı haritayı baştan başlatır.
-func (g *Game) restart() { g.loadMap(g.mapIndex) }
+func (g *Game) restart() { g.load(g.mapIndex, g.def) }
 
 // mapDef, oynanan haritanın tanımı.
-func (g *Game) mapDef() MapDef { return mapAt(g.mapIndex) }
+func (g *Game) mapDef() MapDef { return g.def }
+
+// mapsScreen, "Haritalar" düğmesinin götürdüğü ekran: seed haritasından
+// gelen oyuncu seed seçimine döner.
+func (g *Game) mapsScreen() Screen {
+	if g.mapIndex == seedMapIndex {
+		return screenSeedSelect
+	}
+	return screenMapSelect
+}
 
 // hasNextMap, kazanılan haritadan sonra oynanacak bir harita var mı?
 func (g *Game) hasNextMap() bool { return g.mapIndex >= 0 && g.mapIndex+1 < len(maps) }
@@ -505,7 +533,7 @@ func (g *Game) win() {
 	if g.testMode || g.mapIndex == testMapIndex {
 		return // test oyunu ilerlemeye sayılmaz
 	}
-	firstWin := !g.cleared(g.mapIndex)
+	firstWin := !g.progress.Cleared(g.def.ID)
 	if g.progress.Record(g.mapDef().ID, g.lives) && g.saveProgress != nil {
 		if err := g.saveProgress(g.progress); err != nil {
 			g.showMessage("İlerleme kaydedilemedi!")

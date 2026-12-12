@@ -19,7 +19,7 @@ import (
 )
 
 func TestLevelPathTiles(t *testing.T) {
-	l := NewLevel(maps[0].Path)
+	l := NewLevel(fallbackPath)
 	// Köşeler ve aradaki kareler yol olmalı, rastgele bir çim karesi olmamalı.
 	for _, c := range [][2]int{{0, 2}, {4, 2}, {4, 5}, {4, 7}, {19, 8}} {
 		if !l.IsPath(c[0], c[1]) {
@@ -35,7 +35,7 @@ func TestLevelPathTiles(t *testing.T) {
 }
 
 func TestEnemyWalksPathAndEscapes(t *testing.T) {
-	l := NewLevel(maps[0].Path)
+	l := NewLevel(fallbackPath)
 	e := NewEnemy(l, WaveSpec{EnemyHP: 10, EnemySpeed: 5})
 	for range 10_000 {
 		if e.Escaped {
@@ -107,7 +107,7 @@ func TestCannonSplashDamage(t *testing.T) {
 // testler belirli karelere kule kurabilsin diye.
 func playing() *Game {
 	g := New(nil)
-	g.level = NewLevel(maps[0].Path)
+	g.level = NewLevel(fallbackPath)
 	g.screen = screenPlaying
 	return g
 }
@@ -504,7 +504,7 @@ func TestArrowAimsAtFlyerBody(t *testing.T) {
 }
 
 func TestEnemyDirFollowsPath(t *testing.T) {
-	l := NewLevel(maps[0].Path)
+	l := NewLevel(fallbackPath)
 	e := NewEnemy(l, WaveSpec{EnemyHP: 1, EnemySpeed: 4})
 	if e.Dir != (geom.Vec{X: 1}) {
 		t.Fatalf("başlangıç yönü = %v, sağa olmalı", e.Dir)
@@ -777,45 +777,114 @@ func TestMenuButtonsDriveScreens(t *testing.T) {
 
 // Haritaların yolları çizim ve oyun kurallarına uymalı (bkz. maps.go).
 func TestMapPathsAreValid(t *testing.T) {
-	outside := func(c [2]int) bool { return !inBounds(c[0], c[1]) }
 	for _, m := range append(slices.Clone(maps), testMap) {
-		p := m.Path
-		if len(p) < 2 || !outside(p[0]) || !outside(p[len(p)-1]) {
-			t.Errorf("%s: yol harita dışından girip harita dışına çıkmalı", m.Name)
-		}
-		// Yolu karo karo aç; her parça yatay/dikey ve en az 2 karo olmalı.
-		var tiles [][2]int
-		for i := 0; i+1 < len(p); i++ {
-			a, b := p[i], p[i+1]
-			if a[0] != b[0] && a[1] != b[1] {
-				t.Errorf("%s: %v -> %v çapraz", m.Name, a, b)
-				continue
-			}
-			if n := abs(b[0]-a[0]) + abs(b[1]-a[1]); n < 2 {
-				t.Errorf("%s: %v -> %v çok kısa, köşe yayı sığmaz", m.Name, a, b)
-			}
-			dx, dy := sign(b[0]-a[0]), sign(b[1]-a[1])
-			for c := a; c != b; c = [2]int{c[0] + dx, c[1] + dy} {
-				tiles = append(tiles, c)
-			}
-		}
-		// Yolda birbirinden uzak (3+ adım) iki karo yan yana olmamalı:
-		// olursa kollar birleşir ya da yol kendini keser.
-		for i := range tiles {
-			for j := i + 3; j < len(tiles); j++ {
-				a, b := tiles[i], tiles[j]
-				if abs(a[0]-b[0])+abs(a[1]-b[1]) < 2 {
-					t.Errorf("%s: %v ile %v arasında çim kalmıyor", m.Name, a, b)
-				}
-			}
-		}
+		checkPath(t, m.Name, m.Corners())
 		if m.Waves < 1 || m.StartMoney < TowerArrow.BuildCost() || m.HPScale <= 0 {
 			t.Errorf("%s: dalga/altın/zorluk değerleri geçersiz", m.Name)
 		}
 	}
 }
 
-func abs(v int) int { return max(v, -v) }
+// checkPath, yolun maps.go'daki kurallara uyduğunu denetler.
+func checkPath(t *testing.T, name string, p [][2]int) {
+	t.Helper()
+	outside := func(c [2]int) bool { return !inBounds(c[0], c[1]) }
+	if len(p) < 2 || !outside(p[0]) || !outside(p[len(p)-1]) {
+		t.Errorf("%s: yol harita dışından girip harita dışına çıkmalı", name)
+		return
+	}
+	// Yolu karo karo aç; her parça yatay/dikey ve en az 2 karo olmalı.
+	var tiles [][2]int
+	for i := 0; i+1 < len(p); i++ {
+		a, b := p[i], p[i+1]
+		if a[0] != b[0] && a[1] != b[1] {
+			t.Errorf("%s: %v -> %v çapraz", name, a, b)
+			continue
+		}
+		if n := abs(b[0]-a[0]) + abs(b[1]-a[1]); n < 2 {
+			t.Errorf("%s: %v -> %v çok kısa, köşe yayı sığmaz", name, a, b)
+		}
+		dx, dy := sign(b[0]-a[0]), sign(b[1]-a[1])
+		for c := a; c != b; c = [2]int{c[0] + dx, c[1] + dy} {
+			tiles = append(tiles, c)
+		}
+	}
+	// Yolda birbirinden uzak (3+ adım) iki karo yan yana olmamalı:
+	// olursa kollar birleşir ya da yol kendini keser.
+	for i := range tiles {
+		for j := i + 3; j < len(tiles); j++ {
+			a, b := tiles[i], tiles[j]
+			if abs(a[0]-b[0])+abs(a[1]-b[1]) < 2 {
+				t.Errorf("%s: %v ile %v arasında çim kalmıyor", name, a, b)
+				return
+			}
+		}
+	}
+}
+
+// Üretilen her yol kurallara uymalı, makul uzunlukta olmalı ve yedek
+// yola düşmemeli (düşüyorsa üretici bir şeyi gözden kaçırıyor).
+func TestGeneratedPathsAreValid(t *testing.T) {
+	for seed := uint64(1); seed <= 2000; seed++ {
+		p := GeneratePath(seed)
+		name := fmt.Sprintf("seed %d", seed)
+		checkPath(t, name, p)
+		if slices.Equal(p, fallbackPath) {
+			t.Errorf("%s: yedek yola düştü", name)
+		}
+		if n := pathTiles(p); n < pathMinTiles || n > pathMaxTiles {
+			t.Errorf("%s: yol %d karo", name, n)
+		}
+		if turns := len(p) - 2; turns < pathMinTurns || turns > pathMaxTurns {
+			t.Errorf("%s: %d dönüş", name, turns)
+		}
+		if p[0][1] == GridH {
+			t.Errorf("%s: yol alttan (panelin altından) girmemeli", name)
+		}
+		if t.Failed() {
+			return
+		}
+	}
+}
+
+// Aynı tohum hep aynı yolu verir; farklı tohumlar çoğunlukla farklı yollar.
+func TestGeneratePathIsDeterministic(t *testing.T) {
+	if !slices.Equal(GeneratePath(42), GeneratePath(42)) {
+		t.Fatal("aynı tohum farklı yol verdi")
+	}
+	seen := map[string]bool{}
+	for seed := uint64(1); seed <= 200; seed++ {
+		seen[fmt.Sprint(GeneratePath(seed))] = true
+	}
+	if len(seen) < 195 {
+		t.Fatalf("200 tohumdan sadece %d farklı yol çıktı", len(seen))
+	}
+}
+
+// Bölümlerin tohumları açıklamalarına göre seçildi: değişirse oyuncunun
+// kazandığı harita da değişir. Bu test, tohum ya da üretici değişince
+// açıklamaların hâlâ doğru olduğunu hatırlatır.
+func TestChapterPathsMatchDescriptions(t *testing.T) {
+	byID := map[string][][2]int{}
+	longest := ""
+	for _, m := range maps {
+		byID[m.ID] = m.Corners()
+		if longest == "" || pathTiles(byID[m.ID]) > pathTiles(byID[longest]) {
+			longest = m.ID
+		}
+	}
+	if longest != "vadi" {
+		t.Errorf("en uzun yol Yılan Vadisi'nin olmalı, %s'in", longest)
+	}
+	for _, id := range []string{"sonbahar", "buzul"} {
+		if byID[id][0][1] != -1 {
+			t.Errorf("%s: yol kuzeyden (üstten) girmeli", id)
+		}
+	}
+	if n := pathTiles(byID["volkan"]); n > 45 {
+		t.Errorf("Volkan Ağzı'nın yolu kısa olmalı (%d karo)", n)
+	}
+}
 
 // Açıklama kartın genişliğine sığmalı.
 func TestMapDescriptionsFitCard(t *testing.T) {
@@ -1097,7 +1166,7 @@ func TestShockPulseDamagesAndSlowsEveryoneInRange(t *testing.T) {
 }
 
 func TestSlowReducesSpeedThenWearsOff(t *testing.T) {
-	l := NewLevel(maps[0].Path)
+	l := NewLevel(fallbackPath)
 	e := NewEnemy(l, WaveSpec{EnemyHP: 10, EnemySpeed: 2})
 	e.Slow(0.5, 3)
 	before := e.Progress()
@@ -1295,7 +1364,7 @@ func TestBallistaBoltStopsAtItsReach(t *testing.T) {
 	}
 }
 
-func testLevel() *Level { return NewLevel(maps[0].Path) }
+func testLevel() *Level { return NewLevel(fallbackPath) }
 
 func TestTestModeGivesUnlimitedGoldAndOpensMaps(t *testing.T) {
 	g := New(nil)
@@ -2088,5 +2157,162 @@ func TestConstructionWaitsForWave(t *testing.T) {
 	}
 	if !tw.Upgrading() || tw.Level != 0 {
 		t.Fatalf("dalga yokken yükseltme ilerledi (seviye %d)", tw.Level)
+	}
+}
+
+// pressLabel, ekrandaki label yazılı düğmeye basar.
+func pressLabel(t *testing.T, g *Game, label string) {
+	t.Helper()
+	for _, b := range g.buttons() {
+		if b.label == label {
+			if !b.enabled {
+				t.Fatalf("%q düğmesi kapalı", label)
+			}
+			b.action()
+			return
+		}
+	}
+	t.Fatalf("ekran %d: %q düğmesi yok", g.screen, label)
+}
+
+// Seed haritası baştan sona: seç, oyna, kazan, sıradaki seed'e geç.
+func TestSeedMapFlow(t *testing.T) {
+	g := New(nil)
+	g.screen = screenMapSelect
+	pressLabel(t, g, "Seed Haritası [S]")
+	if g.screen != screenSeedSelect || g.sys.seedPick != 1 {
+		t.Fatalf("ekran = %d, seed = %d", g.screen, g.sys.seedPick)
+	}
+	pressLabel(t, g, ">")
+	pressLabel(t, g, ">")
+	pressLabel(t, g, "<")
+	pressLabel(t, g, "Oyna [Enter]")
+	want := seedMap(2)
+	if g.screen != screenPlaying || g.mapIndex != seedMapIndex || g.mapDef().ID != want.ID ||
+		g.money != want.StartMoney || !slices.Equal(g.level.Waypoints, want.Level().Waypoints) {
+		t.Fatalf("seed 2 oynanmalı: ekran %d, harita %q", g.screen, g.mapDef().ID)
+	}
+
+	g.lives = 7
+	g.wave = want.Waves - 1
+	g.startWave()
+	g.toSpawn = 0
+	g.step()
+	if g.screen != screenVictory || g.progress.Best["seed-2"] != 7 {
+		t.Fatalf("zafer kaydedilmeli: ekran %d, %v", g.screen, g.progress.Best)
+	}
+	pressLabel(t, g, "Sonraki Seed")
+	if g.screen != screenPlaying || g.mapDef().Seed != 3 || g.sys.seedPick != 3 {
+		t.Fatalf("Sonraki Seed 3. tohumu açmalı, açılan %d", g.mapDef().Seed)
+	}
+	g.lives = 0
+	g.step()
+	pressLabel(t, g, "Haritalar")
+	if g.screen != screenSeedSelect {
+		t.Fatal("seed haritasından Haritalar seed seçimine dönmeli")
+	}
+	pressLabel(t, g, "Geri")
+	if g.screen != screenMapSelect {
+		t.Fatal("Geri harita seçimine dönmeli")
+	}
+}
+
+// Seed 1'den aşağı inilmez.
+func TestSeedPickStopsAtOne(t *testing.T) {
+	g := New(nil)
+	g.screen = screenSeedSelect
+	for _, b := range g.buttons() {
+		if b.label == "<" && b.enabled {
+			t.Fatal("seed 1'de önceki düğmesi kapalı olmalı")
+		}
+	}
+	g.changeSeed(-5)
+	if g.sys.seedPick != 1 {
+		t.Fatalf("seed = %d", g.sys.seedPick)
+	}
+}
+
+// Yeniden başlamak, seçim ekranında başka seed seçilmiş olsa da oynanan
+// haritayı açar.
+func TestRestartKeepsPlayedSeed(t *testing.T) {
+	g := New(nil)
+	g.sys.seedPick = 9
+	g.loadMap(seedMapIndex)
+	g.sys.seedPick = 10
+	g.restart()
+	if g.mapDef().Seed != 9 {
+		t.Fatalf("yeniden başlayınca seed %d açıldı", g.mapDef().Seed)
+	}
+}
+
+// Seed haritası tanımı tohumdan şaşmaz biçimde çıkar ve her kademe/tema görülür.
+func TestSeedMapsAreStableAndVaried(t *testing.T) {
+	a, b := seedMap(77), seedMap(77)
+	if a.ID != "seed-77" || a.Name != b.Name || a.HPScale != b.HPScale || a.Boss != b.Boss {
+		t.Fatalf("seed 77 iki kez farklı çıktı: %+v / %+v", a, b)
+	}
+	diffs, bosses := map[string]bool{}, map[EnemyKind]bool{}
+	for seed := uint64(1); seed <= 100; seed++ {
+		m := seedMap(seed)
+		diffs[m.Difficulty()] = true
+		bosses[m.Boss] = true
+		if _, ok := m.FinalBoss(); !ok {
+			t.Fatalf("%s: bölüm sonu bossu yok", m.Name)
+		}
+	}
+	if len(diffs) != len(seedTiers) || len(bosses) != len(biomes) {
+		t.Fatalf("ilk 100 seed'de %d zorluk, %d boss var", len(diffs), len(bosses))
+	}
+}
+
+// Seed ekranı ekrana sığar, düğmeler üst üste binmez ve önizlemeye taşmaz;
+// büyük seed numaralı adlar bilgi sütununa sığar.
+func TestSeedSelectLayout(t *testing.T) {
+	g := New(nil)
+	g.screen = screenSeedSelect
+	g.sys.seedPick = 2
+	screen := image.Rect(0, 0, ScreenWidth, ScreenHeight)
+	preview := image.Rect(seedLeft, seedTop, seedLeft+seedPreviewW, seedTop+seedPreviewH)
+	bs := g.buttons()
+	for i, b := range bs {
+		if !b.rect.In(screen) || b.rect.Overlaps(preview) {
+			t.Errorf("%q yerinde değil: %v", b.label, b.rect)
+		}
+		for _, o := range bs[i+1:] {
+			if b.rect.Overlaps(o.rect) {
+				t.Errorf("%q ile %q üst üste", b.label, o.label)
+			}
+		}
+	}
+	for _, s := range []string{seedMap(999_999).Name, "Kazanıldı (en iyi 20 can)", "Yol: 70 karo"} {
+		if w, _ := text.Measure(s, uiFace, 0); seedInfoX+w*textBody > ScreenWidth-panelPad {
+			t.Errorf("%q ekrandan taşıyor", s)
+		}
+	}
+}
+
+// Giriş/çıkış okları ve yazıları her haritada yolun üstünde, harita
+// içinde durur; yönler düşmanın gerçek yürüyüşüyle aynıdır.
+func TestPathGatesSitOnPath(t *testing.T) {
+	onPath := func(l *Level, p geom.Vec) bool {
+		return l.IsPath(int(p.X)/TileSize, int(p.Y)/TileSize)
+	}
+	defs := append(slices.Clone(maps), testMap)
+	for seed := uint64(1); seed <= 300; seed++ {
+		defs = append(defs, seedMap(seed))
+	}
+	for _, m := range defs {
+		l := m.Level()
+		entry, exit := pathGates(l)
+		for _, p := range []geom.Vec{entry.pos, exit.pos,
+			entry.pos.Add(entry.dir.Scale(TileSize)), exit.pos.Sub(exit.dir.Scale(TileSize))} {
+			if !onPath(l, p) {
+				t.Fatalf("%s: işaret %v yolda değil", m.Name, p)
+			}
+		}
+		e := NewEnemy(l, WaveSpec{EnemyHP: 1, EnemySpeed: 1})
+		if e.Dir.Sub(entry.dir).Len() > 0.01 {
+			t.Fatalf("%s: giriş oku %v, düşman %v yönüne yürüyor", m.Name, entry.dir, e.Dir)
+		}
 	}
 }

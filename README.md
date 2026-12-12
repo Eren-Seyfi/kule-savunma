@@ -4,7 +4,8 @@
 
 - **12 kule:** Okçu, Mancınık, Şimşek, Büyücü, Füze, Şok, Zehir, Balista, Buz, Nişancı, Totem ve Maden. Kulelerin her biri üç seviyeye yükseltilebilir.
 - **Çok sayıda düşman:** yer ve hava düşmanlarının yanında zırhlı, hızlı, şifacı, bölünen, kalkanlı ve hayalet düşmanlar var. Her 5. dalgada bir boss gelir; her haritanın son dalgasında da o haritaya özgü, dev ve parlayan bir bölüm sonu bossu bekler.
-- **6 harita:** Yeşil Çayır, Yılan Vadisi, Sonbahar Ormanı, Kayalık Geçit, Buzul Tepeleri ve Volkan Ağzı. Bir haritayı bitirince sıradaki açılır.
+- **6 bölüm:** Yeşil Çayır, Yılan Vadisi, Sonbahar Ormanı, Kayalık Geçit, Buzul Tepeleri ve Volkan Ağzı. Bir bölümü bitirince sıradaki açılır.
+- **Sınırsız seed haritası:** haritalar bir sayıdan (seed) üretilir. Harita seçme ekranındaki **Seed Haritası** düğmesiyle seed'ler arasında gezinip istediğini oynayabilirsin. Aynı seed her zaman aynı yolu, temayı, bossu ve zorluğu verir; arkadaşına seed numarasını söylemen yeter.
 - **Kodla üretilen ses:** müzik ve efektlerin hepsi programın içinde sentezlenir, oyunda tek bir ses dosyası yok.
 - **Tek dosya:** görseller programın içine gömülüdür. Derlenen program başka hiçbir dosyaya ihtiyaç duymadan çalışır.
 
@@ -106,6 +107,10 @@ Test modunda altın sınırsızdır, bütün haritalar açıktır ve ilerleme ka
 | `Z` / `X` | Oyunu yavaşlatır / hızlandırır (0,5×, 1×, 2×, 3×) |
 | Sağ tık / `Esc` | Seçimi iptal eder; seçim yoksa oyunu duraklatır |
 | `F11` | Tam ekranı açar/kapatır |
+| `S` (harita seçme ekranı) | Seed haritası ekranını açar |
+| `←` / `→` (seed ekranı) | Önceki / sonraki seed |
+
+Haritada kırmızı oklar düşmanların girdiği yeri, sarı oklar kaçtıkları (ve can götürdükleri) yeri gösterir; dalgalar arasında yanlarında **GİRİŞ** ve **ÇIKIŞ** yazar.
 
 Dalgalar kendiliğinden de başlar: haritaya girince 30 saniyelik, iki dalga arasında 15 saniyelik bir geri sayım vardır. Dalgalar arasında verilen kurma ve yükseltme emirleri, dalga başlayınca işlemeye başlar.
 

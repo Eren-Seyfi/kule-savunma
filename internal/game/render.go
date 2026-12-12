@@ -121,6 +121,7 @@ func (g *Game) drawWorld(screen *ebiten.Image) {
 		}
 	}
 	g.drawRanges(screen)
+	g.drawGateLabels(screen)
 }
 
 // drawSorted, kuleleri ve yerdeki düşmanları yukarıdan aşağıya (Y'ye
@@ -194,6 +195,7 @@ func (g *Game) renderMap(l *Level, th Theme) *ebiten.Image {
 	g.drawGround(img, th)
 
 	g.drawPath(img, l.Waypoints)
+	drawGateArrows(img, l)
 	for _, d := range l.Decor {
 		t := decorTiles[d.Kind][d.Variant%len(decorTiles[d.Kind])]
 		// İki ağaç karosunun sol sütunu, karo setindeki komşu çimden kalma
