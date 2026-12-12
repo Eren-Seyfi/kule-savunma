@@ -106,6 +106,9 @@ func (g *Game) drawWorld(screen *ebiten.Image) {
 		}
 	}
 	g.drawSorted(screen)
+	for _, t := range g.towers {
+		drawTowerLife(screen, t)
+	}
 	// Uçanlar havada: kulelerin ve yerdekilerin üstünde çizilir.
 	for _, e := range g.enemies {
 		if e.Flying() {
@@ -267,10 +270,10 @@ func (g *Game) hoverOnMap() bool {
 }
 
 // ghostTower, kurma menüsünde üstüne gelinen kulenin, menünün açıldığı
-// karoda yarı saydam önizlemesi.
+// karoda yarı saydam önizlemesi. Kilitli kule önizlenmez: kurulamaz.
 func (g *Game) ghostTower() *Tower {
 	kind, ok := g.hoveredBuildKind()
-	if !ok {
+	if !ok || !g.canUseTower(kind) {
 		return nil
 	}
 	return NewTower(kind, g.menuTX, g.menuTY)
@@ -627,6 +630,30 @@ func drawHPBar(screen *ebiten.Image, e *Enemy) {
 		fill = colHPSlow // yavaşlatılanın can çubuğu buz mavisi
 	}
 	vector.FillRect(screen, x, y, w*float32(e.HP/e.MaxHP), h, fill, false)
+}
+
+// drawTowerLife, yıpranmış kulenin karosunun altına can çubuğu çizer
+// (sapasağlam kulede çizilmez, harita kalabalıklaşmasın).
+func drawTowerLife(screen *ebiten.Image, t *Tower) {
+	if t.Life() >= 1 {
+		return
+	}
+	const w, h = 40, 4
+	x, y := float32(t.Pos.X)-w/2, float32(t.Pos.Y)+TileSize/2-h-4
+	vector.FillRect(screen, x-1, y-1, w+2, h+2, colHPBorder, false)
+	vector.FillRect(screen, x, y, w, h, colHPBack, false)
+	vector.FillRect(screen, x, y, w*float32(t.Life()), h, lifeColor(t.Life()), false)
+}
+
+// lifeColor, kule canının rengi: yeşil, sarı, kırmızı.
+func lifeColor(life float64) color.Color {
+	switch {
+	case life > 0.5:
+		return colHP
+	case life > 0.25:
+		return colGold
+	}
+	return colWarn
 }
 
 func (g *Game) drawProjectile(screen *ebiten.Image, p *Projectile) {

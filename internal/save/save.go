@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // version, dosya biçiminin sürümü. Biçim değişirse artırılır ve Load
@@ -23,6 +24,13 @@ type Progress struct {
 	Version int `json:"version"`
 	// Best: kazanılan harita kimliği -> o haritayı bitirirken kalan en çok can.
 	Best map[string]int `json:"best"`
+
+	// Gems: zaferlerde kazanılan, mağazada harcanan oyun dışı para.
+	Gems int `json:"gems"`
+	// Towers: mağazadan açılan kulelerin kalıcı kimlikleri. nil, mağazadan
+	// önceki bir sürümün kaydı demektir (oyun bunu bir kez dönüştürür);
+	// boş liste ise "henüz bir şey alınmadı".
+	Towers []string `json:"towers"`
 
 	Settings Settings `json:"settings"`
 }
@@ -65,6 +73,20 @@ func New() Progress {
 func (p Progress) Cleared(mapID string) bool {
 	_, ok := p.Best[mapID]
 	return ok
+}
+
+// Owns, kimliği verilen kule mağazadan açılmış mı?
+func (p Progress) Owns(tower string) bool { return slices.Contains(p.Towers, tower) }
+
+// Buy, kuleyi price elmasa açar. Elmas yetmiyorsa ya da kule zaten
+// açıksa false döner ve hiçbir şey değişmez.
+func (p *Progress) Buy(tower string, price int) bool {
+	if p.Owns(tower) || p.Gems < price {
+		return false
+	}
+	p.Gems -= price
+	p.Towers = append(p.Towers, tower)
+	return true
 }
 
 // Record, kazanılan bir oyunu işler. İlk zafer ya da daha çok canla
@@ -112,6 +134,7 @@ func Load(path string) (Progress, error) {
 		p.Best = map[string]int{}
 	}
 	p.Settings.clamp()
+	p.Gems = max(p.Gems, 0)
 	p.Version = version
 	return p, nil
 }

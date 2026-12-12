@@ -98,6 +98,12 @@ type TowerSpec struct {
 	AimsProjectile bool       // mermi uçuş yönüne döner (ok, füze)
 	Target         targetMode // menzildekilerden kimi seçer
 
+	// Key, kulenin kayıt dosyasındaki kalıcı kimliği: sonradan DEĞİŞTİRME.
+	Key string
+	// Price, kulenin gelişim ağacında açılma bedeli (elmas). 0 = baştan
+	// açık. Seviyelerin bedeli bundan türetilir (bkz. levelPrice).
+	Price int
+
 	// Görünüş: hangi kulenin görsel seti, hangi renkle. Paketteki sekiz
 	// set de kullanıldığı için yeni kuleler bir seti boyayarak kullanır.
 	Look       TowerKind
@@ -111,6 +117,7 @@ type TowerSpec struct {
 // eksik/fazla eleman sayısını yakalar. Mesafeler karo cinsinden yazılır.
 var towerSpecs = [towerKindCount]TowerSpec{
 	TowerArrow: {
+		Key: "arrow", Price: 0,
 		Look: TowerArrow,
 		Name: "Okçu", Desc: "Hızlı atış, yer + hava",
 		Hits: hitBoth, BulletSpeed: 11 * tilesPerSec, AimsWeapon: true, AimsProjectile: true,
@@ -121,6 +128,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerCannon: {
+		Key: "cannon", Price: 40,
 		Look: TowerCannon,
 		Name: "Mancınık", Desc: "Alan hasarı, sadece yer",
 		Hits: hitGround, BulletSpeed: 6.5 * tilesPerSec, AimsWeapon: true,
@@ -131,6 +139,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerTesla: {
+		Key: "tesla", Price: 70,
 		Look: TowerTesla,
 		Name: "Şimşek", Desc: "Zincirleme seker, yer + hava",
 		Attack: attackChain, Hits: hitBoth,
@@ -141,6 +150,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerMage: {
+		Key: "mage", Price: 90,
 		Look: TowerMage,
 		Name: "Büyücü", Desc: "Çok uzun menzil, ağır vuruş",
 		Hits: hitBoth, BulletSpeed: 10 * tilesPerSec,
@@ -151,6 +161,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerMissile: {
+		Key: "missile", Price: 40,
 		Look: TowerMissile,
 		Name: "Füze", Desc: "Sadece hava, alan hasarı",
 		Hits: hitAir, BulletSpeed: 8 * tilesPerSec, AimsWeapon: true, AimsProjectile: true,
@@ -161,6 +172,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerShock: {
+		Key: "shock", Price: 50,
 		Look: TowerShock,
 		Name: "Şok", Desc: "Çevresini yavaşlatır",
 		Attack: attackPulse, Hits: hitBoth,
@@ -171,6 +183,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerPoison: {
+		Key: "poison", Price: 70,
 		Look: TowerPoison,
 		Name: "Zehir", Desc: "Alanı zehirler, zırhı deler",
 		Hits: hitBoth, BulletSpeed: 6 * tilesPerSec, AimsWeapon: true,
@@ -182,6 +195,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerBallista: {
+		Key: "ballista", Price: 90,
 		Look: TowerBallista,
 		Name: "Balista", Desc: "Sıradaki düşmanları deler",
 		Attack: attackPierce, Hits: hitBoth, BulletSpeed: 14 * tilesPerSec,
@@ -193,6 +207,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerIce: {
+		Key: "ice", Price: 80,
 		Look: TowerMage, Tint: [3]float32{0.9, 1.2, 1.5},
 		Name: "Buz", Desc: "Vurduğunu dondurur",
 		Hits: hitBoth, BulletSpeed: 9 * tilesPerSec,
@@ -203,6 +218,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerSniper: {
+		Key: "sniper", Price: 120,
 		Look: TowerArrow, Tint: [3]float32{0.55, 0.6, 0.8},
 		Name: "Nişancı", Desc: "En güçlüyü vurur, çok uzak",
 		Hits: hitBoth, BulletSpeed: 20 * tilesPerSec, AimsWeapon: true, AimsProjectile: true,
@@ -214,6 +230,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerTotem: {
+		Key: "totem", Price: 100,
 		Look: TowerTesla, Tint: [3]float32{1.35, 1.1, 0.45},
 		Name: "Totem", Desc: "Yakın kulelerin hasarı artar",
 		Attack: attackNone,
@@ -224,6 +241,7 @@ var towerSpecs = [towerKindCount]TowerSpec{
 		},
 	},
 	TowerMine: {
+		Key: "mine", Price: 60,
 		Look: TowerPoison, Tint: [3]float32{1.4, 1.15, 0.45},
 		Name: "Maden", Desc: "Her dalga sonunda altın",
 		Attack: attackNone,
@@ -271,6 +289,8 @@ type Tower struct {
 	// etmez. upgrading ise iş bitince Level bir artar.
 	work, workTotal int
 	upgrading       bool
+
+	life float64 // kulenin canı: 1 = sapasağlam, 0 = yıkılır
 }
 
 // NewTower, (tx, ty) karesine yukarı bakan, hazır I. seviye bir kule
@@ -281,8 +301,31 @@ func NewTower(kind TowerKind, tx, ty int) *Tower {
 		Angle:    -math.Pi / 2,
 		FireAge:  fireAnimTicks, // animasyon "bitmiş" başlasın
 		Invested: kind.BuildCost(),
+		life:     1,
 	}
 }
+
+// Life, kulenin canı (0..1).
+func (t *Tower) Life() float64 { return t.life }
+
+// Wear, kuleyi bir tick yıpratır. Kurulan ya da yükseltilen kule
+// yıpranmaz (iskelede bekler). Kule yıkılacaksa true döner.
+func (t *Tower) Wear() bool {
+	if t.Busy() {
+		return false
+	}
+	t.life = max(0, t.life-1.0/towerLifeTicks)
+	return t.life == 0
+}
+
+// RepairCost, canı doldurmanın bedeli (can tamsa 0). Yukarı yuvarlanır:
+// en ufak çizik de en az 1 altın.
+func (t *Tower) RepairCost() int {
+	return int(math.Ceil(float64(t.Invested) * (1 - t.life) * repairRate))
+}
+
+// Repair, kulenin canını doldurur. Parayı çağıran düşer.
+func (t *Tower) Repair() { t.life = 1 }
 
 // StartConstruction, kuleyi inşaat hâline sokar: workTicks[0] sonra hazır olur.
 func (t *Tower) StartConstruction() { t.startWork(workTicks[0], false) }
@@ -354,7 +397,9 @@ func (t *Tower) SellValue() int {
 	if t.Busy() && !t.upgrading {
 		return t.Invested
 	}
-	return int(math.Round(float64(t.Invested) * sellRefund))
+	// Yıpranmış kule daha az eder: yoksa onarmak yerine satıp yeniden
+	// kurmak hep daha kârlı olurdu.
+	return int(math.Round(float64(t.Invested) * sellRefund * t.life))
 }
 
 // WeaponPos, silahın (ve merminin çıktığı noktanın) dünya konumu.
@@ -415,6 +460,7 @@ func (t *Tower) updateWork() []*Effect {
 	if t.upgrading {
 		t.Level++
 		t.upgrading = false
+		t.life = 1 // yükseltme kuleyi yeniler
 	}
 	t.cooldown, t.FireAge = 0, fireAnimTicks
 	return []*Effect{{Style: effectPoof, Pos: t.Pos, Kind: t.Kind, Level: t.Level, Life: poofTicks}}

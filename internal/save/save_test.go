@@ -109,3 +109,36 @@ func TestSettingsRoundTripAndClamp(t *testing.T) {
 		t.Fatalf("düzeyler 0..100'e çekilmeli, eksikler varsayılan kalmalı: %+v", got.Settings)
 	}
 }
+
+func TestBuyTowers(t *testing.T) {
+	p := New()
+	p.Gems = 50
+	if !p.Buy("cannon", 40) || !p.Owns("cannon") || p.Gems != 10 {
+		t.Fatalf("satın alınmalı: %+v", p)
+	}
+	if p.Buy("cannon", 0) || p.Buy("sniper", 120) || p.Owns("sniper") || p.Gems != 10 {
+		t.Fatalf("açık ya da pahalı kule alınmamalı: %+v", p)
+	}
+}
+
+// Mağazadan önceki kayıtta towers alanı yoktur: nil okunmalı ki oyun
+// bunu tanıyıp dönüştürebilsin. Satın alınanlar ve elmas kaydedilip okunur.
+func TestShopFieldsRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"best":{"cayir":20},"gems":-5}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old, err := Load(path)
+	if err != nil || old.Towers != nil || old.Gems != 0 {
+		t.Fatalf("eski kayıt: %+v, %v", old, err)
+	}
+	p := New()
+	p.Towers, p.Gems = []string{"ice"}, 33
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil || !got.Owns("ice") || got.Gems != 33 || got.Towers == nil {
+		t.Fatalf("okunan: %+v, %v", got, err)
+	}
+}

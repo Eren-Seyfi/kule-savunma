@@ -32,15 +32,22 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	case screenMapSelect:
 		vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
 		drawText(dst, "Harita Seç", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
+		drawGemCount(dst, g.progress.Gems, ScreenWidth-24, 52, text.AlignEnd)
 	case screenSeedSelect:
 		g.drawSeedSelect(dst)
+	case screenShop:
+		g.drawShop(dst)
 	case screenPaused:
 		g.drawMenu(dst, "Duraklatıldı",
 			fmt.Sprintf("%s - Dalga %d/%d", g.mapDef().Name, g.wave, g.mapDef().Waves), nil)
 	case screenGameOver:
 		g.drawMenu(dst, "Oyun Bitti", fmt.Sprintf("%d. dalgaya kadar dayandın", g.wave), nil)
 	case screenVictory:
-		g.drawMenu(dst, "Zafer!", fmt.Sprintf("%s kazanıldı, %d can kaldı", g.mapDef().Name, g.lives), nil)
+		sub := fmt.Sprintf("%s kazanıldı, %d can kaldı", g.mapDef().Name, g.lives)
+		if g.wonGems > 0 {
+			sub += fmt.Sprintf("  +%d elmas", g.wonGems)
+		}
+		g.drawMenu(dst, "Zafer!", sub, nil)
 	}
 	if g.screen == screenPlaying {
 		g.drawBossBar(dst)
@@ -110,6 +117,8 @@ var helpLines = []string{
 	"Kalkanlı ilk vuruşları savar: hızlı kuleler iyi gelir.",
 	"Hayalet ara ara görünmez; alev ruhu yavaşlamaz, donmaz.",
 	"Ağaç ve kayaların üstüne kule kurulamaz.",
+	"Kuleler dalgada yıpranır: [R] onar ya da yükselt.",
+	"Zaferde elmas: gelişim ağacında kule ve seviye açılır.",
 	"Kırmızı oklar: düşmanın girişi. Sarı oklar: çıkışı.",
 	"F11: tam ekran",
 }
@@ -262,7 +271,10 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 	case g.selected != nil:
 		// Alt kısımda Yükselt/Sat düğmeleri var: iki satır.
 		t := g.selected
-		drawText(dst, fmt.Sprintf("%s  Seviye %s", t.Kind.Spec().Name, roman(t.Level+1)), x, row(0), textBody, colGold, text.AlignStart)
+		head := fmt.Sprintf("%s  Seviye %s  ", t.Kind.Spec().Name, roman(t.Level+1))
+		drawText(dst, head, x, row(0), textBody, colGold, text.AlignStart)
+		hw, _ := text.Measure(head, uiFace, 0)
+		drawText(dst, fmt.Sprintf("%%%.0f", t.Life()*100), x+hw*textBody, row(0), textBody, lifeColor(t.Life()), text.AlignStart)
 		switch {
 		case t.Busy() && !g.buildingWorks():
 			what := "kurulacak"
@@ -281,6 +293,11 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 		default:
 			drawText(dst, statLine(t.Kind, t.Level), x, row(1), textBody, colText, text.AlignStart)
 		}
+	case hovering && !g.canUseTower(hover):
+		spec := hover.Spec()
+		drawText(dst, spec.Name+"  (kilitli)", x, row(0), textBody, colDim, text.AlignStart)
+		drawText(dst, spec.Desc, x, row(1), textBody, colText, text.AlignStart)
+		drawText(dst, fmt.Sprintf("Gelişim ağacında: %d elmas", spec.Price), x, row(2), textBody, colGem, text.AlignStart)
 	case hovering:
 		spec := hover.Spec()
 		drawText(dst, fmt.Sprintf("%s  %d altın", spec.Name, hover.BuildCost()), x, row(0), textBody, colGold, text.AlignStart)
@@ -331,9 +348,12 @@ func roman(n int) string {
 // drawTowerIcon, kule düğmesinin solundaki küçük kule resmi.
 // drawBuildButton, kurma düğmesinin içi: üstte kulenin küçük resmi,
 // sol üstte tuşu, altta bedeli.
-func (g *Game) drawBuildButton(dst *ebiten.Image, kind TowerKind, r image.Rectangle, enabled bool) {
+func (g *Game) drawBuildButton(dst *ebiten.Image, kind TowerKind, r image.Rectangle, enabled, locked bool) {
 	alpha := float32(1)
-	if !enabled {
+	switch {
+	case locked:
+		alpha = 0.2
+	case !enabled:
 		alpha = 0.4
 	}
 	g.drawTowerIcon(dst, kind, image.Pt(r.Min.X+r.Dx()/2, r.Min.Y+4), alpha)
@@ -343,6 +363,13 @@ func (g *Game) drawBuildButton(dst *ebiten.Image, kind TowerKind, r image.Rectan
 		fg, cost = colDim, colDim
 	}
 	drawText(dst, towerHotkeys[kind].label, float64(r.Min.X+5), float64(r.Min.Y+3), 1, fg, text.AlignStart)
+	if locked {
+		// Kilitli kule: altın yerine gelişim ağacındaki elmas bedeli.
+		cx, y := float32(r.Min.X+r.Dx()/2), float32(r.Max.Y-lineH-3)
+		drawGem(dst, cx-22, y+lineH/2, 6)
+		drawText(dst, fmt.Sprint(kind.Spec().Price), float64(cx+6), float64(y), textBody, colGem, text.AlignCenter)
+		return
+	}
 	drawText(dst, fmt.Sprint(kind.BuildCost()), float64(r.Min.X+r.Dx()/2), float64(r.Max.Y-lineH-3),
 		textBody, cost, text.AlignCenter)
 }

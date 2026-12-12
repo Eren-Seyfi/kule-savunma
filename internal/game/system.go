@@ -26,6 +26,7 @@ type session struct {
 	world    *ebiten.Image // sarsılan dünyanın çizildiği ara katman
 
 	settingsBack Screen // ayarlardan dönülecek ekran
+	shopBack     Screen // gelişim ağacından dönülecek ekran
 
 	// Oyun hızı: gameSpeeds içindeki sıra ve biriken kesirli adım.
 	// Haritalar arasında korunur.

@@ -105,11 +105,24 @@ func TestCannonSplashDamage(t *testing.T) {
 
 // playing, süslemesiz haritada oynanmakta olan bir oyun döndürür;
 // testler belirli karelere kule kurabilsin diye.
+// playing, kule mantığını sınayan testler için oynanan bir oyun. Bütün
+// kuleler ve seviyeler açıktır: ağaç kilitleri kendi testlerinde sınanır.
 func playing() *Game {
 	g := New(nil)
 	g.level = NewLevel(fallbackPath)
 	g.screen = screenPlaying
+	unlockAllTowers(g)
 	return g
+}
+
+// unlockAllTowers, gelişim ağacının bütün düğümlerini açar.
+func unlockAllTowers(g *Game) {
+	g.progress.Towers = []string{}
+	for k := range towerKindCount {
+		for lvl := range maxLevel {
+			g.progress.Towers = append(g.progress.Towers, levelKey(k, lvl))
+		}
+	}
 }
 
 func TestBuildRules(t *testing.T) {
@@ -971,15 +984,16 @@ func TestWinningUnlocksNextMapAndPersists(t *testing.T) {
 	if !g.unlocked(1) || g.unlocked(2) {
 		t.Fatal("1. harita kazanılınca sadece 2. harita açılmalı")
 	}
-	if len(saved) != 1 || saved[0].Best[maps[0].ID] != 12 {
-		t.Fatalf("zafer kaydedilmeli: %+v", saved)
+	// İlk zafer: 3 × 10 dalga × 1 + 12 can = 42 elmas.
+	if len(saved) != 1 || saved[0].Best[maps[0].ID] != 12 || saved[0].Gems != 42 {
+		t.Fatalf("zafer ve elması kaydedilmeli: %+v", saved)
 	}
-	winMap(g, 0, 5) // daha kötü sonuç: diske yazmaya gerek yok
-	if len(saved) != 1 {
-		t.Fatal("rekor kırılmadan kayıt yazılmamalı")
+	winMap(g, 0, 5) // daha kötü sonuç: rekor değil ama elmas geldi, yine yazılır
+	if len(saved) != 2 || saved[1].Best[maps[0].ID] != 12 || saved[1].Gems != 42+(30+5)/2 {
+		t.Fatalf("tekrar zaferi yarım elmas vermeli, rekoru bozmamalı: %+v", saved[1])
 	}
 	winMap(g, 0, 20)
-	if len(saved) != 2 || g.progress.Best[maps[0].ID] != 20 {
+	if len(saved) != 3 || g.progress.Best[maps[0].ID] != 20 {
 		t.Fatal("yeni rekor kaydedilmeli")
 	}
 }
@@ -2124,6 +2138,7 @@ func freeTile(g *Game) (int, int) {
 // başlayınca ilerler.
 func TestConstructionWaitsForWave(t *testing.T) {
 	g := New(nil)
+	unlockAllTowers(g)
 	g.loadMap(0)
 	g.money = 10000
 	tx, ty := freeTile(g)
@@ -2314,5 +2329,361 @@ func TestPathGatesSitOnPath(t *testing.T) {
 		if e.Dir.Sub(entry.dir).Len() > 0.01 {
 			t.Fatalf("%s: giriş oku %v, düşman %v yönüne yürüyor", m.Name, entry.dir, e.Dir)
 		}
+	}
+}
+
+// Yeni oyuncuda sadece Okçu açık: diğerleri kurma menüsünde kapalı ve
+// kurulamaz.
+func TestOnlyArrowIsOpenAtStart(t *testing.T) {
+	g := New(nil)
+	g.level = NewLevel(fallbackPath)
+	g.screen = screenPlaying
+	g.money = 1000
+	for k := range towerKindCount {
+		if g.canUseTower(k) != (k == TowerArrow) {
+			t.Errorf("%s: açık = %v", k.Spec().Name, g.canUseTower(k))
+		}
+	}
+	if g.tryBuild(TowerCannon, 1, 0) || g.message != "Bu kule kilitli: gelişim ağacından aç" {
+		t.Fatalf("kilitli kule kurulmamalı (mesaj %q)", g.message)
+	}
+	g.clickTile(1, 0)
+	for _, b := range g.buildMenuButtons() {
+		if b.enabled != (b.label == TowerArrow.Spec().Name) {
+			t.Errorf("kurma menüsünde %s: açık = %v", b.label, b.enabled)
+		}
+	}
+	if !g.tryBuild(TowerArrow, 1, 0) {
+		t.Fatal("Okçu kurulabilmeli")
+	}
+}
+
+// Test modu ve test haritası gelişim ağacını beklemez.
+func TestTestModeUsesEveryTower(t *testing.T) {
+	g := New(nil)
+	g.SetTestMode(true)
+	if !g.canUseTower(TowerSniper) {
+		t.Fatal("test modunda bütün kuleler kurulabilmeli")
+	}
+	g.SetTestMode(false)
+	g.loadMap(testMapIndex)
+	if !g.canUseTower(TowerSniper) {
+		t.Fatal("test haritasında bütün kuleler kurulabilmeli")
+	}
+}
+
+// Gelişim ağacı: düğümler sırayla açılır, elmas düşer, kayıt yazılır;
+// açık, kilitli ya da pahalı düğüm alınamaz.
+func TestTreeBuysNodesInOrder(t *testing.T) {
+	g := New(nil)
+	var saved []save.Progress
+	g.UseProgress(save.New(), func(p save.Progress) error {
+		saved = append(saved, p)
+		return nil
+	})
+	g.progress.Gems = 100
+	pressLabel(t, g, "Gelişim Ağacı")
+	if g.screen != screenShop {
+		t.Fatal("ana menüdeki Gelişim Ağacı ağacı açmalı")
+	}
+	enabled := func(label string) bool {
+		for _, b := range g.buttons() {
+			if b.label == label {
+				return b.enabled
+			}
+		}
+		t.Fatalf("%q düğümü yok", label)
+		return false
+	}
+	if enabled("Okçu I") || !enabled("Okçu II") || enabled("Okçu III") || enabled("Mancınık II") {
+		t.Fatal("başta: Okçu açık, Okçu II alınabilir, sonrakiler kilitli olmalı")
+	}
+	pressLabel(t, g, "Mancınık I")  // 40
+	pressLabel(t, g, "Mancınık II") // 20
+	if !g.ownsLevel(TowerCannon, 1) || g.progress.Gems != 40 || len(saved) != 2 {
+		t.Fatalf("Mancınık II: açık=%v elmas=%d kayıt=%d", g.ownsLevel(TowerCannon, 1), g.progress.Gems, len(saved))
+	}
+	if !enabled("Mancınık III") || enabled("Nişancı I") {
+		t.Fatal("Mancınık III (40) alınabilmeli, Nişancı I (120) alınamamalı")
+	}
+	pressLabel(t, g, "Geri")
+	if g.screen != screenMenu {
+		t.Fatal("Geri ağacı açan ekrana dönmeli")
+	}
+	g.screen = screenMapSelect
+	pressLabel(t, g, "Gelişim Ağacı [G]")
+	pressLabel(t, g, "Geri")
+	if g.screen != screenMapSelect {
+		t.Fatal("harita seçiminden açılan ağaç oraya dönmeli")
+	}
+}
+
+// Oyunda kule, ağaçta açılmış seviyeden yukarı yükseltilemez.
+func TestUpgradeNeedsTreeLevel(t *testing.T) {
+	g := New(nil)
+	g.level = NewLevel(fallbackPath)
+	g.screen = screenPlaying
+	g.money = 1000
+	tw := builtTower(g, TowerArrow, 1, 0)
+	g.selected = tw
+	for _, b := range g.hudButtons() {
+		if b.rect == func() image.Rectangle { r, _, _ := selectedTowerRects(); return r }() &&
+			(b.enabled || b.label != "Kilitli") {
+			t.Fatalf("kilitli seviyede yükselt düğmesi: %q açık=%v", b.label, b.enabled)
+		}
+	}
+	g.upgradeSelected()
+	if tw.Upgrading() || g.money != 1000 || g.message != "Bu seviye kilitli: gelişim ağacından aç" {
+		t.Fatal("kilitli seviyeye yükseltilmemeli")
+	}
+	g.progress.Towers = []string{levelKey(TowerArrow, 1)}
+	g.upgradeSelected()
+	if !tw.Upgrading() {
+		t.Fatal("açılmış seviyeye yükseltilebilmeli")
+	}
+	g.SetTestMode(true)
+	if !g.canUseLevel(TowerSniper, 2) {
+		t.Fatal("test modunda bütün seviyeler açık olmalı")
+	}
+}
+
+// Fiyatlar: kule bedeli, II yarısı, III tamamı; Okçu'nun seviyeleri de ücretli.
+func TestLevelPrices(t *testing.T) {
+	if levelPrice(TowerArrow, 0) != 0 || levelPrice(TowerArrow, 1) != 20 || levelPrice(TowerArrow, 2) != 40 {
+		t.Fatal("Okçu: bedava, 20, 40 olmalı")
+	}
+	if levelPrice(TowerSniper, 1) != 60 || levelPrice(TowerSniper, 2) != 120 {
+		t.Fatal("Nişancı: II 60, III 120 olmalı")
+	}
+	seen := map[string]bool{}
+	for k := range towerKindCount {
+		for lvl := range maxLevel {
+			if key := levelKey(k, lvl); seen[key] {
+				t.Fatalf("tekrarlı düğüm kimliği %q", key)
+			} else {
+				seen[key] = true
+			}
+		}
+	}
+}
+
+// Zafer elması: ilk zafer tam, tekrarı yarım; test oyunu elmas vermez.
+func TestVictoryGems(t *testing.T) {
+	m := maps[len(maps)-1] // Volkan Ağzı: 3 × 20 × 2,1 = 126
+	if got := victoryGems(m, 20, true); got != 126+20 {
+		t.Fatalf("ilk zafer = %d", got)
+	}
+	if got := victoryGems(m, 20, false); got != (126+20)/2 {
+		t.Fatalf("tekrar = %d", got)
+	}
+	g := New(nil)
+	g.SetTestMode(true)
+	winMap(g, 0, 20)
+	if g.progress.Gems != 0 || g.wonGems != 0 {
+		t.Fatal("test modunda elmas kazanılmamalı")
+	}
+	g = New(nil)
+	g.sys.seedPick = 4
+	g.loadMap(seedMapIndex)
+	g.wave = g.mapDef().Waves - 1
+	g.startWave()
+	g.toSpawn = 0
+	g.step()
+	if want := victoryGems(seedMap(4), startLives, true); g.progress.Gems != want || g.wonGems != want {
+		t.Fatalf("seed haritası zaferi %d elmas vermeli, %d verdi", want, g.progress.Gems)
+	}
+}
+
+// Mağazadan önceki bir kayıt: kazanılmış haritaların elması bir kez verilir.
+func TestOldSaveGetsGemsForPastWins(t *testing.T) {
+	p := save.New()
+	p.Best = map[string]int{"cayir": 20, "seed-5": 10, "silinmis-harita": 3}
+	var saved []save.Progress
+	g := New(nil)
+	g.UseProgress(p, func(p save.Progress) error {
+		saved = append(saved, p)
+		return nil
+	})
+	want := victoryGems(maps[0], 20, true) + victoryGems(seedMap(5), 10, true)
+	if g.progress.Gems != want || g.progress.Towers == nil || len(saved) != 1 {
+		t.Fatalf("elmas = %d (beklenen %d), kayıt = %d", g.progress.Gems, want, len(saved))
+	}
+	if migrateProgress(&g.progress) != 0 {
+		t.Fatal("dönüştürme bir kez yapılmalı")
+	}
+}
+
+// Ağaç ekranı sığar: düğümler üst üste binmez, yazılar düğüme sığar,
+// alttaki değer satırı ekranın içinde kalır.
+func TestTreeLayout(t *testing.T) {
+	g := New(nil)
+	g.openShop(screenMenu)
+	screen := image.Rect(0, 0, ScreenWidth, ScreenHeight)
+	bs := g.buttons()
+	for i, b := range bs {
+		if !b.rect.In(screen) {
+			t.Errorf("%q ekrandan taşıyor", b.label)
+		}
+		for _, o := range bs[i+1:] {
+			if b.rect.Overlaps(o.rect) {
+				t.Errorf("%q ile %q üst üste", b.label, o.label)
+			}
+		}
+	}
+	for k := range towerKindCount {
+		for lvl := range maxLevel {
+			if w, _ := text.Measure(nodeLabel(k, lvl), uiFace, 0); w*textBody > treeNodeW-8 {
+				t.Errorf("%q düğüme sığmıyor", nodeLabel(k, lvl))
+			}
+			info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, lvl))
+			if w, _ := text.Measure(info, uiFace, 0); w*textBody > ScreenWidth-16 {
+				t.Errorf("%q ekrana sığmıyor", info)
+			}
+		}
+	}
+}
+
+// Kule kimlikleri kayıtta kalıcıdır: boş ve tekrarlı olamaz; Okçu bedava.
+func TestTowerShopKeys(t *testing.T) {
+	seen := map[string]bool{}
+	for k := range towerKindCount {
+		spec := k.Spec()
+		if spec.Key == "" || seen[spec.Key] {
+			t.Errorf("%s: kimlik boş ya da tekrarlı (%q)", spec.Name, spec.Key)
+		}
+		seen[spec.Key] = true
+		if (spec.Price == 0) != (k == TowerArrow) {
+			t.Errorf("%s: bedel %d", spec.Name, spec.Price)
+		}
+	}
+}
+
+// builtTower, playing oyununa inşaatı bitmiş bir kule koyar.
+func builtTower(g *Game, k TowerKind, tx, ty int) *Tower {
+	t := NewTower(k, tx, ty)
+	g.towers = append(g.towers, t)
+	g.occupied[tx][ty] = true
+	return t
+}
+
+// Kule sadece dalga sürerken yıpranır; canı bitince yıkılır, karosu boşalır.
+func TestTowersWearOnlyDuringWavesAndCollapse(t *testing.T) {
+	g := playing()
+	tw := builtTower(g, TowerArrow, 1, 0)
+	g.selected = tw
+	for range 100 {
+		g.step()
+	}
+	if tw.Life() != 1 {
+		t.Fatalf("dalga yokken yıpranmamalı: can %v", tw.Life())
+	}
+	g.waveActive, g.toSpawn = true, 1_000_000 // dalga bitmesin
+	g.spawnTimer = 1 << 30                    // düşman da çıkmasın
+	for range towerLifeTicks / 2 {
+		g.step()
+	}
+	if l := tw.Life(); l < 0.49 || l > 0.51 {
+		t.Fatalf("dalganın yarı ömrü sonra can %%50 olmalı: %v", l)
+	}
+	for range towerLifeTicks/2 + 1 {
+		g.step()
+	}
+	if len(g.towers) != 0 || g.occupied[1][0] || g.selected != nil {
+		t.Fatal("canı biten kule yıkılmalı, karo boşalmalı, seçim kalkmalı")
+	}
+	if g.message != "Okçu yıkıldı!" || len(g.effects) == 0 {
+		t.Fatalf("yıkılış bildirilmeli: %q", g.message)
+	}
+}
+
+// Kurulan kule iskeledeyken yıpranmaz; test haritası kuleleri hiç yıpranmaz.
+func TestBusyAndTestMapTowersDoNotWear(t *testing.T) {
+	g := playing()
+	tw := NewTower(TowerArrow, 1, 0)
+	tw.StartConstruction()
+	if tw.Wear() || tw.Life() != 1 {
+		t.Fatal("inşaattaki kule yıpranmamalı")
+	}
+	g = New(nil)
+	g.loadMap(testMapIndex)
+	g.waveActive = true
+	g.wearTowers()
+	for _, tw := range g.towers {
+		if tw.Life() != 1 {
+			t.Fatal("test haritasında kule yıpranmamalı")
+		}
+	}
+}
+
+// Onarım eksik can oranında altın ister; yükseltme de kuleyi yeniler;
+// yıpranmış kule daha az eder.
+func TestRepairUpgradeAndSellWithWear(t *testing.T) {
+	g := playing()
+	g.money = 1000
+	tw := builtTower(g, TowerCannon, 1, 0) // 100 altın
+	tw.life = 0.4
+	if c := tw.RepairCost(); c != 30 { // 100 × 0,6 × 0,5
+		t.Fatalf("onarım bedeli = %d", c)
+	}
+	if v := tw.SellValue(); v != 28 { // 100 × 0,7 × 0,4
+		t.Fatalf("yıpranmış satış değeri = %d", v)
+	}
+	g.selected = tw
+	pressLabel(t, g, "Onar [R]")
+	if tw.Life() != 1 || g.money != 970 || tw.RepairCost() != 0 {
+		t.Fatalf("onarım: can %v altın %d", tw.Life(), g.money)
+	}
+	for _, b := range g.buttons() {
+		if b.label == "Onar [R]" && b.enabled {
+			t.Fatal("canı tam kulede onarım kapalı olmalı")
+		}
+	}
+	tw.life = 0.3
+	g.upgradeSelected()
+	for range workTicks[1] {
+		tw.Update(nil)
+	}
+	if tw.Level != 1 || tw.Life() != 1 {
+		t.Fatalf("yükseltme kuleyi yenilemeli: seviye %d can %v", tw.Level, tw.Life())
+	}
+	g.money = 0
+	tw.life = 0.1
+	g.repairSelected()
+	if tw.Life() != 0.1 || g.message != "Yetersiz altın!" {
+		t.Fatal("parası yetmeyen onarım yapılmamalı")
+	}
+}
+
+// Seçili kule düğmelerinin yazıları her durumda düğmeye sığar.
+func TestSelectedTowerButtonsFit(t *testing.T) {
+	g := playing()
+	g.money = 0
+	for k := range towerKindCount {
+		for _, setup := range []func(*Tower){
+			func(t *Tower) {},
+			func(t *Tower) { t.StartConstruction() },
+			func(t *Tower) { // en pahalı hâli: bütün seviyeler, neredeyse yıkık
+				t.Level, t.Invested, t.life = maxLevel-1, 0, 0.01
+				for _, l := range t.Kind.Spec().Levels {
+					t.Invested += l.Cost
+				}
+			},
+			func(t *Tower) { t.Upgrade() },
+		} {
+			tw := NewTower(k, 1, 0)
+			setup(tw)
+			g.selected = tw
+			for _, b := range g.hudButtons() {
+				for _, s := range []string{b.label, b.sub} {
+					if w, _ := text.Measure(s, uiFace, 0); b.content == nil && w*textBody > float64(b.rect.Dx()-8) {
+						t.Errorf("%s: %q düğmeye sığmıyor (%v px > %d)", k.Spec().Name, s, w*textBody, b.rect.Dx()-8)
+					}
+				}
+			}
+		}
+	}
+	up, rep, sell := selectedTowerRects()
+	if up.Overlaps(rep) || rep.Overlaps(sell) || sell.Max.X > col3X+colW {
+		t.Fatal("düğmeler üst üste ya da sütundan taşıyor")
 	}
 }

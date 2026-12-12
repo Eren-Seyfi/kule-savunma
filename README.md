@@ -5,6 +5,8 @@
 - **12 kule:** Okçu, Mancınık, Şimşek, Büyücü, Füze, Şok, Zehir, Balista, Buz, Nişancı, Totem ve Maden. Kulelerin her biri üç seviyeye yükseltilebilir.
 - **Çok sayıda düşman:** yer ve hava düşmanlarının yanında zırhlı, hızlı, şifacı, bölünen, kalkanlı ve hayalet düşmanlar var. Her 5. dalgada bir boss gelir; her haritanın son dalgasında da o haritaya özgü, dev ve parlayan bir bölüm sonu bossu bekler.
 - **6 bölüm:** Yeşil Çayır, Yılan Vadisi, Sonbahar Ormanı, Kayalık Geçit, Buzul Tepeleri ve Volkan Ağzı. Bir bölümü bitirince sıradaki açılır.
+- **Kule canı:** kuleler dalga sürerken yıpranır (yaklaşık 6 dalga dayanır) ve canı bitince yıkılır. Seçili kuleyi **Onar** ile altın karşılığı onarabilir ya da yükselterek yenileyebilirsin. Yıpranmış kule satılınca daha az altın getirir.
+- **Elmas ve gelişim ağacı:** başta sadece Okçu kurulabilir ve hiçbir kule yükseltilemez. Kazandığın her harita elmas verir (haritanın zorluğuna ve kalan canına göre; aynı haritayı yeniden kazanmak yarısını verir). Elmaslarla **Gelişim Ağacı**'ndan yeni kuleler ve kulelerin II. ve III. seviyelerini sırayla açarsın; açtığın her şey bütün haritalarda geçerlidir. Test modunda bütün ağaç açıktır.
 - **Sınırsız seed haritası:** haritalar bir sayıdan (seed) üretilir. Harita seçme ekranındaki **Seed Haritası** düğmesiyle seed'ler arasında gezinip istediğini oynayabilirsin. Aynı seed her zaman aynı yolu, temayı, bossu ve zorluğu verir; arkadaşına seed numarasını söylemen yeter.
 - **Kodla üretilen ses:** müzik ve efektlerin hepsi programın içinde sentezlenir, oyunda tek bir ses dosyası yok.
 - **Tek dosya:** görseller programın içine gömülüdür. Derlenen program başka hiçbir dosyaya ihtiyaç duymadan çalışır.
@@ -101,6 +103,7 @@ Test modunda altın sınırsızdır, bütün haritalar açıktır ve ilerleme ka
 | `1`–`9`, `0`, `-`, `=` | Kurma menüsü açıkken kule seçer |
 | Sol tık (kule) | Kuleyi seçer |
 | `U` | Seçili kuleyi yükseltir |
+| `R` | Seçili kuleyi onarır (eksik can oranında altın) |
 | `S` | Seçili kuleyi satar (inşaat bitmeden basarsan bedelin tamamı geri gelir) |
 | `Boşluk` | Sonraki dalgayı geri sayımı beklemeden başlatır |
 | `P` | Oyunu durdurur / sürdürür (dururken kule kurma ve yükseltme emri verilebilir) |
@@ -108,6 +111,7 @@ Test modunda altın sınırsızdır, bütün haritalar açıktır ve ilerleme ka
 | Sağ tık / `Esc` | Seçimi iptal eder; seçim yoksa oyunu duraklatır |
 | `F11` | Tam ekranı açar/kapatır |
 | `S` (harita seçme ekranı) | Seed haritası ekranını açar |
+| `G` (ana menü, harita seçme ekranı) | Gelişim ağacını açar |
 | `←` / `→` (seed ekranı) | Önceki / sonraki seed |
 
 Haritada kırmızı oklar düşmanların girdiği yeri, sarı oklar kaçtıkları (ve can götürdükleri) yeri gösterir; dalgalar arasında yanlarında **GİRİŞ** ve **ÇIKIŞ** yazar.
@@ -118,7 +122,7 @@ Pencerenin boyutu değiştirilebilir, oyun pencereye göre ölçeklenir. Ses dü
 
 ## Kayıt dosyası
 
-Açılan haritalar ve ayarlar `kule-savunma/save.json` dosyasına kaydedilir. Dosya işletim sisteminin ayar klasöründe durur:
+Açılan haritalar, elmaslar, gelişim ağacında açılanlar ve ayarlar `kule-savunma/save.json` dosyasına kaydedilir. Dosya işletim sisteminin ayar klasöründe durur:
 
 | Sistem | Konum |
 |---|---|

@@ -26,6 +26,7 @@ const (
 	screenVictory
 	screenSettings
 	screenSeedSelect
+	screenShop
 )
 
 // Game, oyunun tüm durumu. ebiten.Game arayüzünü uygular.
@@ -43,6 +44,8 @@ type Game struct {
 
 	testWave int       // test haritasında gönderilen düşmanların gücü (dalga no)
 	testBoss EnemyKind // test şeridindeki boss düğmesinin göndereceği bölüm sonu bossu
+
+	wonGems int // son zaferde kazanılan elmas (zafer ekranı için)
 
 	mapIndex int    // maps içinde oynanan harita (ya da testMapIndex, seedMapIndex)
 	def      MapDef // oynanan haritanın tanımı
@@ -200,6 +203,9 @@ func (g *Game) placeTestTowers() {
 // UseProgress, diskten okunmuş ilerlemeyi yükler. persist, yeni bir
 // zafer olunca ilerlemeyi kaydetmek için çağrılır.
 func (g *Game) UseProgress(p save.Progress, persist func(save.Progress) error) {
+	if migrateProgress(&p) > 0 && persist != nil {
+		persist(p) // dönüştürülmüş kaydı hemen yaz; yazılamazsa bir dahaki açılışta yeniden dönüştürülür
+	}
 	g.progress, g.saveProgress = p, persist
 	g.applyVolumes() // kayıttaki ses ayarları
 }
@@ -287,6 +293,7 @@ func (g *Game) step() {
 			g.play(towerShotSound[t.Kind])
 		}
 	}
+	g.wearTowers()
 	for _, p := range g.projectiles {
 		g.effects = append(g.effects, p.Update(g.enemies)...)
 	}
@@ -365,6 +372,10 @@ func (g *Game) tryBuild(kind TowerKind, tx, ty int) bool {
 	if !g.canBuild(tx, ty) {
 		return false
 	}
+	if !g.canUseTower(kind) {
+		g.showMessage("Bu kule kilitli: gelişim ağacından aç")
+		return false
+	}
 	cost := kind.BuildCost()
 	if !g.canAfford(cost) {
 		g.showMessage("Yetersiz altın!")
@@ -439,6 +450,10 @@ func (g *Game) upgradeSelected() {
 	if t == nil || !t.CanUpgrade() {
 		return
 	}
+	if !g.canUseLevel(t.Kind, t.Level+1) {
+		g.showMessage("Bu seviye kilitli: gelişim ağacından aç")
+		return
+	}
 	if !g.canAfford(t.UpgradeCost()) {
 		g.showMessage("Yetersiz altın!")
 		return
@@ -455,10 +470,47 @@ func (g *Game) sellSelected() {
 		return
 	}
 	g.money += t.SellValue()
+	g.removeTower(t)
+}
+
+// repairSelected, seçili kulenin canını parası yetiyorsa doldurur.
+func (g *Game) repairSelected() {
+	t := g.selected
+	if t == nil || t.RepairCost() == 0 {
+		return
+	}
+	if !g.canAfford(t.RepairCost()) {
+		g.showMessage("Yetersiz altın!")
+		return
+	}
+	g.spend(t.RepairCost())
+	t.Repair()
+	g.play(sound.Build)
+}
+
+// wearTowers, dalga sürerken kuleleri yıpratır; canı biten kule yıkılır.
+// Test haritasının hazır kuleleri yıpranmaz.
+func (g *Game) wearTowers() {
+	if !g.waveActive || g.mapIndex == testMapIndex {
+		return
+	}
+	for _, t := range slices.Clone(g.towers) {
+		if t.Wear() {
+			g.removeTower(t)
+			g.showMessage(t.Kind.Spec().Name + " yıkıldı!")
+			g.shake(0.15)
+		}
+	}
+}
+
+// removeTower, kuleyi yıkılış efektiyle haritadan kaldırır.
+func (g *Game) removeTower(t *Tower) {
 	g.effects = append(g.effects, &Effect{Style: effectCollapse, Pos: t.Pos, Kind: t.Kind, Level: t.Level, Life: collapseTicks})
 	g.occupied[t.TX][t.TY] = false
 	g.towers = slices.DeleteFunc(g.towers, func(o *Tower) bool { return o == t })
-	g.selected = nil
+	if g.selected == t {
+		g.selected = nil
+	}
 }
 
 func (g *Game) startWave() {
@@ -534,7 +586,11 @@ func (g *Game) win() {
 		return // test oyunu ilerlemeye sayılmaz
 	}
 	firstWin := !g.progress.Cleared(g.def.ID)
-	if g.progress.Record(g.mapDef().ID, g.lives) && g.saveProgress != nil {
+	g.wonGems = victoryGems(g.def, g.lives, firstWin)
+	g.progress.Gems += g.wonGems
+	g.progress.Record(g.def.ID, g.lives)
+	// Elmas her zaferde değiştiği için kayıt her zaferde yazılır.
+	if g.saveProgress != nil {
 		if err := g.saveProgress(g.progress); err != nil {
 			g.showMessage("İlerleme kaydedilemedi!")
 			return

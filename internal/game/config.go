@@ -44,6 +44,14 @@ const (
 
 	// sellRefund: kule satılınca, ona harcanan toplam altının geri dönen payı.
 	sellRefund = 0.7
+
+	// towerLifeTicks: kulenin canı, dalga süresi cinsinden. Kule sadece
+	// dalga sürerken yıpranır; yaklaşık 6 dalga dayanır. Yükseltme kuleyi
+	// yeniler, onarım da altınla canı doldurur.
+	towerLifeTicks = 300 * TPS
+	// repairRate: canı sıfırdan doldurmak, kuleye harcanan altının bu
+	// kadarına mal olur (yarı can yarı bedel...).
+	repairRate = 0.5
 )
 
 // weaponOffsetY: kule kaidesi karonun bir üstüne taşan uzun bir çizim;

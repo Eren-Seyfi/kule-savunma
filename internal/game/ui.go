@@ -142,6 +142,7 @@ func (g *Game) buttons() []button {
 	case screenMenu:
 		return menuButtons(0, []menuItem{
 			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
+			{"Gelişim Ağacı", []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMenu) }},
 			{"Nasıl Oynanır?", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
 			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenMenu) }},
 			{g.testModeLabel(), []ebiten.Key{ebiten.KeyT}, func() { g.testMode = !g.testMode }},
@@ -187,6 +188,8 @@ func (g *Game) buttons() []button {
 		return g.mapSelectButtons()
 	case screenSeedSelect:
 		return g.seedSelectButtons()
+	case screenShop:
+		return g.shopButtons()
 	}
 	return g.hudButtons()
 }
@@ -266,24 +269,29 @@ func (g *Game) hudButtons() []button {
 		action:  g.startWave,
 	})
 
-	// Seçili kule: yükselt / sat.
+	// Seçili kule: yükselt / onar / sat. Üçü 3. sütuna sığsın diye
+	// yazılar kısa tutulur.
 	if t := g.selected; t != nil {
-		const ubw, ubh = 196, 52
-		y := ScreenHeight - ubh - panelPad
+		upR, repR, sellR := selectedTowerRects()
 		up := button{
-			rect:   image.Rect(col3X, y, col3X+ubw, y+ubh),
+			rect:   upR,
 			label:  "Yükselt [U]",
-			sub:    "en üst seviye",
+			sub:    "son seviye",
 			keys:   []ebiten.Key{ebiten.KeyU},
 			action: g.upgradeSelected,
 		}
 		switch {
 		case t.Busy():
-			up.label = "İnşaat sürüyor"
+			up.label = "Kuruluyor"
+			if t.Upgrading() {
+				up.label = "Yükseliyor"
+			}
 			if !g.buildingWorks() {
-				up.label = "Dalgayı bekliyor"
+				up.label = "Bekliyor"
 			}
 			up.sub = fmt.Sprintf("%.1f sn", float64(t.WorkLeft())/TPS)
+		case t.CanUpgrade() && !g.canUseLevel(t.Kind, t.Level+1):
+			up.label, up.sub = "Kilitli", "ağaçtan aç"
 		case t.CanUpgrade():
 			up.sub = fmt.Sprintf("%d altın", t.UpgradeCost())
 			up.enabled = g.canAfford(t.UpgradeCost())
@@ -292,8 +300,19 @@ func (g *Game) hudButtons() []button {
 		if t.Busy() && !t.Upgrading() {
 			sell = "İptal [S]" // kurulum bitmeden: bedelin tamamı geri
 		}
-		bs = append(bs, up, button{
-			rect:    image.Rect(col3X+ubw+panelPad, y, col3X+2*ubw+panelPad, y+ubh),
+		repair := button{
+			rect:   repR,
+			label:  "Onar [R]",
+			sub:    "can tam",
+			keys:   []ebiten.Key{ebiten.KeyR},
+			action: g.repairSelected,
+		}
+		if c := t.RepairCost(); c > 0 {
+			repair.sub = fmt.Sprintf("%d altın", c)
+			repair.enabled = g.canAfford(c)
+		}
+		bs = append(bs, up, repair, button{
+			rect:    sellR,
 			label:   sell,
 			sub:     fmt.Sprintf("+%d altın", t.SellValue()),
 			keys:    []ebiten.Key{ebiten.KeyS},
@@ -310,6 +329,19 @@ func (g *Game) hudButtons() []button {
 		action:  func() { g.screen = screenPaused },
 	})
 	return bs
+}
+
+// selectedTowerRects: seçili kule panelinin alttaki üç düğmesi.
+func selectedTowerRects() (up, repair, sell image.Rectangle) {
+	const h = 52
+	y := ScreenHeight - h - panelPad
+	x := col3X
+	next := func(w int) image.Rectangle {
+		r := image.Rect(x, y, x+w, y+h)
+		x += w + panelPad
+		return r
+	}
+	return next(140), next(116), next(colW - 140 - 116 - 2*panelPad)
 }
 
 // hotkey, bir tuş ve HUD'da gösterilecek etiketi.
@@ -385,13 +417,14 @@ func (g *Game) buildMenuButtons() []button {
 	}
 	var bs []button
 	for kind := range towerKindCount {
-		enabled := g.canAfford(kind.BuildCost())
+		locked := !g.canUseTower(kind)
+		enabled := !locked && g.canAfford(kind.BuildCost())
 		bs = append(bs, button{
 			rect:    g.buildCellRect(kind),
 			label:   kind.Spec().Name,
 			keys:    []ebiten.Key{towerHotkeys[kind].key},
 			enabled: enabled,
-			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawBuildButton(dst, kind, r, enabled) },
+			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawBuildButton(dst, kind, r, enabled, locked) },
 			action:  func() { g.buildFromMenu(kind) },
 		})
 	}
@@ -531,7 +564,10 @@ func (g *Game) mapSelectButtons() []button {
 	}
 	// Kartların altında bir sıra düğme: seed haritaları, (test modunda)
 	// test haritası ve "Geri".
-	items := []menuItem{{"Seed Haritası [S]", []ebiten.Key{ebiten.KeyS}, g.openSeedSelect}}
+	items := []menuItem{
+		{"Seed Haritası [S]", []ebiten.Key{ebiten.KeyS}, g.openSeedSelect},
+		{"Gelişim Ağacı [G]", []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMapSelect) }},
+	}
 	if g.testMode {
 		items = append(items, menuItem{"Test Haritası [T]", []ebiten.Key{ebiten.KeyT}, func() { g.loadMap(testMapIndex) }})
 	}
@@ -541,19 +577,22 @@ func (g *Game) mapSelectButtons() []button {
 }
 
 // buttonRow, düğmeleri y yüksekliğinde ekranın ortasına yan yana dizer.
+// Çok düğme varsa ekrana sığsınlar diye daralırlar.
 func buttonRow(y int, items []menuItem) []button {
-	w := len(items)*menuBtnW + (len(items)-1)*cardGap
+	n := len(items)
+	bw := min(menuBtnW, (ScreenWidth-2*cardGap-(n-1)*cardGap)/n)
+	w := n*bw + (n-1)*cardGap
 	x := ScreenWidth/2 - w/2
 	var bs []button
 	for _, it := range items {
 		bs = append(bs, button{
-			rect:    image.Rect(x, y, x+menuBtnW, y+menuBtnH),
+			rect:    image.Rect(x, y, x+bw, y+menuBtnH),
 			label:   it.label,
 			keys:    it.keys,
 			enabled: true,
 			action:  it.action,
 		})
-		x += menuBtnW + cardGap
+		x += bw + cardGap
 	}
 	return bs
 }
