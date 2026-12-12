@@ -26,6 +26,15 @@ type MapDef struct {
 	StartMoney int     // başlangıç altını
 	StartLives int     // başlangıç canı (0 = startLives)
 	HPScale    float64 // düşman canı çarpanı (zorluk)
+
+	// Boss, son dalgada tek başına gelen bölüm sonu bossu. Bölüm sonu
+	// bossu olmayan bir tür (sıfır değer gibi) "boss yok" demektir.
+	Boss EnemyKind
+}
+
+// FinalBoss, haritanın bölüm sonu bossu (yoksa false).
+func (m MapDef) FinalBoss() (EnemyKind, bool) {
+	return m.Boss, m.Boss.Spec().Chapter
 }
 
 // testMapIndex, test haritasının mapIndex değeri. Test haritası maps
@@ -92,7 +101,7 @@ var maps = []MapDef{
 			{-1, 2}, {4, 2}, {4, 7}, {9, 7}, {9, 2}, {14, 2}, {14, 8}, {20, 8},
 		},
 		Seed: 7, Theme: themeMeadow,
-		Waves: 10, StartMoney: 150, HPScale: 1,
+		Waves: 10, StartMoney: 150, HPScale: 1, Boss: EnemyBossLeaf,
 	},
 	{
 		ID:   "vadi",
@@ -102,7 +111,7 @@ var maps = []MapDef{
 			{-1, 1}, {17, 1}, {17, 4}, {2, 4}, {2, 7}, {17, 7}, {17, 9}, {20, 9},
 		},
 		Seed: 21, Theme: themeValley,
-		Waves: 12, StartMoney: 140, HPScale: 1.35,
+		Waves: 12, StartMoney: 140, HPScale: 1.35, Boss: EnemyBossSting,
 	},
 	{
 		ID:   "sonbahar",
@@ -112,7 +121,7 @@ var maps = []MapDef{
 			{3, -1}, {3, 5}, {8, 5}, {8, 2}, {13, 2}, {13, 8}, {17, 8}, {17, 11},
 		},
 		Seed: 3, Theme: themeAutumn,
-		Waves: 12, StartMoney: 180, HPScale: 1.25,
+		Waves: 12, StartMoney: 180, HPScale: 1.25, Boss: EnemyBossWasp,
 	},
 	{
 		ID:   "gecit",
@@ -122,7 +131,7 @@ var maps = []MapDef{
 			{-1, 8}, {5, 8}, {5, 2}, {10, 2}, {10, 8}, {15, 8}, {15, 3}, {20, 3},
 		},
 		Seed: 11, Theme: themeRocky,
-		Waves: 15, StartMoney: 200, HPScale: 1.5,
+		Waves: 15, StartMoney: 200, HPScale: 1.5, Boss: EnemyBossGranite,
 	},
 	{
 		ID:   "buzul",
@@ -132,7 +141,7 @@ var maps = []MapDef{
 			{2, -1}, {2, 8}, {6, 8}, {6, 2}, {10, 2}, {10, 8}, {14, 8}, {14, 2}, {17, 2}, {17, 11},
 		},
 		Seed: 5, Theme: themeFrost,
-		Waves: 18, StartMoney: 220, HPScale: 1.75,
+		Waves: 18, StartMoney: 220, HPScale: 1.75, Boss: EnemyBossFrost,
 	},
 	{
 		ID:   "volkan",
@@ -142,7 +151,7 @@ var maps = []MapDef{
 			{-1, 5}, {4, 5}, {4, 1}, {9, 1}, {9, 9}, {14, 9}, {14, 5}, {20, 5},
 		},
 		Seed: 13, Theme: themeLava,
-		Waves: 20, StartMoney: 260, HPScale: 2.1,
+		Waves: 20, StartMoney: 260, HPScale: 2.1, Boss: EnemyBossMagma,
 	},
 }
 

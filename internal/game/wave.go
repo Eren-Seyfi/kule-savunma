@@ -44,6 +44,14 @@ func waveSpec(n int) WaveSpec {
 	return w
 }
 
+// bossWaveSpec, bölüm sonu dalgası: n. dalganın gücünde tek bir boss.
+// Canı türün çarpanından gelir (dalga canının 30-38 katı).
+func bossWaveSpec(n int, boss EnemyKind) WaveSpec {
+	w := waveSpecOf(n, boss)
+	w.Count = 1
+	return w
+}
+
 // waveSpecOf, n. dalganın değerlerini verilen tür için hesaplar (test
 // haritasında istenen düşmanı istenen dalga gücünde göndermek için de).
 func waveSpecOf(n int, kind EnemyKind) WaveSpec {

@@ -37,7 +37,8 @@ type Game struct {
 	// testMode: denemek için sınırsız altın ve bütün haritalar açık.
 	// Bu modda kazanılan haritalar kayda işlenmez.
 	testMode bool
-	testWave int // test haritasında gönderilen düşmanların gücü (dalga no)
+	testWave int       // test haritasında gönderilen düşmanların gücü (dalga no)
+	testBoss EnemyKind // test şeridindeki boss düğmesinin göndereceği bölüm sonu bossu
 
 	mapIndex int // maps içinde oynanan harita
 
@@ -126,6 +127,7 @@ func (g *Game) loadMap(i int) {
 	*g = fresh
 	if i == testMapIndex {
 		g.testWave = 1
+		g.testBoss = EnemyBossLeaf
 		g.placeTestTowers()
 	}
 }
@@ -429,9 +431,16 @@ func (g *Game) startWave() {
 	g.spawnTimer = 0
 	g.waveTicks = 0
 	g.waveActive = true
+	spec := g.waveSpec.Kind.Spec()
+	if spec.Chapter {
+		g.play(sound.BossRoar)
+		g.shake(0.5)
+		g.showMessage(fmt.Sprintf("Bölüm sonu: %s geliyor!", spec.Name))
+		return
+	}
 	g.play(sound.WaveStart)
-	msg := fmt.Sprintf("Dalga %d: %d × %s", g.wave, g.waveSpec.Count, g.waveSpec.Kind.Spec().Name)
-	if g.waveSpec.Kind.Spec().Flying {
+	msg := fmt.Sprintf("Dalga %d: %d × %s", g.wave, g.waveSpec.Count, spec.Name)
+	if spec.Flying {
 		msg += " (uçan!)"
 	}
 	g.showMessage(msg)
@@ -494,9 +503,14 @@ func (g *Game) win() {
 
 // waveFor, bu haritada n. dalganın değerleri: ortak zorluk eğrisi
 // (waveSpec) haritanın can çarpanıyla ölçeklenir.
+// Haritanın son dalgası, bölüm sonu bossu varsa onun dalgasıdır.
 func (g *Game) waveFor(n int) WaveSpec {
+	m := g.mapDef()
 	w := waveSpec(n)
-	w.EnemyHP *= g.mapDef().HPScale
+	if boss, ok := m.FinalBoss(); ok && n == m.Waves {
+		w = bossWaveSpec(n, boss)
+	}
+	w.EnemyHP *= m.HPScale
 	return w
 }
 
@@ -507,10 +521,14 @@ func (g *Game) removeFinished() {
 	for _, e := range g.enemies {
 		switch {
 		case e.Dead:
-			if e.Kind == EnemyBoss {
+			switch spec := e.Kind.Spec(); {
+			case spec.Chapter:
+				g.play(sound.BossDie)
+				g.shake(1)
+			case spec.Boss:
 				g.play(sound.BossDie)
 				g.shake(0.6)
-			} else {
+			default:
 				g.play(sound.EnemyDie)
 			}
 			g.money += e.Reward

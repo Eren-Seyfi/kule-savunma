@@ -404,21 +404,37 @@ func (g *Game) overBuildMenu() bool {
 // düğmesi, yanında gönderilenlerin gücü (dalga no) ve -/+ düğmeleri.
 const (
 	testBarH           = 64
-	spawnBtnSize       = 48 // 19 tür + güç ayarı ekrana sığsın
-	spawnBtnGap        = 3
+	spawnBtnSize       = 46 // 19 tür + boss + güç ayarı ekrana sığsın
+	spawnBtnGap        = 2
 	testWaveBtnW       = 40
 	testWaveLabelWidth = 168 // "Güç: Dalga 30" sığsın
 )
 
-func spawnButtonRect(k EnemyKind) image.Rectangle {
-	x := panelPad + int(k)*(spawnBtnSize+spawnBtnGap)
+// Şeritte her sıradan tür için bir düğme, en sonda da bölüm sonu
+// bossları için tek bir düğme var: her tıklamada sıradaki bossu gönderir
+// (altı boss ayrı ayrı ekrana sığmaz).
+const (
+	spawnSlots    = int(EnemyBossLeaf) + 1
+	bossSpawnSlot = spawnSlots - 1
+)
+
+// spawnSlotKind, şeritteki slot. düğmenin göndereceği tür.
+func (g *Game) spawnSlotKind(slot int) EnemyKind {
+	if slot == bossSpawnSlot {
+		return g.testBoss
+	}
+	return EnemyKind(slot)
+}
+
+func spawnButtonRect(slot int) image.Rectangle {
+	x := panelPad + slot*(spawnBtnSize+spawnBtnGap)
 	y := (testBarH - spawnBtnSize) / 2
 	return image.Rect(x, y, x+spawnBtnSize, y+spawnBtnSize)
 }
 
 // testWaveRects: güç ayarının "-" düğmesi, yazı alanı ve "+" düğmesi.
 func testWaveRects() (minus, label, plus image.Rectangle) {
-	x := spawnButtonRect(enemyKindCount-1).Max.X + 3*panelPad
+	x := spawnButtonRect(spawnSlots-1).Max.X + 3*panelPad
 	y := (testBarH - spawnBtnSize) / 2
 	minus = image.Rect(x, y, x+testWaveBtnW, y+spawnBtnSize)
 	x = minus.Max.X + panelPad
@@ -430,13 +446,19 @@ func testWaveRects() (minus, label, plus image.Rectangle) {
 
 func (g *Game) testBarButtons() []button {
 	var bs []button
-	for k := range enemyKindCount {
+	for slot := range spawnSlots {
+		k := g.spawnSlotKind(slot)
 		bs = append(bs, button{
-			rect:    spawnButtonRect(k),
+			rect:    spawnButtonRect(slot),
 			label:   k.Spec().Name,
 			enabled: true,
 			content: func(dst *ebiten.Image, r image.Rectangle) { g.drawEnemyIcon(dst, k, r) },
 			action: func() {
+				if slot == bossSpawnSlot {
+					g.spawnTestEnemies(k, 1) // boss tek gelir; düğme sıradakine geçer
+					g.testBoss = nextChapterBoss(k)
+					return
+				}
 				n := 1
 				if ebiten.IsKeyPressed(ebiten.KeyShift) {
 					n = testSpawnMany
@@ -459,9 +481,9 @@ func (g *Game) hoveredSpawnKind() (EnemyKind, bool) {
 	if g.screen != screenPlaying || g.mapIndex != testMapIndex {
 		return 0, false
 	}
-	for k := range enemyKindCount {
-		if image.Pt(g.mouseX, g.mouseY).In(spawnButtonRect(k)) {
-			return k, true
+	for slot := range spawnSlots {
+		if image.Pt(g.mouseX, g.mouseY).In(spawnButtonRect(slot)) {
+			return g.spawnSlotKind(slot), true
 		}
 	}
 	return 0, false

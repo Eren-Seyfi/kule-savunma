@@ -246,10 +246,103 @@ func TestEveryEnemyKindAppearsInWaves(t *testing.T) {
 			seen[s.SplitInto] = true // parçalar dalgada değil, bölünmeyle gelir
 		}
 	}
+	for _, m := range maps {
+		if b, ok := m.FinalBoss(); ok {
+			seen[b] = true // bölüm sonu bossları haritanın son dalgasında gelir
+		}
+	}
 	for k := range enemyKindCount {
 		if !seen[k] {
 			t.Errorf("%s hiçbir dalgada çıkmıyor", k.Spec().Name)
 		}
+	}
+}
+
+// Her haritanın son dalgası kendine özgü, tek başına gelen bir bölüm
+// sonu bossudur; o dalgadaki sıradan bosstan çok daha iri ve dayanıklıdır.
+func TestEveryMapEndsWithItsOwnChapterBoss(t *testing.T) {
+	used := map[EnemyKind]string{}
+	for i, m := range maps {
+		boss, ok := m.FinalBoss()
+		if !ok {
+			t.Errorf("%s haritasının bölüm sonu bossu yok", m.Name)
+			continue
+		}
+		if other, dup := used[boss]; dup {
+			t.Errorf("%s ve %s aynı bossu kullanıyor: %s", other, m.Name, boss.Spec().Name)
+		}
+		used[boss] = m.Name
+
+		g := New(nil)
+		g.loadMap(i)
+		w := g.waveFor(m.Waves)
+		if w.Kind != boss || w.Count != 1 {
+			t.Errorf("%s son dalgası %d × %s, beklenen 1 × %s", m.Name, w.Count, w.Kind.Spec().Name, boss.Spec().Name)
+		}
+		if prev := g.waveFor(m.Waves - 1); prev.Kind.Spec().Chapter {
+			t.Errorf("%s: bölüm sonu bossu son dalgadan önce geldi", m.Name)
+		}
+		mini := waveSpecOf(m.Waves, EnemyBoss)
+		mini.EnemyHP *= m.HPScale
+		// Uçanların canı flyingHPScale ile azalır; yine de belirgin fazla olmalı.
+		if w.EnemyHP < 1.5*mini.EnemyHP {
+			t.Errorf("%s canı %.0f, sıradan boss %.0f: en az 1.5 katı olmalı", boss.Spec().Name, w.EnemyHP, mini.EnemyHP)
+		}
+		if enemyScale(boss) <= enemyScale(EnemyBoss) {
+			t.Errorf("%s sıradan bosstan büyük çizilmeli", boss.Spec().Name)
+		}
+		if a := boss.Spec().Aura; a == [3]uint8{} {
+			t.Errorf("%s parıltı rengi yok", boss.Spec().Name)
+		}
+	}
+	if _, ok := testMap.FinalBoss(); ok {
+		t.Error("test haritasında bölüm sonu bossu olmamalı")
+	}
+}
+
+func TestChapterBossWaveAnnouncesAndCostsManyLives(t *testing.T) {
+	g := New(nil)
+	g.loadMap(0)
+	g.wave = maps[0].Waves - 1
+	g.startWave()
+	if !strings.Contains(g.message, "Bölüm sonu") {
+		t.Errorf("boss dalgası duyurulmadı: %q", g.message)
+	}
+	for range 10 * TPS {
+		g.step()
+		if len(g.enemies) > 0 {
+			break
+		}
+	}
+	if b := g.chapterBoss(); b == nil || b.Kind != EnemyBossLeaf {
+		t.Fatal("bölüm sonu bossu sahaya çıkmadı")
+	}
+	lives := g.lives
+	g.enemies[0].Escaped = true
+	g.removeFinished()
+	if g.lives != lives-chapterBossLives {
+		t.Errorf("kaçan boss %d can götürdü, beklenen %d", lives-g.lives, chapterBossLives)
+	}
+}
+
+func TestTestBarBossButtonCyclesChapterBosses(t *testing.T) {
+	g := New(nil)
+	g.loadMap(testMapIndex)
+	var seen []EnemyKind
+	for range 7 {
+		seen = append(seen, g.spawnSlotKind(bossSpawnSlot))
+		for _, b := range g.buttons() {
+			if b.rect == spawnButtonRect(bossSpawnSlot) {
+				b.action()
+			}
+		}
+	}
+	want := []EnemyKind{EnemyBossLeaf, EnemyBossSting, EnemyBossWasp, EnemyBossGranite, EnemyBossFrost, EnemyBossMagma, EnemyBossLeaf}
+	if !slices.Equal(seen, want) {
+		t.Errorf("boss düğmesi sırası %v, beklenen %v", seen, want)
+	}
+	if len(g.enemies) != 7 {
+		t.Errorf("%d düşman gönderildi, beklenen 7", len(g.enemies))
 	}
 }
 
@@ -1387,8 +1480,8 @@ func TestSpawnButtonsOnlyOnTestMap(t *testing.T) {
 	count := func(g *Game) int {
 		n := 0
 		for _, b := range g.buttons() {
-			for k := range enemyKindCount {
-				if b.rect == spawnButtonRect(k) {
+			for slot := range spawnSlots {
+				if b.rect == spawnButtonRect(slot) {
 					n++
 				}
 			}
@@ -1401,8 +1494,8 @@ func TestSpawnButtonsOnlyOnTestMap(t *testing.T) {
 		t.Errorf("normal haritada %d gönderme düğmesi var", n)
 	}
 	g.loadMap(testMapIndex)
-	if n := count(g); n != int(enemyKindCount) {
-		t.Errorf("test haritasında %d gönderme düğmesi var, beklenen %d", n, enemyKindCount)
+	if n := count(g); n != spawnSlots {
+		t.Errorf("test haritasında %d gönderme düğmesi var, beklenen %d", n, spawnSlots)
 	}
 	_, _, plus := testWaveRects()
 	if plus.Max.X > ScreenWidth {

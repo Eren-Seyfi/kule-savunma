@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -405,6 +406,9 @@ func weaponFrame(t *Tower, w *assets.Sheet) (row, col int) {
 }
 
 func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
+	if e.Kind.Spec().Chapter {
+		drawBossAura(screen, e)
+	}
 	art := g.enemyArt(e.Kind)
 	face, flip := facing(e.Dir, art.SideFacesLeft)
 	row := assets.EnemyRow(art.MoveAnim, face)
@@ -439,7 +443,97 @@ func (g *Game) drawEnemy(screen *ebiten.Image, e *Enemy) {
 	if e.Shield() > 0 {
 		drawShield(screen, e)
 	}
-	drawHPBar(screen, e)
+	if !e.Kind.Spec().Chapter { // bölüm sonu bossunun çubuğu ekranın altında
+		drawHPBar(screen, e)
+	}
+}
+
+// drawBossAura, bölüm sonu bossunun altında nabız gibi atan bir parıltı
+// ve çevresinde dönen kıvılcımlar. Boss bu sayede uzaktan, sıradan
+// düşmanlarla karışmadan seçilir.
+func drawBossAura(dst *ebiten.Image, e *Enemy) {
+	a := e.Kind.Spec().Aura
+	c := e.HitPos()
+	cx, cy := float32(c.X), float32(c.Y)
+	t := float64(e.Age)
+	pulse := float32(0.5 + 0.5*math.Sin(t*0.12))
+	r := float32(20*enemyScale(e.Kind)) * (1 + 0.08*pulse)
+	alpha := 1.0
+	if e.Phased() {
+		alpha = 0.3 // görünmezken parıltı da söner
+	}
+	glow := func(rad float32, al float64) {
+		vector.FillCircle(dst, cx, cy, rad, color.NRGBA{a[0], a[1], a[2], uint8(al * alpha)}, true)
+	}
+	// İç içe saydam halkalar yumuşak bir ışık gibi görünür.
+	glow(r*1.25, 18)
+	glow(r, 26+20*float64(pulse))
+	glow(r*0.7, 30)
+	vector.StrokeCircle(dst, cx, cy, r*1.1, 2, color.NRGBA{a[0], a[1], a[2], uint8(150 * alpha)}, true)
+
+	const embers = 6
+	for i := range embers {
+		ang := t*0.045 + float64(i)*2*math.Pi/embers
+		ex := cx + r*1.1*float32(math.Cos(ang))
+		ey := cy + r*1.1*float32(math.Sin(ang))*0.55 // yassı yörünge: derinlik hissi
+		vector.FillCircle(dst, ex, ey, 3.5, color.NRGBA{255, 245, 210, uint8(220 * alpha)}, true)
+		vector.FillCircle(dst, ex, ey, 7, color.NRGBA{a[0], a[1], a[2], uint8(90 * alpha)}, true)
+	}
+}
+
+// chapterBoss, sahadaki ilk bölüm sonu bossu (yoksa nil).
+func (g *Game) chapterBoss() *Enemy {
+	for _, e := range g.enemies {
+		if e.Active() && e.Kind.Spec().Chapter {
+			return e
+		}
+	}
+	return nil
+}
+
+// Bölüm sonu bossunun can çubuğu: ekranın altında, panelin hemen üstünde.
+const (
+	bossBarW   = 560
+	bossBarH   = 14
+	bossBoxH   = lineH + bossBarH + 20
+	bossBoxGap = 8 // kutu ile alt panel arası
+)
+
+func bossBarBox() image.Rectangle {
+	x := (ScreenWidth - bossBarW) / 2
+	y := hudTop - bossBoxGap - bossBoxH
+	return image.Rect(x-12, y, x+bossBarW+12, y+bossBoxH)
+}
+
+// drawBossBar, bölüm sonu bossunun adını ve büyük can çubuğunu çizer.
+func (g *Game) drawBossBar(dst *ebiten.Image) {
+	e := g.chapterBoss()
+	if e == nil {
+		return
+	}
+	spec := e.Kind.Spec()
+	a := spec.Aura
+	box := bossBarBox()
+	bx, by := float32(box.Min.X), float32(box.Min.Y)
+	vector.FillRect(dst, bx, by, float32(box.Dx()), float32(box.Dy()), color.NRGBA{0, 0, 0, 170}, false)
+	vector.StrokeRect(dst, bx, by, float32(box.Dx()), float32(box.Dy()), 2, color.NRGBA{a[0], a[1], a[2], 200}, false)
+
+	x, y := float32(box.Min.X+12), by+6+lineH+4
+	ty := float64(by) + 6
+	name := spec.Name
+	if s := e.Shield(); s > 0 {
+		name += fmt.Sprintf("  [kalkan %d]", s)
+	}
+	drawText(dst, name, float64(x), ty, textBody, colWarn, text.AlignStart)
+	drawText(dst, fmt.Sprintf("%.0f", math.Ceil(e.HP)), float64(x+bossBarW), ty, textBody, colText, text.AlignEnd)
+
+	vector.FillRect(dst, x-1, y-1, bossBarW+2, bossBarH+2, colHPBorder, false)
+	vector.FillRect(dst, x, y, bossBarW, bossBarH, colHPBack, false)
+	fill := color.Color(color.NRGBA{a[0], a[1], a[2], 255})
+	if e.Enraged() {
+		fill = colWarn // öfkelenince çubuk kızarır
+	}
+	vector.FillRect(dst, x, y, bossBarW*float32(e.HP/e.MaxHP), bossBarH, fill, false)
 }
 
 // drawShield, kalkanlı düşmanın çevresinde mavi bir kabarcık; kalan her

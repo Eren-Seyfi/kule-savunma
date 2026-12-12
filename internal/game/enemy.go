@@ -1,6 +1,10 @@
 package game
 
-import "github.com/Eren-Seyfi/kule-savunma/internal/geom"
+import (
+	"cmp"
+
+	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
+)
 
 // EnemyKind, düşman türü. Can ve hız dalgadan (WaveSpec) gelir; tür
 // bunları çarpanlarla değiştirir ve görünüşü, uçup uçmadığını ve özel
@@ -31,6 +35,15 @@ const (
 	EnemyEnraged  // öfkeli: canı yarının altına inince hızlanır
 	EnemyBlazing  // alev ruhu: yavaşlatılamaz, dondurulamaz
 
+	// Bölüm sonu bossları: her haritanın son dalgasında tek başına gelir
+	// (MapDef.Boss). Hepsi dev, parlayan ve kendine özgü yetenekli.
+	EnemyBossLeaf    // Yaprak Ana: Yeşil Çayır
+	EnemyBossSting   // Akrep Şah: Yılan Vadisi
+	EnemyBossWasp    // Kızıl Arı: Sonbahar Ormanı
+	EnemyBossGranite // Granit Dev: Kayalık Geçit
+	EnemyBossFrost   // Ayaz Kanat: Buzul Tepeleri
+	EnemyBossMagma   // Magma Lordu: Volkan Ağzı
+
 	enemyKindCount // her zaman en sonda kalmalı
 )
 
@@ -60,6 +73,10 @@ type EnemySpec struct {
 	Phase       bool    // ara ara görünmez olur: o sırada hedef alınamaz, vurulamaz
 	Enrage      float64 // canı enrageAt'in altına inince hızı bu kadarla çarpılır
 	Unstoppable bool    // yavaşlatma ve dondurma işlemez
+
+	Boss    bool     // boss: adı kırmızı yazılır, ölümü yer sarsar
+	Chapter bool     // bölüm sonu bossu: parlar, ekranın altında can çubuğu çıkar
+	Aura    [3]uint8 // bölüm sonu bossunun parıltı rengi
 }
 
 // Özel yeteneklerin ortak ayarları.
@@ -123,7 +140,7 @@ var enemySpecs = [enemyKindCount]EnemySpec{
 	EnemyBoss: {
 		Name: "Dev Yengeç", Tag: "BOSS", Look: EnemyMagmaCrab,
 		Tint: [3]float32{1.2, 0.6, 0.55}, Scale: 1.8,
-		HP: 12, Speed: 0.55, Reward: 10, Lives: 5, Freeze: 0.4,
+		HP: 12, Speed: 0.55, Reward: 10, Lives: 5, Freeze: 0.4, Boss: true,
 	},
 	EnemyShielded: {
 		Name: "Kalkanlı Akrep", Tag: "kalkanlı", Look: EnemyScorpion,
@@ -145,6 +162,63 @@ var enemySpecs = [enemyKindCount]EnemySpec{
 		Tint: [3]float32{1.5, 1.05, 0.45}, Scale: 0.95,
 		HP: 0.9, Speed: 1.15, Reward: 1.3, Unstoppable: true,
 	},
+
+	// Bölüm sonu bossları: dev yengeçten (12 kat can, 1.8 boy) çok daha
+	// iri ve dayanıklı. Kaçarlarsa chapterBossLives can götürürler.
+	EnemyBossLeaf: chapterBoss(EnemySpec{
+		Name: "Yaprak Ana", Tag: "öfkeli", Look: EnemyLeafbug,
+		Tint: [3]float32{0.8, 1.4, 0.55}, Aura: [3]uint8{120, 255, 110},
+		HP: 30, Enrage: 1.6,
+	}),
+	EnemyBossSting: chapterBoss(EnemySpec{
+		Name: "Akrep Şah", Tag: "kalkanlı", Look: EnemyScorpion,
+		Tint: [3]float32{1.4, 1.1, 0.45}, Aura: [3]uint8{255, 215, 80},
+		HP: 32, Shield: 10,
+	}),
+	EnemyBossWasp: chapterBoss(EnemySpec{
+		Name: "Kızıl Arı", Tag: "uçan", Flying: true, Look: EnemyFirewasp,
+		Tint: [3]float32{1.45, 0.55, 0.5}, Aura: [3]uint8{255, 90, 70},
+		HP: 34, Speed: 0.55, Enrage: 1.5,
+	}),
+	EnemyBossGranite: chapterBoss(EnemySpec{
+		Name: "Granit Dev", Tag: "zırhlı", Look: EnemyMagmaCrab,
+		Tint: [3]float32{0.75, 0.8, 0.9}, Aura: [3]uint8{190, 200, 230},
+		HP: 32, Speed: 0.38, Armor: 14,
+	}),
+	EnemyBossFrost: chapterBoss(EnemySpec{
+		Name: "Ayaz Kanat", Tag: "hayalet", Flying: true, Look: EnemyVoidButterfly,
+		Tint: [3]float32{0.7, 1.05, 1.5}, Aura: [3]uint8{120, 210, 255},
+		HP: 36, Speed: 0.5, Phase: true, Unstoppable: true,
+	}),
+	EnemyBossMagma: chapterBoss(EnemySpec{
+		Name: "Magma Lordu", Tag: "durdurulamaz", Look: EnemyFirebug,
+		Tint: [3]float32{1.6, 0.85, 0.35}, Aura: [3]uint8{255, 140, 40},
+		HP: 38, Armor: 8, Enrage: 1.5, Unstoppable: true,
+	}),
+}
+
+// nextChapterBoss, k'dan sonraki bölüm sonu bossu (sonuncudan sonra ilki).
+func nextChapterBoss(k EnemyKind) EnemyKind {
+	if k++; k >= enemyKindCount || k < EnemyBossLeaf {
+		return EnemyBossLeaf
+	}
+	return k
+}
+
+// chapterBossLives, bölüm sonu bossu kaçarsa götürdüğü can.
+const chapterBossLives = 10
+
+// chapterBoss, bölüm sonu bosslarının ortak özelliklerini doldurur:
+// dev boy, yavaş yürüyüş, büyük ödül, kısa donma. Türe özgü alanlar
+// (ad, görünüş, can, yetenek) s'den gelir; s'de verilen hız korunur.
+func chapterBoss(s EnemySpec) EnemySpec {
+	s.Boss, s.Chapter = true, true
+	s.Scale = 2.6
+	s.Speed = cmp.Or(s.Speed, 0.45)
+	s.Reward = 25
+	s.Lives = chapterBossLives
+	s.Freeze = 0.25
+	return s
 }
 
 // or1, sıfır çarpanı 1 sayar.

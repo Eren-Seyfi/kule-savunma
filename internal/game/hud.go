@@ -39,6 +39,9 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	case screenVictory:
 		g.drawMenu(dst, "Zafer!", fmt.Sprintf("%s kazanıldı, %d can kaldı", g.mapDef().Name, g.lives), nil)
 	}
+	if g.screen == screenPlaying {
+		g.drawBossBar(dst)
+	}
 	if g.screen == screenPlaying && g.mapIndex == testMapIndex {
 		g.drawTestBar(dst)
 	}
@@ -98,7 +101,7 @@ var helpLines = []string{
 	"Totem yakın kuleleri güçlendirir; maden altın verir.",
 	"Kurulan/yükseltilen kule bitene kadar ateş etmez.",
 	"Şifacıyı önce vur. Bölünen, ölünce kıvılcım saçar.",
-	"Her 5. dalgada boss gelir: kaçarsa 5 can götürür.",
+	"Her 5. dalgada boss, son dalgada dev boss gelir.",
 	"Kalkanlı ilk vuruşları savar: hızlı kuleler iyi gelir.",
 	"Hayalet ara ara görünmez; alev ruhu yavaşlamaz, donmaz.",
 	"Ağaç ve kayaların üstüne kule kurulamaz.",
@@ -220,7 +223,7 @@ func (g *Game) drawEnemyLine(dst *ebiten.Image, w WaveSpec, prefix string, x, y 
 func enemyNameColor(k EnemyKind) color.Color {
 	spec := k.Spec()
 	switch {
-	case k == EnemyBoss:
+	case spec.Boss:
 		return colWarn
 	case spec.Flying:
 		return colAir

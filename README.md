@@ -3,7 +3,7 @@
 [Ebitengine](https://ebitengine.org) ile Go'da yazılmış küçük bir kule savunma oyunu. Haritanın boş karolarına kule kur, dalga dalga gelen yer ve hava düşmanlarını yolun sonuna varmadan durdur.
 
 - **12 kule:** Okçu, Mancınık, Şimşek, Büyücü, Füze, Şok, Zehir, Balista, Buz, Nişancı, Totem ve Maden. Kulelerin her biri üç seviyeye yükseltilebilir.
-- **Çok sayıda düşman:** yer ve hava düşmanlarının yanında zırhlı, hızlı, şifacı, bölünen, kalkanlı ve hayalet düşmanlar var. Boss dalgaları da bulunuyor.
+- **Çok sayıda düşman:** yer ve hava düşmanlarının yanında zırhlı, hızlı, şifacı, bölünen, kalkanlı ve hayalet düşmanlar var. Her 5. dalgada bir boss gelir; her haritanın son dalgasında da o haritaya özgü, dev ve parlayan bir bölüm sonu bossu bekler.
 - **6 harita:** Yeşil Çayır, Yılan Vadisi, Sonbahar Ormanı, Kayalık Geçit, Buzul Tepeleri ve Volkan Ağzı. Bir haritayı bitirince sıradaki açılır.
 - **Kodla üretilen ses:** müzik ve efektlerin hepsi programın içinde sentezlenir, oyunda tek bir ses dosyası yok.
 - **Tek dosya:** görseller programın içine gömülüdür. Derlenen program başka hiçbir dosyaya ihtiyaç duymadan çalışır.

@@ -24,6 +24,7 @@ const (
 	Explosion // alan hasarlı merminin patlaması
 	EnemyDie
 	BossDie
+	BossRoar
 	LifeLost
 	Heal
 	Build     // inşaat başladı (çekiç)
@@ -126,6 +127,22 @@ func generate(id ID) buffer {
 	case BossDie: // dev patlama, uzun gümbürtü
 		b := noise(9, 0.9, 0.3, 2000, 60).mixAt(sweep(70, 25, 0.9, 0.3, sine), 0)
 		return b.mixAt(noise(10, 0.4, 0.1, 3000, 300).gain(0.6), 0.15).normalize(0.75)
+	case BossRoar: // bölüm sonu bossu: titreyen, boğuk bir kükreme + davul
+		b := newBuffer(1.6)
+		var o1, o2 osc
+		var lp lowpass
+		for i := range b {
+			t := sec(i)
+			f := 95 - 35*t/1.6 + 6*math.Sin(2*math.Pi*9*t) // homurtu titreşimi
+			v := saw(o1.step(f)) + 0.6*saw(o2.step(f*1.51))
+			env := math.Min(1, t/0.25) * decay(t, 0.6) // yavaş kabarır, uzun söner
+			b[i] = float32(lp.step(v, 700) * env)
+		}
+		b.mixAt(noise(11, 1.2, 0.4, 600, 120).gain(0.5), 0.05)
+		for _, at := range []float64{0, 0.35, 0.7} { // üç ağır davul vuruşu
+			b.mixAt(sweep(80, 35, 0.4, 0.12, sine), at)
+		}
+		return b.fadeEdges(0.01).normalize(0.7)
 	case LifeLost: // uyarı: iki düşen nota
 		sq := func(p float64) float64 { return square(p, 0.5) }
 		b := newBuffer(0.36)
