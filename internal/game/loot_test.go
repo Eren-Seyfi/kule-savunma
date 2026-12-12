@@ -159,31 +159,44 @@ func TestVictoryCollectsLeftoverLoot(t *testing.T) {
 	}
 }
 
-// Mağaza: bomba her düşmanın canından pay götürür, boss daha az yer;
-// bedel her alışta artar; düşman yokken bomba alınamaz.
-func TestItemShopBomb(t *testing.T) {
+// Bomba fareyle atılır: seçince nişan alınır (bedel henüz ödenmez),
+// tıklanan yerin çevresindekiler canından pay kaybeder, boss daha az;
+// alanın dışındakilere dokunmaz. Vazgeçmek bedava, bedel her atışta artar.
+func TestItemShopBombIsThrown(t *testing.T) {
 	g := playing()
 	g.money = 1000
-	g.buyItem(itemBomb)
-	if g.money != 1000 {
-		t.Fatal("düşman yokken bomba alındı")
-	}
-	e := NewEnemy(g.level, waveSpecOf(3, EnemyOrc))
+	near := NewEnemy(g.level, waveSpecOf(3, EnemyOrc))
 	boss := NewEnemy(g.level, waveSpecOf(3, EnemyBoss))
-	g.enemies = []*Enemy{e, boss}
-	price := g.itemPrice(itemBomb)
+	far := NewEnemy(g.level, waveSpecOf(3, EnemyOrc))
+	boss.Pos = near.Pos.Add(geom.Vec{X: 20})
+	far.Pos = near.Pos.Add(geom.Vec{X: bombRadius * 3})
+	g.enemies = []*Enemy{near, boss, far}
+
 	g.buyItem(itemBomb)
-	if g.money != 1000-price {
-		t.Fatalf("altın %d, beklenen %d", g.money, 1000-price)
+	if !g.aiming || g.money != 1000 {
+		t.Fatalf("nişan %v, altın %d: bomba seçilince bedel ödenmemeli", g.aiming, g.money)
 	}
-	if lost := 1 - e.HP/e.MaxHP; lost < bombShare-1e-9 {
-		t.Errorf("zırhlı ork canının %%%.0f'ini kaybetti", lost*100)
+	if !g.cancel() || g.aiming || g.money != 1000 {
+		t.Fatal("sağ tık nişanı bedavaya iptal etmeli")
 	}
-	if lost := 1 - boss.HP/boss.MaxHP; lost > bombBossShare+1e-9 {
+
+	g.buyItem(itemBomb)
+	price := g.itemPrice(itemBomb)
+	g.throwItem(near.HitPos())
+	if g.aiming || g.money != 1000-price {
+		t.Fatalf("atıştan sonra nişan %v, altın %d (beklenen %d)", g.aiming, g.money, 1000-price)
+	}
+	if lost := 1 - near.HP/near.MaxHP; lost < bombShare-1e-9 {
+		t.Errorf("alandaki zırhlı ork canının %%%.0f'ini kaybetti", lost*100)
+	}
+	if lost := 1 - boss.HP/boss.MaxHP; lost <= 0 || lost > bombBossShare+1e-9 {
 		t.Errorf("boss canının %%%.0f'ini kaybetti", lost*100)
 	}
+	if far.HP != far.MaxHP {
+		t.Error("alanın dışındaki düşman hasar aldı")
+	}
 	if g.itemPrice(itemBomb) <= price {
-		t.Error("bomba ikinci alışta pahalanmadı")
+		t.Error("bomba ikinci atışta pahalanmadı")
 	}
 }
 
@@ -193,8 +206,9 @@ func TestItemShopFreezePotionHorn(t *testing.T) {
 	e := NewEnemy(g.level, waveSpecOf(3, EnemyLeafbug))
 	g.enemies = []*Enemy{e}
 	g.buyItem(itemFreeze)
+	g.throwItem(e.HitPos().Add(geom.Vec{X: freezeRadius - 4}))
 	if !e.Frozen() {
-		t.Error("buz fırtınası düşmanı dondurmadı")
+		t.Error("buz fırtınası alanın kenarındaki düşmanı dondurmadı")
 	}
 
 	lives := g.lives
@@ -418,5 +432,20 @@ func TestTestResourcesLabelFits(t *testing.T) {
 	w, _ := text.Measure(testResourcesLabel+" ", uiFace, 0)
 	if w*textBody > waveX {
 		t.Fatalf("%q %.0f piksel, dalga yazısı %d'de", testResourcesLabel, w*textBody, waveX)
+	}
+}
+
+// Nişan alınırken haritaya tıklamak kule menüsünü değil eşyayı atar;
+// mağaza yeniden açılınca nişan kapanır.
+func TestAimingTakesMapClicks(t *testing.T) {
+	g := playing()
+	g.money = 1000
+	g.buyItem(itemFreeze)
+	if g.itemShopOpen || !g.aiming {
+		t.Fatal("nişan alırken mağaza kapanmalı")
+	}
+	g.toggleItemShop()
+	if g.aiming {
+		t.Fatal("mağaza açılınca nişan kapanmalı")
 	}
 }

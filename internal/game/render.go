@@ -707,6 +707,10 @@ func lifeColor(life float64) color.Color {
 	return colWarn
 }
 
+// lobScale, bombacının bombasının çizim ölçeği: zehir küresinin görseli
+// küçük, havadaki bomba seçilebilsin.
+const lobScale = 1.8
+
 func (g *Game) drawProjectile(screen *ebiten.Image, p *Projectile) {
 	sheet := g.towerArt(p.Kind).Projectiles[p.Level]
 	if sheet == nil {
@@ -717,7 +721,17 @@ func (g *Game) drawProjectile(screen *ebiten.Image, p *Projectile) {
 	if p.Kind.Spec().AimsProjectile {
 		angle = p.Angle + math.Pi/2 // ok/füze sprite'ı yukarı bakıyor
 	}
-	drawSpriteCS(screen, frame, p.Pos, angle, 1, false, towerTint(p.Kind, 1))
+	pos, scale := p.Pos, 1.0
+	if p.Kind.Spec().Lob {
+		scale = lobScale
+	}
+	if h := p.Height(); h > 0 {
+		// Yerdeki gölge bombanın nereye düşeceğini, kayan sprite yayı gösterir.
+		vector.FillCircle(screen, float32(p.Pos.X), float32(p.Pos.Y), float32(max(3, 6-h/32)), color.NRGBA{0, 0, 0, 70}, true)
+		pos.Y -= h
+		angle = float64(p.Age) * 0.15 // havada dönerek gider
+	}
+	drawSpriteCS(screen, frame, pos, angle, scale, false, towerTint(p.Kind, 1))
 }
 
 func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
@@ -743,6 +757,9 @@ func (g *Game) drawEffect(screen *ebiten.Image, fx *Effect) {
 		return
 	case effectSprite:
 		g.drawSpriteFx(screen, fx)
+		return
+	case effectBlast:
+		drawBlast(screen, fx)
 		return
 	}
 	sheet := g.towerArt(fx.Kind).Impacts[fx.Level]
@@ -848,7 +865,7 @@ func drawHeal(dst *ebiten.Image, fx *Effect) {
 func drawFloatText(dst *ebiten.Image, fx *Effect) {
 	t := float64(fx.Age) / float64(fx.Life)
 	a := uint8(255 * min(1, 2*(1-t)))
-	y := max(fx.Pos.Y-16-28*t, 2) // en üst sıradaki madenin yazısı da görünsün
+	y := max(fx.Pos.Y-16-28*t, 2) // en üst sıradaki yazı da görünsün
 	drawText(dst, fx.Text, fx.Pos.X+1, y+1, textBody, color.NRGBA{0, 0, 0, a}, text.AlignCenter)
 	drawText(dst, fx.Text, fx.Pos.X, y, textBody, color.NRGBA{255, 215, 80, a}, text.AlignCenter)
 }
@@ -956,11 +973,11 @@ func towerAlpha(alpha float32) ebiten.ColorScale {
 
 // drawUnit, askeri o anki işine göre (bekleme, yürüme, saldırı, ölüm) çizer.
 func (g *Game) drawUnit(screen *ebiten.Image, u *Unit) {
-	sheet := g.unitSheet(u.Tower.Level)
+	sheet := g.unitSheet(u.Look())
 	var row, col int
 	switch {
 	case u.Dead():
-		if u.deadTicks > unitDeathTicks+TPS {
+		if u.deadTicks > corpseTicks {
 			return // ceset bir saniye sonra kaybolur
 		}
 		row = assets.UnitDeath
@@ -1000,6 +1017,19 @@ func (g *Game) fxArt(id fxID) *assets.FX {
 		fxBomb: &a.Bomb, fxFreeze: &a.Freeze, fxPotion: &a.Potion, fxHorn: &a.Horn,
 		fxSparkle: &a.Sparkle, fxPerk: &a.Perk, fxGem: &a.GemBurst,
 	}[id]
+}
+
+// drawBlast, mağaza eşyasının düştüğü yerden alanın sınırına kadar
+// yayılan halka: hızla genişler (kök eğrisi), giderek söner; içi hafifçe
+// boyanır, böylece etkinin nereye kadar ulaştığı görülür.
+func drawBlast(dst *ebiten.Image, fx *Effect) {
+	t := float64(fx.Age) / float64(fx.life())
+	r := float32(fx.Radius * math.Sqrt(t))
+	fade := 1 - t
+	c := fx.Tint
+	x, y := float32(fx.Pos.X), float32(fx.Pos.Y)
+	vector.FillCircle(dst, x, y, r, color.NRGBA{c.R, c.G, c.B, uint8(70 * fade)}, true)
+	vector.StrokeCircle(dst, x, y, r, float32(2+4*fade), color.NRGBA{c.R, c.G, c.B, uint8(255 * fade)}, true)
 }
 
 // drawSpriteFx, hazır efekti pivot noktası Pos'a gelecek şekilde, ömrüne

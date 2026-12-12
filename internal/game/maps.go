@@ -13,9 +13,9 @@ type Theme struct {
 	Saturation float64
 
 	Snow    bool // karlı tema: sandıklar karlı çizilir
-	Dungeon bool // zindan: taş zemin ve döşeme yol; ağaç yerine kasa ve fıçı,
-	// sonbahar ağacı yerine mangal, kaya yerine diken tuzağı, ot yerine
-	// altın yığını ya da meşale
+	Dungeon bool // zindan: duvar örgüsü zemin ve döşeme yol; ağaç ve kaya
+	// yerine kasa ve fıçı, sonbahar ağacı yerine mangal, ot yerine altın
+	// yığını ya da meşale (bkz. dungeon.go)
 }
 
 // MapDef, oynanabilir bir harita (bölüm). Yeni bir harita eklemek için
@@ -114,7 +114,7 @@ var (
 	themeRocky   = Theme{Tree: 0.02, Autumn: 0.03, Rock: 0.22, Tuft: 0.08, Ground: [3]float32{1.2, 1.02, 0.72}}
 	themeFrost   = Theme{Tree: 0.12, Autumn: 0, Rock: 0.08, Tuft: 0.04, Ground: [3]float32{1.45, 1.5, 1.65}, Saturation: 0.12, Snow: true}
 	themeLava    = Theme{Tree: 0, Autumn: 0.03, Rock: 0.26, Tuft: 0.03, Ground: [3]float32{1.05, 0.55, 0.42}, Saturation: 0.55}
-	themeDungeon = Theme{Tree: 0.12, Autumn: 0.05, Rock: 0.07, Tuft: 0.14, Ground: [3]float32{1, 1, 1}, Dungeon: true}
+	themeDungeon = Theme{Tree: 0.10, Autumn: 0.05, Rock: 0.06, Tuft: 0.08, Ground: [3]float32{1, 1, 1}, Dungeon: true}
 )
 
 // maps, oyundaki bölümler; seçim ekranında bu sırayla görünür

@@ -32,7 +32,7 @@ const (
 	boltTicks       = TPS / 5             // yıldırımın ekranda kalma süresi
 	pulseTicks      = TPS * 2 / 3         // şok dalgasının yayılma süresi
 	healFxTicks     = TPS / 2             // iyileştirme halkasının süresi
-	floatTextTicks  = TPS * 3 / 2         // madenin "+N" yazısının süresi
+	floatTextTicks  = TPS * 3 / 2         // yükselen "+N" yazısının süresi
 	deathDuration   = TPS * 2 / 3         // ölen düşmanın yerde kalma süresi
 	fireAnimTicks   = TPS / 2             // kulenin atış animasyonu: 0.5 sn
 )

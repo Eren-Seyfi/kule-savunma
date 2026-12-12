@@ -1048,8 +1048,8 @@ func TestTowerTargetMatrix(t *testing.T) {
 		TowerIce:      {true, true},
 		TowerSniper:   {true, true},
 		TowerTotem:    {false, false}, // saldırmaz
-		TowerMine:     {false, false},
-		TowerBarracks: {true, false}, // askerler uçanlara yetişemez
+		TowerBomber:   {true, false},  // bomba yere düşer
+		TowerBarracks: {true, false},  // askerler uçanlara yetişemez
 	}
 	for k := range towerKindCount {
 		w, ok := want[k]
@@ -1080,7 +1080,7 @@ func TestTowerSpecsAreComplete(t *testing.T) {
 			case lv.Cost <= 0:
 				t.Errorf("%s seviye %d: bedel yok", s.Name, i+1)
 			case k.Support():
-				if lv.Buff <= 0 && lv.Income <= 0 && (lv.Units <= 0 || lv.UnitHP <= 0 || lv.Damage <= 0) {
+				if lv.Buff <= 0 && (lv.Units <= 0 || lv.UnitHP <= 0 || lv.Damage <= 0) {
 					t.Errorf("%s seviye %d: destek kulesinin etkisi yok", s.Name, i+1)
 				}
 			case lv.Range <= 0 || lv.Cooldown <= 0:
@@ -1744,25 +1744,45 @@ func TestTotemBuffsNearbyTowersOnly(t *testing.T) {
 	}
 }
 
-func TestMinesPayAtWaveEnd(t *testing.T) {
-	g := playing()
-	mine := NewTower(TowerMine, 0, 0)
-	building := NewTower(TowerMine, 1, 0)
-	building.StartConstruction()
-	g.towers = []*Tower{mine, building}
-	g.startWave()
-	g.toSpawn = 0
-	before := g.money
-	g.updateWave()
-	income := towerSpecs[TowerMine].Levels[0].Income
-	if want := before + g.waveSpec.ClearBonus + income; g.money != want {
-		t.Fatalf("altın = %d, beklenen %d (bitmiş tek maden)", g.money, want)
+// Bombacı, eski madenin kayıt anahtarını korur ve bombası yay çizerek
+// uçup düştüğü yerde geniş bir alanı vurur.
+func TestBomberLobsWideBombs(t *testing.T) {
+	if towerSpecs[TowerBomber].Key != "mine" {
+		t.Fatal("bombacı eski madenin kayıt anahtarını (mine) korumalı")
 	}
-	if !strings.Contains(g.message, fmt.Sprint(income)) {
-		t.Errorf("bildirim maden gelirini söylemeli: %q", g.message)
+	b := NewTower(TowerBomber, 0, 0)
+	stats := b.Stats()
+	if stats.Splash <= towerSpecs[TowerCannon].Levels[0].Splash || stats.Range <= towerSpecs[TowerCannon].Levels[0].Range {
+		t.Fatal("bombacı mancınıktan uzağa ve daha geniş alana atmalı")
 	}
-	if p, _ := mine.Update([]*Enemy{{Kind: EnemyLeafbug, Pos: mine.Pos, HP: 10, MaxHP: 10}}); p != nil {
-		t.Fatal("maden saldırmamalı")
+	far := &Enemy{Kind: EnemyLeafbug, Pos: b.Pos.Add(geom.Vec{X: 3 * TileSize}), HP: 1000, MaxHP: 1000}
+	near := &Enemy{Kind: EnemyLeafbug, Pos: far.Pos.Add(geom.Vec{Y: TileSize}), HP: 1000, MaxHP: 1000}
+	p := newProjectile(b.WeaponPos(), far, b)
+	if p.Height() != 0 {
+		t.Fatal("bomba atıldığı an yerde olmalı")
+	}
+	enemies := []*Enemy{far, near}
+	peak := 0.0
+	var fx []*Effect
+	for range 10 * TPS {
+		fx = append(fx, p.Update(enemies)...)
+		peak = max(peak, p.Height())
+		if p.Done {
+			break
+		}
+	}
+	if !p.Done || peak < lobMin {
+		t.Fatalf("bomba düşmedi ya da yay çizmedi (tepe %.1f)", peak)
+	}
+	if far.HP >= far.MaxHP || near.HP >= near.MaxHP {
+		t.Fatal("bomba düştüğü alandaki iki düşmanı da vurmalı")
+	}
+	blast := false
+	for _, f := range fx {
+		blast = blast || f.Style == effectBlast
+	}
+	if !blast {
+		t.Error("bombanın patlama halkası çıkmalı")
 	}
 }
 

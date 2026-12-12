@@ -66,7 +66,7 @@ type Game struct {
 	projectiles []*Projectile
 	effects     []*Effect
 	corpses     []*Corpse
-	units       []*Unit // kışla askerleri
+	units       []*Unit // kışla ve elle konuşlandırılan askerler
 	loot        []*Loot // yerdeki paralar ve sandıklar
 
 	// rng, ganimetin şansı. Haritanın tohumundan kurulur: aynı oyun aynı
@@ -74,6 +74,10 @@ type Game struct {
 	rng *rand.Rand
 
 	itemShopOpen bool               // maç içi mağaza penceresi açık
+	aiming       bool               // fareyle hedef seçiliyor (bkz. items.go)
+	aimItem      itemKind           // nişan alınan eşya
+	aimReinforce bool               // nişan alınan eşya değil takviye (bkz. deploy.go)
+	reinforceIn  int                // takviyenin yeniden çağrılmasına kalan süre (tick)
 	itemsBought  [itemKindCount]int // bu oyunda alınan eşyalar (bedel artar)
 	hornLeft     int                // savaş borusunun kalan süresi (tick)
 
@@ -317,6 +321,9 @@ func (g *Game) step() {
 	g.wearTowers()
 	g.updateUnits()
 	g.updateLoot()
+	if g.reinforceIn > 0 {
+		g.reinforceIn--
+	}
 	if g.hornLeft > 0 {
 		g.hornLeft--
 	}
@@ -377,6 +384,8 @@ func (g *Game) buildFromMenu(kind TowerKind) {
 // Kapatacak bir şey yoksa false döner (Esc o zaman menüyü açar).
 func (g *Game) cancel() bool {
 	switch {
+	case g.aiming:
+		g.cancelAim()
 	case g.menuOpen:
 		g.menuOpen = false
 	case g.selected != nil:
@@ -447,32 +456,6 @@ func (g *Game) applyTotems() {
 			}
 		}
 	}
-}
-
-// mineTotal, kurulmuş madenlerin dalga başına toplam geliri.
-func (g *Game) mineTotal() int {
-	total := 0
-	for _, t := range g.towers {
-		if t.Active() {
-			total += t.Stats().Income
-		}
-	}
-	return total
-}
-
-// mineIncome, dalga sonunda madenlerin çıkardığı altını toplar ve her
-// madenin üstünde yükselen "+N" yazısı çıkarır.
-func (g *Game) mineIncome() int {
-	total := 0
-	for _, t := range g.towers {
-		if n := t.Stats().Income; n > 0 && t.Active() {
-			total += n
-			g.effects = append(g.effects,
-				&Effect{Style: effectFloatText, Pos: t.WeaponPos(), Text: fmt.Sprintf("+%d", n), Life: floatTextTicks},
-				&Effect{Style: effectSprite, Sprite: fxCoin, Pos: t.WeaponPos(), Scale: 2})
-		}
-	}
-	return total
 }
 
 func (g *Game) towerAt(tx, ty int) *Tower {
@@ -604,10 +587,6 @@ func (g *Game) updateWave() {
 		g.waveActive = false
 		g.money += g.waveSpec.ClearBonus
 		msg := fmt.Sprintf("Dalga bitti! +%d altın", g.waveSpec.ClearBonus)
-		if mined := g.mineIncome(); mined > 0 {
-			g.money += mined
-			msg += fmt.Sprintf(", madenlerden +%d", mined)
-		}
 		g.showMessage(msg)
 		if g.wave >= g.mapDef().Waves {
 			g.collectAllLoot() // yerde kalan ganimet kaybolmasın

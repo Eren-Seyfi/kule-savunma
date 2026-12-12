@@ -27,11 +27,12 @@ const (
 	unitSlotStart   = -math.Pi / 2.0    // ilk asker toplanma noktasının üstünde
 )
 
-// Unit, kışlanın askeri. Toplanma noktasında bekler; yakına gelen yer
-// düşmanını durdurup kılıçla dövüşür. Ölürse bir süre sonra kışladan
-// yeniden çıkar.
+// Unit, kışlanın ya da elle konuşlandırılan asker. Toplanma noktasında
+// bekler; yakına gelen yer düşmanını durdurup kılıçla dövüşür. Kışlanın
+// askeri ölürse bir süre sonra kışladan yeniden çıkar; elle konuşlandırılan
+// (Tower == nil) asker ölünce ya da süresi dolunca gider.
 type Unit struct {
-	Tower *Tower
+	Tower *Tower // nil: elle konuşlandırıldı (takviye, paralı asker)
 	Slot  int
 	Pos   geom.Vec
 	HP    float64
@@ -46,20 +47,50 @@ type Unit struct {
 	cooldown  int
 	hits      int
 	deadTicks int // ölünce sayılır: önce ölüm animasyonu, sonra bekleme
+
+	// Kışlası olmayan askerin kendi değerleri (Tower == nil iken).
+	rally  geom.Vec // toplanma noktası
+	squad  int      // aynı noktaya konan asker sayısı
+	damage float64  // darbe hasarı
+	look   int      // görünüşü: kışla seviyesi gibi (2 = şövalye)
+	life   int      // > 0: bu kadar tick sonra ayrılır; 0: ölene dek kalır
+	gone   bool     // ayrıldı ya da cesedi kayboldu: listeden silinir
 }
+
+// corpseTicks, ölen askerin cesedinin ekranda kaldığı süre.
+const corpseTicks = unitDeathTicks + TPS
 
 // Dead, asker ölü mü (yeniden doğmayı bekliyor)?
 func (u *Unit) Dead() bool { return u.HP <= 0 }
 
 // Home, askerin toplanma noktasındaki yeri.
 func (u *Unit) Home() geom.Vec {
-	t := u.Tower
-	n := t.Stats().Units
+	rally, n := u.rally, u.squad
+	if t := u.Tower; t != nil {
+		rally, n = t.Rally, t.Stats().Units
+	}
 	if n <= 1 {
-		return t.Rally
+		return rally
 	}
 	a := unitSlotStart + float64(u.Slot)*2*math.Pi/float64(n)
-	return t.Rally.Add(geom.Vec{X: math.Cos(a) * unitSpread, Y: math.Sin(a) * unitSpread * 0.7})
+	return rally.Add(geom.Vec{X: math.Cos(a) * unitSpread, Y: math.Sin(a) * unitSpread * 0.7})
+}
+
+// Look, askerin görünüş seviyesi (unitSheet için).
+func (u *Unit) Look() int {
+	if u.Tower != nil {
+		return u.Tower.Level
+	}
+	return u.look
+}
+
+// hitDamage, askerin bir kılıç darbesinin hasarı. Kışla askeri totemden
+// ve savaş borusundan güç alır.
+func (u *Unit) hitDamage() float64 {
+	if u.Tower != nil {
+		return u.Tower.Stats().Damage * u.Tower.damageScale()
+	}
+	return u.damage
 }
 
 func newUnit(t *Tower, slot int) *Unit {
@@ -92,17 +123,31 @@ func (u *Unit) release() {
 
 // Update, askeri bir tick ilerletir. Doğan efektleri döndürür.
 func (u *Unit) Update(enemies []*Enemy) []*Effect {
+	if u.gone {
+		return nil
+	}
 	u.Age++
 	if u.AttackAge < unitAttackTicks {
 		u.AttackAge++
 	}
 	if u.Dead() {
 		u.deadTicks++
+		if u.Tower == nil { // elle konuşlandırılan asker geri dönmez
+			u.gone = u.deadTicks > corpseTicks
+			return nil
+		}
 		if u.deadTicks < unitRespawn {
 			return nil
 		}
 		*u = *newUnit(u.Tower, u.Slot)
 		return []*Effect{{Style: effectSprite, Sprite: fxRespawn, Pos: u.Pos}}
+	}
+	if u.life > 0 {
+		if u.life--; u.life == 0 { // takviyenin süresi doldu: toz olup gider
+			u.release()
+			u.gone = true
+			return []*Effect{{Style: effectSprite, Sprite: fxPoof, Pos: u.Pos}}
+		}
 	}
 
 	home := u.Home()
@@ -187,7 +232,7 @@ func (u *Unit) fight() []*Effect {
 	u.cooldown = unitCooldown
 	u.AttackAge = 0
 	u.hits++
-	e.Hit(u.Tower.Stats().Damage * u.Tower.damageScale())
+	e.Hit(u.hitDamage())
 	if u.hits%unitHitFxEvery == 0 {
 		return []*Effect{{Style: effectSprite, Sprite: fxHit, Pos: e.HitPos()}}
 	}
@@ -225,6 +270,14 @@ func (g *Game) syncUnits() {
 	}
 	kept := g.units[:0]
 	for _, u := range g.units {
+		if u.Tower == nil { // elle konuşlandırılan: gidene dek kalır
+			if u.gone {
+				u.release()
+			} else {
+				kept = append(kept, u)
+			}
+			continue
+		}
 		if _, ok := alive[u.Tower]; !ok {
 			u.release()
 			continue

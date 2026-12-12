@@ -4,6 +4,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
+	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 	"github.com/Eren-Seyfi/kule-savunma/internal/sound"
 )
 
@@ -44,7 +45,12 @@ func (g *Game) readInput() {
 		} else if esc && !g.cancel() {
 			g.screen = screenPaused
 		}
-		if leftClick && g.mouseY < hudTop && !g.overBuildMenu() && !g.overItemShop() && !g.pickLootAt(g.mouseX, g.mouseY) {
+		switch {
+		case !leftClick || g.mouseY >= hudTop:
+		case g.aiming: // nişan alınırken tıklama eşyayı atar / askeri indirir
+			g.aimClick(geom.Vec{X: float64(g.mouseX), Y: float64(g.mouseY)})
+		case g.overBuildMenu(), g.overItemShop(), g.pickLootAt(g.mouseX, g.mouseY):
+		default:
 			g.clickTile(g.hoverTX, g.hoverTY)
 		}
 	case screenPaused:

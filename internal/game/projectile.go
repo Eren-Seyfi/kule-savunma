@@ -1,6 +1,11 @@
 package game
 
-import "github.com/Eren-Seyfi/kule-savunma/internal/geom"
+import (
+	"image/color"
+	"math"
+
+	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
+)
 
 // Projectile, hedefini takip eden mermi.
 type Projectile struct {
@@ -13,6 +18,7 @@ type Projectile struct {
 
 	target *Enemy
 	dest   geom.Vec // hedefin son bilinen konumu
+	from   geom.Vec // atıldığı nokta (yay çizen merminin yüksekliği için)
 	speed  float64
 	damage float64
 	splash float64
@@ -42,6 +48,7 @@ func newProjectile(from geom.Vec, target *Enemy, t *Tower) *Projectile {
 		Kind:        t.Kind,
 		Level:       t.Level,
 		Angle:       target.HitPos().Sub(from).Angle(),
+		from:        from,
 		target:      target,
 		dest:        target.HitPos(),
 		speed:       t.Kind.Spec().BulletSpeed,
@@ -58,6 +65,28 @@ func newProjectile(from geom.Vec, target *Enemy, t *Tower) *Projectile {
 		p.hit = make(map[*Enemy]bool, stats.Pierce)
 	}
 	return p
+}
+
+// lobPeak, yay çizen bombanın en yüksek noktası: uçuş yolunun bu oranı
+// kadar (en az lobMin piksel) havaya kalkar.
+const (
+	lobPeak = 0.35
+	lobMin  = 0.5 * TileSize
+)
+
+// Height, yay çizen merminin yerden yüksekliği (piksel). Bomba yerde
+// düz bir çizgide hedefe gider; çizimde bu kadar yukarı kaydırılarak
+// havadan süzülüyormuş gibi görünür. Yol bittikçe yükseklik sıfıra iner.
+func (p *Projectile) Height() float64 {
+	if !p.Kind.Spec().Lob {
+		return 0
+	}
+	total := p.from.Dist(p.dest)
+	if total <= 0 {
+		return 0
+	}
+	t := min(max(1-p.Pos.Dist(p.dest)/total, 0), 1) // 0 = atıldı, 1 = düştü
+	return math.Sin(math.Pi*t) * max(total*lobPeak, lobMin)
 }
 
 // Update, mermiyi bir tick ilerletir ve çarpma efektlerini döndürür.
@@ -97,8 +126,15 @@ func (p *Projectile) Update(enemies []*Enemy) []*Effect {
 		p.target.Poison(p.poison, p.poisonTicks)
 		p.target.Freeze(p.freezeTicks)
 	}
-	return []*Effect{{Style: effectImpact, Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}}
+	fx := []*Effect{{Style: effectImpact, Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}}
+	if p.Kind.Spec().Lob { // bombanın etki alanı yayılan bir halkayla görünür
+		fx = append(fx, &Effect{Style: effectBlast, Pos: p.dest, Radius: p.splash, Tint: colBombBlast, Life: blastTicks})
+	}
+	return fx
 }
+
+// colBombBlast, bombacının patlama halkasının rengi.
+var colBombBlast = color.NRGBA{255, 150, 60, 255}
 
 // updatePierce, delip geçen mermiyi düz ilerletir. Bu tick'te değdiği
 // her yeni düşmanı vurur; pierce hakkı ya da yolu bitince yok olur.
@@ -134,9 +170,10 @@ const (
 	effectPulse                        // Pos merkezli, Radius'a yayılan halka
 	effectPoof                         // inşaat bitiş tozu; Pos = kulenin karo merkezi
 	effectCollapse                     // satılan kulenin yıkılışı; Pos = karo merkezi
-	effectFloatText                    // Pos'tan yükselip solan yazı (madenin altını)
+	effectFloatText                    // Pos'tan yükselip solan yazı (toplanan altın)
 	effectHeal                         // şifacının iyileştirmesi; Radius = etki alanı
 	effectSprite                       // paketten hazır efekt animasyonu (Sprite); Pos = pivot noktası
+	effectBlast                        // Pos'tan Radius'a yayılıp sönen renkli şok halkası (Tint)
 )
 
 // fxID, hazır efekt animasyonlarından biri (bkz. render.go fxArt).
@@ -144,7 +181,7 @@ type fxID int
 
 const (
 	fxLevelUp fxID = iota // yükseltme bitti
-	fxCoin                // madenin altını
+	fxCoin                // altın parıltısı
 	fxRoar                // bölüm sonu bossunun kükremesi
 	fxHeal                // şifacının ışığı
 	fxSlime               // balçık bölündü
@@ -190,11 +227,12 @@ type Effect struct {
 	From   geom.Vec  // sadece effectBolt
 	Kind   TowerKind // hangi kulenin görselleri
 	Level  int
-	Radius float64 // alan hasarı / dalga yarıçapı; 0 ise tek hedef vuruşu
-	Life   int     // ömrü (tick); 0 ise impactDuration
-	Text   string  // sadece effectFloatText
-	Sprite fxID    // sadece effectSprite
-	Scale  float64 // sadece effectSprite; 0 = 1
+	Radius float64     // alan hasarı / dalga yarıçapı; 0 ise tek hedef vuruşu
+	Life   int         // ömrü (tick); 0 ise impactDuration
+	Text   string      // sadece effectFloatText
+	Sprite fxID        // sadece effectSprite
+	Scale  float64     // sadece effectSprite; 0 = 1
+	Tint   color.NRGBA // sadece effectBlast
 	Age    int
 }
 

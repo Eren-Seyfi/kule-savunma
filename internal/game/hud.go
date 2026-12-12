@@ -63,6 +63,7 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	if g.screen == screenPlaying && g.itemShopOpen {
 		g.drawItemShop(dst)
 	}
+	g.drawAim(dst)
 	for _, b := range g.buttons() {
 		g.drawButton(dst, b)
 	}
@@ -115,17 +116,17 @@ var helpLines = []string{
 	"Şimşek zincirleme seker, şok düşmanı yavaşlatır.",
 	"Zehir zırhı deler; balista sıradakileri deler.",
 	"Buz dondurur; nişancı en güçlüyü vurur.",
-	"Totem yakın kuleleri güçlendirir; maden altın verir.",
+	"Totem yakın kuleleri güçlendirir; bombacı uzağa atar.",
 	"Kurulan/yükseltilen kule bitene kadar ateş etmez.",
 	"Şifacıyı önce vur. Bölünen ve balçık ölünce bölünür.",
 	"Her 5. dalgada boss, son dalgada dev boss gelir.",
 	"Kalkanlı ilk vuruşları savar: hızlı kuleler iyi gelir.",
 	"Hayalet ara ara görünmez; alev ruhu yavaşlamaz, donmaz.",
-	"Ağaç ve kayaların üstüne kule kurulamaz.",
+	"Ağaç ve kayalara kule kurulamaz. Kışla askeri yolu keser.",
 	"Kuleler dalgada yıpranır: [R] onar ya da yükselt.",
 	"Zaferde elmas: gelişim ağacında kule ve seviye açılır.",
 	"Kırmızı oklar: düşmanın girişi. Sarı oklar: çıkışı.",
-	"Kışla askeri yolu keser. Kan canavarını zehirle.",
+	"[T] takviye: yola 2 asker iner. Kan canavarını zehirle.",
 	"Düşen paraya tıkla: topla. [M] mağaza. F11: tam ekran",
 }
 
@@ -197,23 +198,18 @@ func (g *Game) drawPanel(dst *ebiten.Image) {
 	}
 	drawText(dst, fmt.Sprintf("Dalga %d/%d", g.wave, g.mapDef().Waves), col1X+waveX, y, textBody, colText, text.AlignStart)
 	drawText(dst, "Boş karoya tıkla: kule kur", col1X, y+lineH+8, textBody, colDim, text.AlignStart)
-	if n := g.mineTotal(); n > 0 {
-		drawText(dst, fmt.Sprintf("Madenler: dalga başına +%d altın", n), col1X, y+2*lineH+8, textBody, colGold, text.AlignStart)
-	} else {
-		drawText(dst, "Kuleye tıkla: seç, yükselt, sat", col1X, y+2*lineH+8, textBody, colDim, text.AlignStart)
-	}
-	// Mağaza düğmesinin sağında: savaş borusunun süresi ya da ganimet ipucu.
-	note, noteClr := "", color.Color(colDim)
+	// 3. satır: o anki duruma göre ipucu (nişan, savaş borusu, ganimet).
+	note, noteClr := "Kuleye tıkla: seç, yükselt, sat", color.Color(colDim)
 	switch {
+	case g.aiming:
+		_, _, c, _ := g.aimInfo()
+		note, noteClr = "Tıkla: yerleştir. Sağ tık: iptal", c
 	case g.hornLeft > 0:
 		note, noteClr = fmt.Sprintf("Savaş borusu %d sn", (g.hornLeft+TPS-1)/TPS), colGood
 	case len(g.loot) > 0:
-		note = "Ganimete tıkla: topla"
+		note = "Düşen ganimete tıkla: topla"
 	}
-	if note != "" && g.screen == screenPlaying {
-		r := itemShopButtonRect()
-		drawText(dst, note, float64(r.Max.X+12), float64(r.Min.Y+(r.Dy()-lineH)/2), textBody, noteClr, text.AlignStart)
-	}
+	drawText(dst, note, col1X, y+2*lineH+8, textBody, noteClr, text.AlignStart)
 
 	g.drawWaveInfo(dst)
 	g.drawSelectionInfo(dst)
@@ -346,8 +342,6 @@ func statLine(k TowerKind, level int) string {
 	switch {
 	case s.Buff > 0:
 		return fmt.Sprintf("Kule hasarı +%%%.0f  Menzil %.2g", s.Buff*100, rng)
-	case s.Income > 0:
-		return fmt.Sprintf("Her dalga sonunda +%d altın", s.Income)
 	case s.Units > 0:
 		return fmt.Sprintf("%d asker  Can %.0f  Hasar %.0f", s.Units, s.UnitHP, s.Damage)
 	case s.FreezeTicks > 0:

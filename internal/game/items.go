@@ -9,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	"github.com/Eren-Seyfi/kule-savunma/internal/assets"
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 	"github.com/Eren-Seyfi/kule-savunma/internal/sound"
 )
@@ -16,14 +17,21 @@ import (
 // Maç içi mağaza: altınla alınan, tek kullanımlık eşyalar. Aynı eşya
 // bir oyunda her alınışta biraz pahalanır; böylece altın biriktirip
 // bombayla dalga temizlemek kule kurmaktan kârlı olmaz.
+//
+// İki tür eşya var. Alanlı eşyalar (Radius > 0: bomba, buz, paralı asker)
+// fareyle yerleştirilir: seçilince nişan alınır, imlecin çevresinde etki
+// alanı görünür, haritaya tıklanan yere düşer. Bedel atılınca ödenir;
+// vazgeçmek (sağ tık / Esc) bedava. Diğerleri (iksir, boru) bütün
+// haritayı etkiler ve hemen kullanılır.
 
 type itemKind int
 
 const (
-	itemBomb   itemKind = iota // bütün düşmanlara canlarının bir kısmı kadar hasar
-	itemFreeze                 // bütün düşmanları dondurur
+	itemBomb   itemKind = iota // alandaki düşmanlara canlarının bir kısmı kadar hasar
+	itemFreeze                 // alandaki düşmanları dondurur
 	itemPotion                 // can verir
 	itemHorn                   // kuleler bir süre daha sert vurur
+	itemMerc                   // yola ölene dek savaşan bir şövalye konur (deploy.go)
 	itemKindCount
 )
 
@@ -33,45 +41,56 @@ type itemSpec struct {
 	Key        ebiten.Key
 	KeyLabel   string
 	Fx         fxID
-}
-
-var itemSpecs = [itemKindCount]itemSpec{
-	itemBomb:   {"Bomba", "Her düşmana canının %35'i (boss %8)", 120, ebiten.Key1, "1", fxBomb},
-	itemFreeze: {"Buz Fırtınası", "Bütün düşmanlar 4 sn donar", 90, ebiten.Key2, "2", fxFreeze},
-	itemPotion: {"Can İksiri", fmt.Sprintf("+%d can", potionLives), 100, ebiten.Key3, "3", fxPotion},
-	itemHorn:   {"Savaş Borusu", "Kuleler 15 sn %50 sert vurur", 110, ebiten.Key4, "4", fxHorn},
+	Radius     float64     // etki alanının yarıçapı (piksel); 0 = bütün harita, hemen kullanılır
+	Color      color.NRGBA // nişan dairesinin rengi
 }
 
 // Eşyaların değerleri.
 const (
-	bombShare      = 0.35 // bombanın düşman canından götürdüğü pay
-	bombBossShare  = 0.08 // bosslarda
-	freezeItemTick = 4 * TPS
+	bombRadius     = 1.75 * TileSize
+	bombShare      = 0.5  // bombanın düşman canından götürdüğü pay
+	bombBossShare  = 0.12 // bosslarda
+	freezeRadius   = 2.25 * TileSize
+	freezeItemTick = 5 * TPS
 	potionLives    = 3
 	hornTicks      = 15 * TPS
-	hornBuff       = 0.5 // savaş borusunun hasar artışı (totemlerin üstüne eklenir)
-	itemPriceStep  = 50  // her alışta bedel bu kadar yüzde artar
-	itemFxMax      = 16  // bir eşyanın en çok bu kadar düşmanda efekti görünür
+	hornBuff       = 0.5     // savaş borusunun hasar artışı (totemlerin üstüne eklenir)
+	itemPriceStep  = 50      // her alışta bedel bu kadar yüzde artar
+	itemFxMax      = 16      // bir eşyanın en çok bu kadar düşmanda efekti görünür
+	blastTicks     = TPS / 2 // alan halkasının yayılma süresi
 )
+
+var itemSpecs = [itemKindCount]itemSpec{
+	itemBomb: {Name: "Bomba", Desc: "Alana atılır: canın %50'si (boss %12)",
+		Price: 120, Key: ebiten.Key1, KeyLabel: "1", Fx: fxBomb,
+		Radius: bombRadius, Color: color.NRGBA{255, 110, 60, 255}},
+	itemFreeze: {Name: "Buz Fırtınası", Desc: "Alana atılır: herkes 5 sn donar",
+		Price: 90, Key: ebiten.Key2, KeyLabel: "2", Fx: fxFreeze,
+		Radius: freezeRadius, Color: color.NRGBA{110, 200, 255, 255}},
+	itemPotion: {Name: "Can İksiri", Desc: fmt.Sprintf("Hemen +%d can", potionLives),
+		Price: 100, Key: ebiten.Key3, KeyLabel: "3", Fx: fxPotion},
+	itemHorn: {Name: "Savaş Borusu", Desc: "Kuleler 15 sn %50 sert vurur",
+		Price: 110, Key: ebiten.Key4, KeyLabel: "4", Fx: fxHorn},
+	itemMerc: {Name: "Paralı Asker", Desc: "Yola konur, ölene dek dövüşür",
+		Price: 150, Key: ebiten.Key5, KeyLabel: "5", Fx: fxRespawn,
+		Radius: unitEngageRange, Color: colReinforce},
+}
+
+// thrown, eşya fareyle mi atılıyor (alanlı mı)?
+func (k itemKind) thrown() bool { return itemSpecs[k].Radius > 0 }
 
 // itemPrice, eşyanın bu oyundaki şimdiki bedeli.
 func (g *Game) itemPrice(k itemKind) int {
 	return itemSpecs[k].Price * (100 + itemPriceStep*g.itemsBought[k]) / 100
 }
 
-// itemUsable, eşya şu an işe yarar mı? Bomba ve buz, haritada düşman
-// yokken boşa gider.
+// itemUsable, eşya şu an alınabilir mi? Boru çalarken yenisi alınmaz.
 func (g *Game) itemUsable(k itemKind) bool {
-	switch k {
-	case itemBomb, itemFreeze:
-		return len(g.enemies) > 0
-	case itemHorn:
-		return g.hornLeft == 0
-	}
-	return true
+	return k != itemHorn || g.hornLeft == 0
 }
 
-// buyItem, eşyayı alır ve hemen kullanır.
+// buyItem, mağazada eşya seçilince: alanlı eşyada nişan alınmaya başlanır
+// (mağaza kapanır, harita görünsün), diğerleri hemen alınıp kullanılır.
 func (g *Game) buyItem(k itemKind) {
 	price := g.itemPrice(k)
 	switch {
@@ -82,35 +101,73 @@ func (g *Game) buyItem(k itemKind) {
 		g.showMessage("Yetersiz altın!")
 		return
 	}
+	if k.thrown() {
+		g.aiming, g.aimItem, g.aimReinforce = true, k, false
+		g.itemShopOpen, g.menuOpen, g.selected = false, false, nil
+		g.showMessage(itemSpecs[k].Name + ": hedefe tıkla, sağ tık iptal")
+		return
+	}
 	g.spend(price)
 	g.itemsBought[k]++
 	g.useItem(k)
 }
 
-func (g *Game) useItem(k itemKind) {
-	fx := itemSpecs[k].Fx
-	switch k {
-	case itemBomb:
-		for i, e := range g.enemies {
+// throwItem, nişan alınan eşyayı pos noktasına atar ve bedelini öder.
+func (g *Game) throwItem(pos geom.Vec) {
+	k := g.aimItem
+	g.aiming = false
+	price := g.itemPrice(k)
+	if !g.canAfford(price) { // nişan alırken altın başka yere harcandıysa
+		g.showMessage("Yetersiz altın!")
+		return
+	}
+	g.spend(price)
+	g.itemsBought[k]++
+	spec := itemSpecs[k]
+	hit := 0
+	for _, e := range g.enemies {
+		if !e.Active() || e.HitPos().Dist(pos) > spec.Radius {
+			continue
+		}
+		switch k {
+		case itemBomb:
 			share := bombShare
 			if e.Kind.Spec().Boss {
 				share = bombBossShare
 			}
 			e.damage(e.MaxHP * share) // patlama zırhı ve kalkanı deler
-			if i < itemFxMax {
-				g.effects = append(g.effects, &Effect{Style: effectSprite, Sprite: fx, Pos: e.HitPos(), Scale: 1.5})
-			}
+		case itemFreeze:
+			e.Freeze(freezeItemTick)
 		}
+		if hit < itemFxMax {
+			g.effects = append(g.effects, &Effect{Style: effectSprite, Sprite: spec.Fx, Pos: e.HitPos()})
+		}
+		hit++
+	}
+	// Düştüğü yerde patlama / buz bulutu ve alanın sınırına yayılan halka.
+	g.effects = append(g.effects,
+		&Effect{Style: effectSprite, Sprite: spec.Fx, Pos: pos, Scale: 2},
+		&Effect{Style: effectBlast, Pos: pos, Radius: spec.Radius, Tint: spec.Color, Life: blastTicks})
+	g.messageTimer = 0 // "hedefe tıkla" bildirimi kalkar
+	switch k {
+	case itemBomb:
 		g.play(sound.BossDie)
 		g.shake(0.6)
 	case itemFreeze:
-		for i, e := range g.enemies {
-			e.Freeze(freezeItemTick)
-			if i < itemFxMax {
-				g.effects = append(g.effects, &Effect{Style: effectSprite, Sprite: fx, Pos: e.HitPos()})
-			}
-		}
 		g.play(sound.ShotIce)
+	}
+}
+
+// cancelAim, nişan almaktan vazgeçer (bedel ödenmemişti).
+func (g *Game) cancelAim() {
+	g.aiming, g.aimReinforce = false, false
+	g.messageTimer = 0
+}
+
+// useItem, bütün haritayı etkileyen eşyayı kullanır.
+func (g *Game) useItem(k itemKind) {
+	fx := itemSpecs[k].Fx
+	switch k {
 	case itemPotion:
 		g.lives += potionLives
 		for _, r := range g.level.Routes { // çıkış kapılarında parlar
@@ -128,6 +185,53 @@ func (g *Game) useItem(k itemKind) {
 		g.play(sound.WaveStart)
 	}
 	g.showMessage(itemSpecs[k].Name + "!")
+}
+
+// aimInfo, nişan alınan şeyin etiketi, etki alanı ve rengi. Asker
+// konuşlandırırken (troops) daire imlecin değil askerin ineceği yol
+// karosunun çevresinde çizilir.
+func (g *Game) aimInfo() (label string, radius float64, c color.NRGBA, troops bool) {
+	if g.aimReinforce {
+		return "Takviye  bedava", unitEngageRange, colReinforce, true
+	}
+	spec := itemSpecs[g.aimItem]
+	label = fmt.Sprintf("%s  %d altın", spec.Name, g.itemPrice(g.aimItem))
+	return label, spec.Radius, spec.Color, g.aimItem == itemMerc
+}
+
+// drawAim, nişan alınırken imlecin çevresinde eşyanın etki alanını ve
+// alandaki düşmanları gösterir. Asker konuşlandırırken yol uzaksa daire
+// kırmızıya döner: oraya asker inemez.
+func (g *Game) drawAim(dst *ebiten.Image) {
+	if !g.aiming || g.screen != screenPlaying || g.mouseY >= hudTop {
+		return
+	}
+	label, radius, c, troops := g.aimInfo()
+	pos := geom.Vec{X: float64(g.mouseX), Y: float64(g.mouseY)}
+	if troops {
+		at, ok := g.deployPoint(pos)
+		if ok {
+			pos = at
+		} else {
+			c, label = colNoDeploy, "Sadece yola"
+		}
+	}
+	fill := color.NRGBA{c.R, c.G, c.B, 50}
+	x, y, r := float32(pos.X), float32(pos.Y), float32(radius)
+	vector.FillCircle(dst, x, y, r, fill, true)
+	vector.StrokeCircle(dst, x, y, r, 2, c, true)
+	for _, e := range g.enemies { // alandakiler halkayla işaretlenir
+		if e.Active() && e.HitPos().Dist(pos) <= radius && (!troops || canFight(e)) {
+			h := e.HitPos()
+			vector.StrokeCircle(dst, float32(h.X), float32(h.Y), 14, 2, c, true)
+		}
+	}
+	// Dairenin üstünde koyu zeminli etiket: çimde de karda da okunsun.
+	w, _ := text.Measure(label, uiFace, 0)
+	w = w*textBody + 12
+	ly := max(pos.Y-float64(r)-lineH-8, 4)
+	vector.FillRect(dst, float32(pos.X-w/2), float32(ly-2), float32(w), lineH+4, color.NRGBA{0, 0, 0, 170}, false)
+	drawText(dst, label, pos.X, ly, textBody, c, text.AlignCenter)
 }
 
 // clampToMap, harita dışındaki bir noktayı (kapının dışı) kenara çeker.
@@ -173,7 +277,7 @@ func itemRowRect(k itemKind) image.Rectangle {
 func (g *Game) toggleItemShop() {
 	g.itemShopOpen = !g.itemShopOpen
 	if g.itemShopOpen {
-		g.menuOpen, g.selected = false, nil
+		g.menuOpen, g.selected, g.aiming, g.aimReinforce = false, nil, false, false
 	}
 }
 
@@ -216,9 +320,13 @@ func (g *Game) drawItemShop(dst *ebiten.Image) {
 // altında ne yaptığı.
 func (g *Game) drawItemRow(dst *ebiten.Image, k itemKind, r image.Rectangle) {
 	spec := itemSpecs[k]
-	art := g.fxArt(spec.Fx)
-	frame := art.Sheet.Frame(0, art.Sheet.Frames(0)/2)
-	drawSprite(dst, frame, geom.Vec{X: float64(r.Min.X + 28), Y: float64(r.Min.Y + r.Dy()/2)}, 0, 0.8, false, 1)
+	icon := geom.Vec{X: float64(r.Min.X + 28), Y: float64(r.Min.Y + r.Dy()/2)}
+	if k == itemMerc { // paralı asker: bekleyen şövalye
+		drawSprite(dst, g.art.Knight.Frame(assets.UnitIdle, 0), icon.Add(geom.Vec{Y: -4}), 0, 1.2, false, 1)
+	} else {
+		art := g.fxArt(spec.Fx)
+		drawSprite(dst, art.Sheet.Frame(0, art.Sheet.Frames(0)/2), icon, 0, 0.8, false, 1)
+	}
 
 	price := g.itemPrice(k)
 	nameClr, priceClr := color.Color(colText), color.Color(colGold)

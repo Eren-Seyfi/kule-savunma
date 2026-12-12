@@ -24,6 +24,7 @@ type session struct {
 	trauma   float64
 	shakeOff geom.Vec
 	world    *ebiten.Image // sarsılan dünyanın çizildiği ara katman
+	light    *ebiten.Image // zindan ışıklarının dokusu (bir kez oluşturulur)
 
 	settingsBack Screen // ayarlardan dönülecek ekran
 	shopBack     Screen // gelişim ağacından dönülecek ekran
@@ -180,7 +181,7 @@ func (g *Game) saveSettings() {
 	}
 }
 
-// towerShotSound, her kule türünün atış sesi. Totem ve maden ateş etmez;
+// towerShotSound, her kule türünün atış sesi. Totem ve kışla ateş etmez;
 // dizide yer alırlar ama çalınmazlar.
 var towerShotSound = [towerKindCount]sound.ID{
 	TowerArrow:    sound.ShotArrow,
@@ -193,6 +194,7 @@ var towerShotSound = [towerKindCount]sound.ID{
 	TowerBallista: sound.ShotBallista,
 	TowerIce:      sound.ShotIce,
 	TowerSniper:   sound.ShotSniper,
+	TowerBomber:   sound.ShotBomber,
 }
 
 // effectFeedback, yeni doğan bir efektin sesi ve sarsıntısı. Efektler
@@ -204,7 +206,7 @@ func (g *Game) effectFeedback(fx *Effect) {
 	case effectImpact:
 		// Sadece patlayıcı mermiler gümler; ok ve büyü isabetinin sesi
 		// atış sesinin içinde.
-		if fx.Radius > 0 && (fx.Kind == TowerCannon || fx.Kind == TowerMissile) {
+		if fx.Radius > 0 && (fx.Kind == TowerCannon || fx.Kind == TowerMissile || fx.Kind == TowerBomber) {
 			g.play(sound.Explosion)
 			g.shake(0.12)
 		}

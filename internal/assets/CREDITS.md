@@ -105,12 +105,12 @@ yasak**. 16 piksellik karolar 2 kat (en yakın komşu) büyütüldü.
 
 | Dosya | Orijinal dosya | Oyunda |
 |---|---|---|
-| `images/dungeon/ground.png` | `walls_floor.png` (taş örgü) | zindan zemini |
-| `images/dungeon/path.png` | `decorative_cracks_floor.png` (döşeme taşı) | zindan yolu |
+| `images/dungeon/ground.png` | `walls_floor.png` (duvar örgüsü, x 160-192, y 0-16) | zindan zemini |
+| `images/dungeon/path.png` | `walls_floor.png` (zemin döşemesi, x 0-32, y 336-368) | zindan yolu |
 | `images/dungeon/decor.png` | `Objects.png` (kasa, fıçı, küp, kalkan) | kule kurulamayan süsler |
 | `images/dungeon/litter.png` | `Objects.png` (altın yığınları) | yerdeki süsler |
-| `images/dungeon/brazier.png`, `torch.png` | `fire_animation.png` | yanan mangal ve meşale |
-| `images/dungeon/trap.png` | `trap_animation.png` | diken tuzağı |
+| `images/dungeon/brazier.png`, `torch.png` | `fire_animation.png` (yarı saydam parıltı halkası silindi; ışığı oyun çizer) | yanan mangal ve meşale |
+| `images/dungeon/trap.png` | `trap_animation.png` | yola gömülü diken tuzağı |
 
 # Yazı tipi
 

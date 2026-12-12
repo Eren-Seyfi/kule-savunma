@@ -2,13 +2,15 @@
 
 [Ebitengine](https://ebitengine.org) ile Go'da yazılmış küçük bir kule savunma oyunu. Haritanın boş karolarına kule kur, dalga dalga gelen yer ve hava düşmanlarını yolun sonuna varmadan durdur.
 
-- **13 kule:** Okçu, Mancınık, Şimşek, Büyücü, Füze, Şok, Zehir, Balista, Buz, Nişancı, Totem, Maden ve Kışla. Kulelerin her biri üç seviyeye yükseltilebilir.
+- **13 kule:** Okçu, Mancınık, Şimşek, Büyücü, Füze, Şok, Zehir, Balista, Buz, Nişancı, Totem, Bombacı ve Kışla. Kulelerin her biri üç seviyeye yükseltilebilir.
 - **Kışla ve askerler:** Kışla kendisi saldırmaz; en yakın yol karosuna asker çıkarır (I-II. seviyede 2 piyade, III. seviyede 3 şövalye). Askerler yer düşmanını yolda durdurup kılıçla dövüşür, ölünce 10 saniye sonra kışladan yeniden çıkar. Uçanlara ve bosslara karışmazlar. Kışla yola en çok 2 karo uzağa kurulabilir.
+- **Bombacı:** mancınıkla aynı kolu kullanan ama çok daha uzağa, yavaş ve yay çizerek bomba fırlatan kule. Bomba düştüğü yerde geniş bir alanı vurur (sadece yer düşmanlarını). Eskiden "Maden" olan kulenin yerini aldı; eski kayıtlarda açılmış Maden, Bombacı olarak açık kalır.
+- **Elle asker konuşlandırma:** **Takviye [T]** düğmesi bedavadır: basınca nişan alınır, yola tıkladığın yere 2 piyade iner, 25 saniye savaşıp ayrılır. Gücü dalgayla artar; yeniden çağırmak için 20 saniye beklenir. Mağazadaki **Paralı Asker [5]** ise altınla alınan, ölene dek kalan bir şövalyedir. İkisi de sadece yola konabilir: yoldan uzakta daire kırmızıya döner.
 - **Çok sayıda düşman:** yer ve hava düşmanlarının yanında zırhlı, hızlı, şifacı, bölünen, kalkanlı ve hayalet düşmanlar var. Ork Savaşçı (zırhlı), Balçık (ölünce ikiye bölünür), İblis (çok hızlı, kalkanlı) ve Kan Canavarı (zehirlenmedikçe iyileşir) kendi animasyonlarıyla gelir. Her 5. dalgada bir boss gelir; her haritanın son dalgasında da o haritaya özgü, dev ve parlayan bir bölüm sonu bossu bekler.
 - **7 bölüm:** Yeşil Çayır, Yılan Vadisi, Sonbahar Ormanı, Kayalık Geçit, Buzul Tepeleri, Volkan Ağzı ve Karanlık Zindan. Bir bölümü bitirince sıradaki açılır.
-- **Zindan teması:** taş zemin, döşeme yol, kasalar ve fıçılar, yanan mangallar ve meşaleler, inip kalkan diken tuzakları. Hem 7. bölümün (bossu Zindan Efendisi) hem de seed haritalarının bir kısmının teması.
+- **Zindan teması:** duvar örgüsü zemin, döşeme taşı yol, kasalar ve fıçılar, çevresini titrek ışıkla aydınlatan mangallar ve meşaleler, yola gömülü inip kalkan diken tuzakları. Hem 7. bölümün (bossu Zindan Efendisi) hem de seed haritalarının bir kısmının teması.
 - **Ganimet:** ölen düşmanlar bazen yere para (gümüş, altın, kızıl) ya da sandık bırakır. Üstüne tıklayınca hemen toplanır; tıklamazsan birkaç saniye sonra kendiliğinden toplanır, hiçbiri kaybolmaz. Tahta ve demir sandıklardan altın, nadir altın ve buz sandıklarından elmas da çıkar. Boss demir sandık, bölüm sonu bossu elmaslı altın sandık bırakır.
-- **Mağaza:** oyun sırasında **Mağaza [M]** ile altınla tek kullanımlık eşya alınır: Bomba (her düşmana canının %35'i kadar hasar), Buz Fırtınası (herkesi 4 saniye dondurur), Can İksiri (+3 can) ve Savaş Borusu (kuleler 15 saniye %50 sert vurur). Aynı eşya her alınışta pahalanır.
+- **Mağaza:** oyun sırasında **Mağaza [M]** ile altınla tek kullanımlık eşya alınır. **Bomba** (alandakilere canlarının %50'si kadar hasar, bosslara %12) ve **Buz Fırtınası** (alandakileri 5 saniye dondurur) fareyle atılır: seçince imlecin çevresinde etki alanı ve alandaki düşmanlar görünür, sol tıkladığın yere düşer, sağ tık ya da Esc vazgeçer (bedel atınca ödenir). **Paralı Asker** de aynı şekilde yola konur. **Can İksiri** (+3 can) ve **Savaş Borusu** (kuleler 15 saniye %50 sert vurur) hemen kullanılır. Aynı eşya her alınışta pahalanır.
 - **Hazine Odası:** elmasla kalıcı güçlendirmeler alınır: Hazine (başlangıç altını), Surlar (başlangıç canı), Şanslı Sandık (sandık şansı) ve Bereket (paraların değeri). Her biri üç seviyelidir ve bütün haritalarda geçer (test haritası hariç).
 - **Kule canı:** kuleler dalga sürerken yıpranır (yaklaşık 6 dalga dayanır) ve canı bitince yıkılır. Seçili kuleyi **Onar** ile altın karşılığı onarabilir ya da yükselterek yenileyebilirsin. Yıpranmış kule satılınca daha az altın getirir.
 - **Elmas ve gelişim ağacı:** başta sadece Okçu kurulabilir ve hiçbir kule yükseltilemez. Kazandığın her harita elmas verir (haritanın zorluğuna ve kalan canına göre; aynı haritayı yeniden kazanmak yarısını verir). Elmaslarla **Gelişim Ağacı**'ndan yeni kuleler ve kulelerin II. ve III. seviyelerini sırayla açarsın; açtığın her şey bütün haritalarda geçerlidir. Test modunda bütün ağaç açıktır.
@@ -117,7 +119,9 @@ Test modunda her şey sınırsızdır: altın azalmaz, can düşmez (kaçan dü�
 | Sağ tık / `Esc` | Seçimi iptal eder; seçim yoksa oyunu duraklatır |
 | `F11` | Tam ekranı açar/kapatır |
 | Sol tık (para / sandık) | Ganimeti toplar |
-| `M` | Mağazayı açar / kapatır; açıkken `1`–`4` eşya alır |
+| `M` | Mağazayı açar / kapatır; açıkken `1`–`5` eşya alır |
+| `T` | Takviye çağırır (nişan alınır; bekleme süresi 20 sn) |
+| Sol tık / sağ tık (nişan alırken) | Bombayı, buzu ya da askerleri tıklanan yere bırakır / vazgeçer |
 | `S` (harita seçme ekranı) | Seed haritası ekranını açar |
 | `G` (ana menü, harita seçme ekranı) | Gelişim ağacını açar |
 | `O` (ana menü, harita seçme ekranı) | Hazine odasını açar |

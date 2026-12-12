@@ -23,7 +23,7 @@ const (
 	TowerIce                       // vurduğunu dondurur (kısa süre durdurur)
 	TowerSniper                    // çok uzun menzil; canı en çok olanı vurur
 	TowerTotem                     // saldırmaz: yakındaki kulelerin hasarını artırır
-	TowerMine                      // saldırmaz: her dalga sonunda altın verir
+	TowerBomber                    // uzağa yavaş bomba fırlatır: geniş alan hasarı
 	TowerBarracks                  // asker çıkarır: askerler yer düşmanını yolda durdurur
 
 	towerKindCount // her zaman en sonda kalmalı
@@ -40,7 +40,7 @@ const (
 	attackChain                    // anında vuran, düşmandan düşmana seken yıldırım
 	attackPulse                    // kulenin çevresindeki herkesi etkileyen dalga
 	attackPierce                   // düz giden, yolundakileri delip geçen mermi
-	attackNone                     // saldırmaz (totem, maden)
+	attackNone                     // saldırmaz (totem)
 	attackUnits                    // kendisi saldırmaz; askerleri dövüşür (kışla)
 )
 
@@ -84,8 +84,7 @@ type TowerLevel struct {
 	Pierce      int     // delip geçen mermi en çok kaç düşmanı vurur
 	FreezeTicks int     // vurduğunu bu kadar süre dondurur (0 = yok)
 
-	Buff   float64 // totem: Range içindeki kulelerin hasarına eklenen oran
-	Income int     // maden: her dalga sonunda verdiği altın
+	Buff float64 // totem: Range içindeki kulelerin hasarına eklenen oran
 
 	Units  int     // kışla: asker sayısı (Damage = askerin darbe hasarı)
 	UnitHP float64 // kışla: askerin canı
@@ -101,6 +100,7 @@ type TowerSpec struct {
 
 	AimsWeapon     bool       // silah hedefe döner (kristal/piramit dönmez)
 	AimsProjectile bool       // mermi uçuş yönüne döner (ok, füze)
+	Lob            bool       // mermi yay çizerek havadan düşer (bombacı)
 	Target         targetMode // menzildekilerden kimi seçer
 
 	// Key, kulenin kayıt dosyasındaki kalıcı kimliği: sonradan DEĞİŞTİRME.
@@ -245,15 +245,18 @@ var towerSpecs = [towerKindCount]TowerSpec{
 			{Cost: 220, Range: 2 * TileSize, Buff: 0.5},
 		},
 	},
-	TowerMine: {
+	// Bombacı: eskiden "Maden"di. Key "mine" olarak kaldı ki kayıt
+	// dosyalarındaki eski satın alma ve kilitler yeni kuleye geçsin.
+	TowerBomber: {
 		Key: "mine", Price: 60,
 		Look: TowerPoison, Tint: [3]float32{1.4, 1.15, 0.45},
-		Name: "Maden", Desc: "Her dalga sonunda altın",
-		Attack: attackNone,
+		Name: "Bombacı", Desc: "Uzağa bomba fırlatır, geniş alan",
+		Hits: hitGround, BulletSpeed: 4.5 * tilesPerSec, AimsWeapon: true, Lob: true,
+		ImpactTint: [3]float32{1.5, 0.75, 0.3}, // turuncu patlama
 		Levels: [maxLevel]TowerLevel{
-			{Cost: 90, Income: 20},
-			{Cost: 100, Income: 35},
-			{Cost: 150, Income: 55},
+			{Cost: 90, Range: 3.5 * TileSize, Cooldown: 110, Damage: 30, Splash: 1.3 * TileSize},
+			{Cost: 100, Range: 3.9 * TileSize, Cooldown: 100, Damage: 50, Splash: 1.5 * TileSize},
+			{Cost: 150, Range: 4.3 * TileSize, Cooldown: 90, Damage: 80, Splash: 1.7 * TileSize},
 		},
 	},
 	// Kışla: askerleri en yakın yol karosunda toplanır. Range, askerlerin
@@ -384,14 +387,14 @@ func (t *Tower) Buff() float64 { return t.buff }
 // damageScale, totem etkisiyle kulenin hasar çarpanı.
 func (t *Tower) damageScale() float64 { return 1 + t.buff }
 
-// Support, tür kendisi saldırmayan bir kule mi (totem, maden, kışla)?
+// Support, tür kendisi saldırmayan bir kule mi (totem, kışla)?
 func (k TowerKind) Support() bool {
 	a := k.Spec().Attack
 	return a == attackNone || a == attackUnits
 }
 
 // Active, kule etkisini gösteriyor mu (kurulmuş ya da yükseltiliyor)?
-// İlk kurulumu bitmemiş totem güç vermez, maden altın çıkarmaz.
+// İlk kurulumu bitmemiş totem güç vermez.
 func (t *Tower) Active() bool { return !t.Busy() || t.upgrading }
 
 // CanUpgrade, bir üst seviye var mı ve kule şu an boşta mı?
@@ -444,7 +447,7 @@ func (t *Tower) Update(enemies []*Enemy) (*Projectile, []*Effect) {
 		return nil, t.updateWork()
 	}
 	if t.Kind.Support() {
-		return nil, nil // totem ve maden saldırmaz; etkileri Game'de
+		return nil, nil // totem saldırmaz; etkileri Game'de
 	}
 	if t.cooldown > 0 {
 		t.cooldown--

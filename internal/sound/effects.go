@@ -20,6 +20,7 @@ const (
 	ShotBallista
 	ShotIce
 	ShotSniper
+	ShotBomber
 
 	Explosion // alan hasarlı merminin patlaması
 	EnemyDie
@@ -30,7 +31,7 @@ const (
 	Build     // inşaat başladı (çekiç)
 	BuildDone // inşaat/yükseltme bitti
 	Sell
-	Coins // madenin altını
+	Coins // toplanan altın
 	WaveStart
 	WaveClear
 	Victory
@@ -119,6 +120,9 @@ func generate(id ID) buffer {
 		// mixAt kaynağı hedefin boyuna keser: uzun parça (ıslık) taban olmalı.
 		b := sweep(2600, 300, 0.14, 0.04, func(p float64) float64 { return square(p, 0.5) }).gain(0.4)
 		return b.mixAt(noise(7, 0.04, 0.01, 12000, 4000), 0).normalize(0.45)
+	case ShotBomber: // bombacı: kolun gıcırtısı + havaya kalkan bombanın yükselen ıslığı
+		b := sweep(220, 900, 0.3, 0.12, sine).gain(0.5)
+		return b.mixAt(noise(12, 0.08, 0.03, 1200, 300), 0).normalize(0.4)
 
 	case Explosion:
 		return noise(8, 0.4, 0.1, 1500, 100).mixAt(sweep(90, 35, 0.3, 0.1, sine), 0).normalize(0.5)

@@ -295,6 +295,7 @@ func (g *Game) hudButtons() []button {
 	// altındaki düğmelerden (test şeridi) önce o almalı.
 	bs := g.buildMenuButtons()
 	bs = append(bs, g.itemShopButtons()...)
+	bs = append(bs, g.reinforceButton())
 
 	if g.mapIndex == testMapIndex {
 		bs = append(bs, g.testBarButtons()...)
@@ -408,7 +409,7 @@ var towerHotkeys = [towerKindCount]hotkey{
 	TowerIce:      {ebiten.Key9, "9"},
 	TowerSniper:   {ebiten.Key0, "0"},
 	TowerTotem:    {ebiten.KeyMinus, "-"},
-	TowerMine:     {ebiten.KeyEqual, "="},
+	TowerBomber:   {ebiten.KeyEqual, "="},
 	TowerBarracks: {ebiten.KeyB, "B"},
 }
 
