@@ -44,6 +44,7 @@ type Game struct {
 	// haritalar açık. Bu modda hiçbir şey kayda işlenmez.
 	testMode  bool
 	countdown int  // sıradaki dalganın kendiliğinden başlamasına kalan tick (0 = sayım yok)
+	countFrom int  // sayımın başladığı değer (erken çağırma ödülünün oranı için)
 	halted    bool // oyuncu oyunu durdurdu: dünya ilerlemez
 
 	testWave int       // test haritasında gönderilen düşmanların gücü (dalga no)
@@ -198,7 +199,7 @@ func (g *Game) load(i int, def MapDef) {
 		g.diff = diffNormal
 	}
 	if g.autoWaves() {
-		g.countdown = firstWaveDelay
+		g.startCountdown(firstWaveDelay)
 	}
 	if i == testMapIndex {
 		g.testWave = 1
@@ -603,6 +604,8 @@ func (g *Game) startWave() {
 	if g.waveActive || g.screen != screenPlaying || !g.wavesLeft() {
 		return
 	}
+	early := g.earlyBonus() // sayım bitmeden çağrıldıysa; kendiliğinden başlarken 0
+	g.money += early
 	g.wave++
 	g.countdown = 0
 	g.waveSpec = g.waveFor(g.wave)
@@ -611,16 +614,21 @@ func (g *Game) startWave() {
 	g.waveTicks = 0
 	g.waveActive = true
 	spec := g.waveSpec.Kind.Spec()
+	var msg string
 	if spec.Chapter {
 		g.play(sound.BossRoar)
 		g.shake(0.5)
-		g.showMessage(fmt.Sprintf("Bölüm sonu: %s geliyor!", spec.Name))
-		return
+		msg = fmt.Sprintf("Bölüm sonu: %s geliyor!", spec.Name)
+	} else {
+		g.play(sound.WaveStart)
+		msg = fmt.Sprintf("Dalga %d: %d × %s", g.wave, g.waveSpec.Count, spec.Name)
+		if spec.Flying {
+			msg += " (uçan!)"
+		}
 	}
-	g.play(sound.WaveStart)
-	msg := fmt.Sprintf("Dalga %d: %d × %s", g.wave, g.waveSpec.Count, spec.Name)
-	if spec.Flying {
-		msg += " (uçan!)"
+	if early > 0 {
+		msg += fmt.Sprintf("  Erken: +%d altın", early)
+		g.play(sound.Coins)
 	}
 	g.showMessage(msg)
 }
@@ -657,7 +665,7 @@ func (g *Game) updateWave() {
 		} else {
 			g.play(sound.WaveClear)
 			if g.autoWaves() {
-				g.countdown = waveDelay
+				g.startCountdown(waveDelay)
 			}
 		}
 	}

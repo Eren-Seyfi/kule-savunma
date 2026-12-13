@@ -140,7 +140,7 @@ Test modunda her şey sınırsızdır: altın azalmaz, can düşmez (kaçan dü�
 
 Haritada kırmızı oklar düşmanların girdiği yeri, sarı oklar kaçtıkları (ve can götürdükleri) yeri gösterir; dalgalar arasında yanlarında **GİRİŞ** ve **ÇIKIŞ** yazar.
 
-Dalgalar kendiliğinden de başlar: haritaya girince 30 saniyelik, iki dalga arasında 15 saniyelik bir geri sayım vardır. Dalgalar arasında verilen kurma ve yükseltme emirleri, dalga başlayınca işlemeye başlar.
+Dalgalar kendiliğinden de başlar: haritaya girince 30 saniyelik, iki dalga arasında 15 saniyelik bir geri sayım vardır. Dalgayı geri sayım bitmeden **Boşluk** ile çağırırsan **erken çağırma ödülü** alırsın: o dalganın bitiş ödülünün, sayımda kalan süre kadarı (hiç beklemeden çağırırsan tamamı, sayımın yarısında yarısı). Ödül dalga düğmesinde yazar. Dalgalar arasında verilen kurma ve yükseltme emirleri, dalga başlayınca işlemeye başlar.
 
 Pencerenin boyutu değiştirilebilir, oyun pencereye göre ölçeklenir. Ses düzeylerini, ekran sarsıntısını ve FPS/CPU göstergelerini **Ayarlar** menüsünden değiştirebilirsin.
 

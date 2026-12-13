@@ -19,6 +19,22 @@ const (
 	waveDelay      = 15 * TPS // iki dalga arası
 )
 
+// startCountdown, sıradaki dalga için ticks'lik geri sayımı başlatır.
+func (g *Game) startCountdown(ticks int) { g.countdown, g.countFrom = ticks, ticks }
+
+// earlyBonus, dalga şimdi (geri sayım bitmeden) çağrılırsa verilecek
+// altın: sıradaki dalganın bitiş ödülünün, sayımda kalan süre kadarı.
+// Hiç beklemeden çağırmak bitiş ödülünün tamamını verir, sayımın yarısında
+// yarısını. Bitiş ödülü dalgayla büyüdüğü için ödül geç dalgada da anlamlı
+// kalır. Sayım yoksa (test haritası, dalga sürüyor) 0.
+func (g *Game) earlyBonus() int {
+	if g.countdown <= 0 || g.countFrom <= 0 || g.waveActive || !g.autoWaves() || !g.wavesLeft() {
+		return 0
+	}
+	next := g.waveFor(g.wave + 1)
+	return next.ClearBonus * g.countdown / g.countFrom
+}
+
 // autoWaves, bu haritada dalgalar kendiliğinden başlar mı? Test
 // haritasında düşmanlar elle gönderildiği için geri sayım yoktur.
 func (g *Game) autoWaves() bool { return g.mapIndex != testMapIndex }
@@ -63,7 +79,11 @@ func (g *Game) haltButton() button {
 // waveButtonLabel, dalga düğmesinin yazısı: geri sayım sürüyorsa kalan süre.
 func (g *Game) waveButtonLabel() string {
 	if g.countdown > 0 && !g.waveActive && g.autoWaves() {
-		return fmt.Sprintf("Başlat [Boşluk] - %d sn", (g.countdown+TPS-1)/TPS)
+		secs := (g.countdown + TPS - 1) / TPS
+		if b := g.earlyBonus(); b > 0 {
+			return fmt.Sprintf("Başlat +%d altın (%d sn)", b, secs)
+		}
+		return fmt.Sprintf("Başlat [Boşluk] - %d sn", secs)
 	}
 	return "Dalgayı Başlat [Boşluk]"
 }
