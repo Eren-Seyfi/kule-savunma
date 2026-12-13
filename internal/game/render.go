@@ -130,6 +130,7 @@ func (g *Game) drawWorld(screen *ebiten.Image) {
 			g.drawEffect(screen, fx)
 		}
 	}
+	g.drawWeather(screen) // menzil halkaları ve kapı yazıları sisin üstünde kalsın
 	g.drawRanges(screen)
 	g.drawGateLabels(screen)
 }

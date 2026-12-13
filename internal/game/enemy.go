@@ -336,9 +336,10 @@ type Enemy struct {
 
 	shield int // kalan kalkan (savuşturulacak vuruş sayısı)
 
-	skillTimer int // lanetçi/kuşatmacı: yeteneğin dolmasına geçen tick
-	leapLeft   int // sıçrayan: havada kalan tick (0 = yerde)
-	leapWait   int // sıçrayan: bir sonraki sıçramaya kalan tick
+	envSpeed   float64 // havanın hız çarpanı (0 = 1); Game her tick kurar
+	skillTimer int     // lanetçi/kuşatmacı: yeteneğin dolmasına geçen tick
+	leapLeft   int     // sıçrayan: havada kalan tick (0 = yerde)
+	leapWait   int     // sıçrayan: bir sonraki sıçramaya kalan tick
 
 	blocker *Unit // yolu kesen kışla askeri (yoksa nil)
 }
@@ -465,6 +466,7 @@ func (e *Enemy) Update(l *Level) {
 	if e.Enraged() {
 		speed *= e.Kind.Spec().Enrage
 	}
+	speed *= or1(e.envSpeed)
 	if e.slowTicks > 0 {
 		e.slowTicks--
 		speed *= e.slowFactor

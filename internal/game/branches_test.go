@@ -5,15 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/hajimehoshi/ebiten/v2/text/v2"
-
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 )
-
-func textW(s string) float64 {
-	w, _ := text.Measure(s, uiFace, 0)
-	return w * textBody
-}
 
 // Her kulenin iki dalı var, ikisi de III. seviyeyi değiştiriyor ve
 // birbirinden farklı; yazıları kartlara ve panele sığıyor.

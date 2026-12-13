@@ -78,6 +78,7 @@ type Game struct {
 	enemies     []*Enemy
 	projectiles []*Projectile
 	rocks       []*rock // kuşatmacıların havadaki taşları
+	weatherAge  int     // havanın tick sayacı (parçacıklar ve şimşek için)
 	effects     []*Effect
 	corpses     []*Corpse
 	units       []*Unit // kışla ve elle konuşlandırılan askerler
@@ -322,6 +323,7 @@ func (g *Game) Update() error {
 func (g *Game) step() {
 	g.updateCountdown()
 	g.updateWave()
+	g.applyWeather()
 
 	for _, e := range g.enemies {
 		e.Update(g.level)
@@ -594,8 +596,9 @@ func (g *Game) wearTowers() {
 	if !g.waveActive || g.mapIndex == testMapIndex {
 		return
 	}
+	rate := or1(g.weather().Spec().Wear)
 	for _, t := range slices.Clone(g.towers) {
-		if t.Wear() {
+		if t.wear(rate) {
 			g.removeTower(t)
 			g.showMessage(t.Kind.Spec().Name + " yıkıldı!")
 			g.shake(0.15)
@@ -640,6 +643,9 @@ func (g *Game) startWave() {
 		if spec.Flying {
 			msg += " (uçan!)"
 		}
+	}
+	if w := g.weather(); w != weatherClear {
+		msg += "  Hava: " + w.Spec().Name
 	}
 	if early > 0 {
 		msg += fmt.Sprintf("  Erken: +%d altın", early)

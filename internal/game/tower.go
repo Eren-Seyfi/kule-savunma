@@ -342,8 +342,9 @@ type Tower struct {
 
 	life float64 // kulenin canı: 1 = sapasağlam, 0 = yıkılır
 
-	stunTicks  int // lanetçinin susturması: kalan tick (susmuş kule ateş etmez)
-	stunImmune int // susturma bitince yeniden susturulamayacağı kalan tick
+	envRange   float64 // havanın menzil çarpanı (0 = 1); Game her tick kurar
+	stunTicks  int     // lanetçinin susturması: kalan tick (susmuş kule ateş etmez)
+	stunImmune int     // susturma bitince yeniden susturulamayacağı kalan tick
 
 	// Kışla: askerlerin toplandığı yer (en yakın yol karosu) ve
 	// askerlerin en son güçlendirildiği seviye.
@@ -379,11 +380,14 @@ func (t *Tower) Life() float64 { return t.life }
 
 // Wear, kuleyi bir tick yıpratır. Kurulan ya da yükseltilen kule
 // yıpranmaz (iskelede bekler). Kule yıkılacaksa true döner.
-func (t *Tower) Wear() bool {
+func (t *Tower) Wear() bool { return t.wear(1) }
+
+// wear, Wear gibi; kule rate kat hızlı yıpranır (kavurucu sıcakta 2).
+func (t *Tower) wear(rate float64) bool {
 	if t.Busy() {
 		return false
 	}
-	t.life = max(0, t.life-1.0/towerLifeTicks)
+	t.life = max(0, t.life-rate/towerLifeTicks)
 	return t.life == 0
 }
 
@@ -442,7 +446,11 @@ func (t *Tower) WorkProgress() float64 {
 func (t *Tower) WorkLeft() int { return t.work }
 
 // Stats, kulenin şu anki seviyesindeki değerleri.
-func (t *Tower) Stats() TowerLevel { return levelStats(t.Kind, t.Level, t.Branch) }
+func (t *Tower) Stats() TowerLevel {
+	s := levelStats(t.Kind, t.Level, t.Branch)
+	s.Range *= or1(t.envRange) // sis menzili kısaltır
+	return s
+}
 
 // Buff, totemlerden gelen hasar artışı (0.35 = %35).
 func (t *Tower) Buff() float64 { return t.buff }

@@ -16,6 +16,8 @@ type Theme struct {
 	Dungeon bool // zindan: duvar örgüsü zemin ve döşeme yol; ağaç ve kaya
 	// yerine kasa ve fıçı, sonbahar ağacı yerine mangal, ot yerine altın
 	// yığını ya da meşale (bkz. dungeon.go)
+
+	Climate climate // dalgaların gelebileceği havalar (bkz. weather.go)
 }
 
 // MapDef, oynanabilir bir harita (bölüm). Yeni bir harita eklemek için
@@ -108,13 +110,20 @@ func (m MapDef) GateCounts() (entries, exits int) {
 }
 
 var (
-	themeMeadow  = Theme{Tree: 0.14, Autumn: 0.06, Rock: 0.05, Tuft: 0.15, Ground: [3]float32{1, 1, 1}}
-	themeValley  = Theme{Tree: 0.22, Autumn: 0.02, Rock: 0.04, Tuft: 0.20, Ground: [3]float32{0.86, 1, 0.88}}
-	themeAutumn  = Theme{Tree: 0.04, Autumn: 0.20, Rock: 0.04, Tuft: 0.10, Ground: [3]float32{1.3, 0.95, 0.5}}
-	themeRocky   = Theme{Tree: 0.02, Autumn: 0.03, Rock: 0.22, Tuft: 0.08, Ground: [3]float32{1.2, 1.02, 0.72}}
-	themeFrost   = Theme{Tree: 0.12, Autumn: 0, Rock: 0.08, Tuft: 0.04, Ground: [3]float32{1.45, 1.5, 1.65}, Saturation: 0.12, Snow: true}
-	themeLava    = Theme{Tree: 0, Autumn: 0.03, Rock: 0.26, Tuft: 0.03, Ground: [3]float32{1.05, 0.55, 0.42}, Saturation: 0.55}
-	themeDungeon = Theme{Tree: 0.10, Autumn: 0.05, Rock: 0.06, Tuft: 0.08, Ground: [3]float32{1, 1, 1}, Dungeon: true}
+	themeMeadow = Theme{Tree: 0.14, Autumn: 0.06, Rock: 0.05, Tuft: 0.15, Ground: [3]float32{1, 1, 1},
+		Climate: climate{weatherClear, weatherClear, weatherRain, weatherWind}}
+	themeValley = Theme{Tree: 0.22, Autumn: 0.02, Rock: 0.04, Tuft: 0.20, Ground: [3]float32{0.86, 1, 0.88},
+		Climate: climate{weatherClear, weatherRain, weatherWind, weatherFog}}
+	themeAutumn = Theme{Tree: 0.04, Autumn: 0.20, Rock: 0.04, Tuft: 0.10, Ground: [3]float32{1.3, 0.95, 0.5},
+		Climate: climate{weatherClear, weatherRain, weatherFog, weatherWind}}
+	themeRocky = Theme{Tree: 0.02, Autumn: 0.03, Rock: 0.22, Tuft: 0.08, Ground: [3]float32{1.2, 1.02, 0.72},
+		Climate: climate{weatherClear, weatherWind, weatherFog, weatherHeat}}
+	themeFrost = Theme{Tree: 0.12, Autumn: 0, Rock: 0.08, Tuft: 0.04, Ground: [3]float32{1.45, 1.5, 1.65}, Saturation: 0.12, Snow: true,
+		Climate: climate{weatherClear, weatherSnow, weatherSnow, weatherFog}}
+	themeLava = Theme{Tree: 0, Autumn: 0.03, Rock: 0.26, Tuft: 0.03, Ground: [3]float32{1.05, 0.55, 0.42}, Saturation: 0.55,
+		Climate: climate{weatherClear, weatherHeat, weatherHeat, weatherWind}}
+	themeDungeon = Theme{Tree: 0.10, Autumn: 0.05, Rock: 0.06, Tuft: 0.08, Ground: [3]float32{1, 1, 1}, Dungeon: true,
+		Climate: climate{weatherClear, weatherFog, weatherFog, weatherClear}}
 )
 
 // maps, oyundaki bölümler; seçim ekranında bu sırayla görünür

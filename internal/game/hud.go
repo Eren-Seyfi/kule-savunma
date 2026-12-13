@@ -236,6 +236,7 @@ func (g *Game) drawPanel(dst *ebiten.Image) {
 // drawWaveInfo, 2. sütun: sürmekte olan ya da sıradaki dalganın bilgisi.
 func (g *Game) drawWaveInfo(dst *ebiten.Image) {
 	g.drawSpeed(dst)
+	g.drawWeatherBadge(dst)
 	x, y := float64(col2X), float64(hudTop+panelPad)
 	if g.waveActive {
 		w := g.waveSpec
