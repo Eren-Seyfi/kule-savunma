@@ -89,6 +89,8 @@ type Game struct {
 	aimItem      itemKind // nişan alınan eşya
 	aimReinforce bool     // nişan alınan eşya değil takviye (bkz. deploy.go)
 
+	branchPick bool // seçili kulenin III. seviye dal kartları açık
+
 	hero         *Hero              // oyuncunun kahramanı (bkz. hero.go)
 	heroSelected bool               // kahraman seçili: haritaya tıklamak onu oraya yollar
 	reinforceIn  int                // takviyenin yeniden çağrılmasına kalan süre (tick)
@@ -388,6 +390,7 @@ func (g *Game) Layout(_, _ int) (int, int) {
 // oraya taşır), kuleye tıklanırsa onu seçer, başka yerde ikisini de kapatır.
 func (g *Game) clickTile(tx, ty int) {
 	g.menuOpen, g.selected, g.itemShopOpen, g.heroSelected = false, nil, false, false
+	g.branchPick = false
 	if g.canBuild(tx, ty) {
 		g.menuOpen, g.menuTX, g.menuTY = true, tx, ty
 		return
@@ -411,6 +414,8 @@ func (g *Game) cancel() bool {
 		g.cancelAim()
 	case g.menuOpen:
 		g.menuOpen = false
+	case g.branchPick:
+		g.branchPick = false
 	case g.selected != nil:
 		g.selected = nil
 	case g.heroSelected:
@@ -480,8 +485,18 @@ func (g *Game) applyTotems() {
 				t.buff = max(t.buff, s.Buff+horn)
 			}
 		}
+		if s.Slow > 0 { // Sis Totemi: yakındaki düşmanlar yavaşlar
+			for _, e := range g.enemies {
+				if e.Active() && e.Pos.Dist(totem.Pos) <= s.Range {
+					e.Slow(s.Slow, totemAuraTicks)
+				}
+			}
+		}
 	}
 }
+
+// totemAuraTicks: Sis Totemi'nin yavaşlatması alandan çıkınca bu kadar sürer.
+const totemAuraTicks = TPS / 2
 
 func (g *Game) towerAt(tx, ty int) *Tower {
 	for _, t := range g.towers {
@@ -506,8 +521,29 @@ func (g *Game) upgradeSelected() {
 		g.showMessage("Yetersiz altın!")
 		return
 	}
+	if t.needsBranch() { // III. seviye: önce dal seçilir (bkz. branchButtons)
+		g.branchPick = !g.branchPick
+		return
+	}
 	g.spend(t.UpgradeCost())
 	t.Upgrade()
+	g.play(sound.Build)
+}
+
+// upgradeSelectedBranch, dal seçim kartından: seçili kuleyi b. dalla
+// III. seviyeye yükseltir.
+func (g *Game) upgradeSelectedBranch(b int) {
+	t := g.selected
+	g.branchPick = false
+	if t == nil || !t.needsBranch() || !g.canUseLevel(t.Kind, t.Level+1) {
+		return
+	}
+	if !g.canAfford(t.UpgradeCost()) {
+		g.showMessage("Yetersiz altın!")
+		return
+	}
+	g.spend(t.UpgradeCost())
+	t.UpgradeBranch(b)
 	g.play(sound.Build)
 }
 

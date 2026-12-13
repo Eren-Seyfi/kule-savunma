@@ -554,7 +554,13 @@ func TestUpgradeAndSell(t *testing.T) {
 	spec := towerSpecs[TowerArrow]
 	for range maxLevel { // sonuncusu en üstte: etkisiz
 		g.upgradeSelected()
+		if g.branchPick { // III. seviye: önce dal seçilir, para seçince düşer
+			g.upgradeSelectedBranch(1)
+		}
 		finishWork(g, tw)
+	}
+	if tw.Branch != 1 {
+		t.Fatal("seçilen dal kuleye yazılmalı")
 	}
 	if tw.Level != maxLevel-1 {
 		t.Fatalf("seviye = %d, beklenen %d", tw.Level, maxLevel-1)
@@ -1723,7 +1729,7 @@ func TestTotemBuffsNearbyTowersOnly(t *testing.T) {
 	weak.Level, totem.Level = 0, 2
 	g.towers = []*Tower{near, far, totem, weak}
 	g.applyTotems()
-	if want := towerSpecs[TowerTotem].Levels[2].Buff; near.Buff() != want {
+	if want := totem.Stats().Buff; near.Buff() != want {
 		t.Fatalf("yakın kule güç = %v, beklenen en güçlü totem %v (toplanmaz)", near.Buff(), want)
 	}
 	if far.Buff() != 0 || totem.Buff() != 0 {
@@ -1732,8 +1738,8 @@ func TestTotemBuffsNearbyTowersOnly(t *testing.T) {
 
 	e := &Enemy{Kind: EnemyLeafbug, Pos: near.Pos.Add(geom.Vec{X: TileSize}), HP: 1000, MaxHP: 1000}
 	p, _ := near.Update([]*Enemy{e})
-	if want := near.Stats().Damage * (1 + near.Buff()); p == nil || p.damage != want {
-		t.Fatalf("güçlenmiş mermi hasarı %v, beklenen %v", p.damage, want)
+	if want := near.Stats().Damage * (1 + near.Buff()); p == nil || p.fx.damage != want {
+		t.Fatalf("güçlenmiş mermi hasarı %v, beklenen %v", p.fx.damage, want)
 	}
 
 	totem.StartConstruction() // inşaattaki totem güç vermez
@@ -2569,7 +2575,7 @@ func TestTreeLayout(t *testing.T) {
 			if w, _ := text.Measure(nodeLabel(k, lvl), uiFace, 0); w*textBody > treeNodeW-8 {
 				t.Errorf("%q düğüme sığmıyor", nodeLabel(k, lvl))
 			}
-			info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, lvl))
+			info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, k.Spec().Levels[lvl]))
 			if w, _ := text.Measure(info, uiFace, 0); w*textBody > ScreenWidth-16 {
 				t.Errorf("%q ekrana sığmıyor", info)
 			}

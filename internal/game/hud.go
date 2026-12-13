@@ -309,10 +309,16 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 		// Alt kısımda Yükselt/Sat düğmeleri var: iki satır.
 		t := g.selected
 		head := fmt.Sprintf("%s  Seviye %s  ", t.Kind.Spec().Name, roman(t.Level+1))
+		if b := t.BranchName(); b != "" {
+			head = b + "  " // dalın adı hem kuleyi hem seviyeyi anlatır
+		}
 		drawText(dst, head, x, row(0), textBody, colGold, text.AlignStart)
 		hw, _ := text.Measure(head, uiFace, 0)
 		drawText(dst, fmt.Sprintf("%%%.0f", t.Life()*100), x+hw*textBody, row(0), textBody, lifeColor(t.Life()), text.AlignStart)
+		branch, hoverBranch := g.hoveredBranch()
 		switch {
+		case hoverBranch: // dal kartının üstünde: o dalın III. seviye değerleri
+			drawText(dst, statLine(t.Kind, branchStats(t.Kind, branch)), x, row(1), textBody, colGold, text.AlignStart)
 		case t.Busy() && !g.buildingWorks():
 			what := "kurulacak"
 			if t.Upgrading() {
@@ -328,7 +334,7 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 			// Totem güçlendiriyor: hasar artmış hâliyle, yeşil yazılır.
 			drawText(dst, buffedStatLine(t), x, row(1), textBody, colGood, text.AlignStart)
 		default:
-			drawText(dst, statLine(t.Kind, t.Level), x, row(1), textBody, colText, text.AlignStart)
+			drawText(dst, statLine(t.Kind, t.Stats()), x, row(1), textBody, colText, text.AlignStart)
 		}
 	case hovering && !g.canUseTower(hover):
 		spec := hover.Spec()
@@ -339,7 +345,7 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 		spec := hover.Spec()
 		drawText(dst, fmt.Sprintf("%s  %d altın", spec.Name, hover.BuildCost()), x, row(0), textBody, colGold, text.AlignStart)
 		drawText(dst, spec.Desc, x, row(1), textBody, colText, text.AlignStart)
-		drawText(dst, statLine(hover, 0), x, row(2), textBody, colDim, text.AlignStart)
+		drawText(dst, statLine(hover, hover.Spec().Levels[0]), x, row(2), textBody, colDim, text.AlignStart)
 	case g.menuOpen:
 		drawText(dst, "Kurulacak kuleyi seç", x, row(1), textBody, colGold, text.AlignStart)
 		drawText(dst, "Sağ tık / Esc: kapat", x, row(2), textBody, colDim, text.AlignStart)
@@ -350,8 +356,7 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 
 // statLine, kulenin bir seviyedeki değerlerini tek satırda özetler; her
 // saldırı türü kendi önemli değerini gösterir.
-func statLine(k TowerKind, level int) string {
-	s := k.Spec().Levels[level]
+func statLine(k TowerKind, s TowerLevel) string {
 	rng := s.Range / TileSize
 	switch {
 	case s.Buff > 0:
@@ -366,7 +371,7 @@ func statLine(k TowerKind, level int) string {
 	case attackChain:
 		return fmt.Sprintf("Hasar %.0f ×%d  Menzil %.1f", s.Damage, s.Chain, rng)
 	case attackPulse:
-		return fmt.Sprintf("Yavaş %%%.0f %.1fsn  Menzil %.1f", (1-s.Slow)*100, float64(s.SlowTicks)/TPS, rng)
+		return fmt.Sprintf("Hasar %.0f  Yavaş %%%.0f  Menzil %.1f", s.Damage, (1-s.Slow)*100, rng)
 	}
 	return fmt.Sprintf("Hasar %.0f  Menzil %.1f  %.1f/sn", s.Damage, rng, perSec)
 }

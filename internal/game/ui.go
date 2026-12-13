@@ -320,6 +320,10 @@ func (g *Game) hudButtons() []button {
 		action:  g.startWave,
 	})
 
+	// Dal kartları en önde: haritanın üstünde açılır, tıklamayı altındaki
+	// her şeyden önce almalı.
+	bs = append(g.branchButtons(), bs...)
+
 	// Seçili kule: yükselt / onar / sat. Üçü 3. sütuna sığsın diye
 	// yazılar kısa tutulur.
 	if t := g.selected; t != nil {
@@ -346,6 +350,7 @@ func (g *Game) hudButtons() []button {
 		case t.CanUpgrade():
 			up.sub = fmt.Sprintf("%d altın", t.UpgradeCost())
 			up.enabled = g.canAfford(t.UpgradeCost())
+			up.active = g.branchPick
 		}
 		sell := "Sat [S]"
 		if t.Busy() && !t.Upgrading() {

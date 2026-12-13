@@ -323,6 +323,10 @@ type Tower struct {
 	// varsayılanıyla başlar; oyuncu seçili kulede değiştirebilir.
 	Target targetMode
 
+	// Branch, III. seviyede seçilen dal (0 ya da 1; bkz. branches.go).
+	// II. seviyeden III'e yükseltme başlarken seçilir.
+	Branch int
+
 	cooldown int
 	buff     float64 // totemlerden gelen hasar artışı; Game her tick yeniden hesaplar
 
@@ -409,7 +413,7 @@ func (t *Tower) WorkProgress() float64 {
 func (t *Tower) WorkLeft() int { return t.work }
 
 // Stats, kulenin şu anki seviyesindeki değerleri.
-func (t *Tower) Stats() TowerLevel { return t.Kind.Spec().Levels[t.Level] }
+func (t *Tower) Stats() TowerLevel { return levelStats(t.Kind, t.Level, t.Branch) }
 
 // Buff, totemlerden gelen hasar artışı (0.35 = %35).
 func (t *Tower) Buff() float64 { return t.buff }
@@ -439,6 +443,15 @@ func (t *Tower) UpgradeCost() int {
 		return 0
 	}
 	return t.Kind.Spec().Levels[t.Level+1].Cost
+}
+
+// UpgradeBranch, III. seviyeye b. dalla yükseltmeyi başlatır.
+func (t *Tower) UpgradeBranch(b int) {
+	if !t.needsBranch() {
+		return
+	}
+	t.Branch = b
+	t.Upgrade()
 }
 
 // Upgrade, yükseltmeyi başlatır: bedel hemen yatırılır, Level ise
@@ -571,16 +584,16 @@ func (t *Tower) chain(first *Enemy, enemies []*Enemy) []*Effect {
 	stats := t.Stats()
 	var fx []*Effect
 	hit := make(map[*Enemy]bool, stats.Chain)
-	from, dmg := t.WeaponPos(), stats.Damage*t.damageScale()
+	from, h := t.WeaponPos(), t.hitFx()
 	for e := first; e != nil && len(hit) < stats.Chain; e = t.nextInChain(e, enemies, hit) {
 		hit[e] = true
 		to := e.HitPos()
-		e.Hit(dmg)
+		h.apply(e)
 		fx = append(fx,
 			&Effect{Style: effectBolt, From: from, Pos: to, Kind: t.Kind, Level: t.Level, Life: boltTicks},
 			&Effect{Style: effectImpact, Pos: to, Kind: t.Kind, Level: t.Level},
 		)
-		from, dmg = to, dmg*chainFalloff
+		from, h.damage = to, h.damage*chainFalloff
 	}
 	return fx
 }
@@ -603,11 +616,10 @@ func (t *Tower) nextInChain(from *Enemy, enemies []*Enemy, hit map[*Enemy]bool) 
 
 // pulse, menzildeki bütün düşmanlara hasar verir ve onları yavaşlatır.
 func (t *Tower) pulse(enemies []*Enemy) []*Effect {
-	stats := t.Stats()
+	stats, h := t.Stats(), t.hitFx()
 	for _, e := range enemies {
 		if e.Active() && t.Kind.CanHit(e) && t.Pos.Dist(e.Pos) <= stats.Range {
-			e.Hit(stats.Damage * t.damageScale())
-			e.Slow(stats.Slow, stats.SlowTicks)
+			h.apply(e)
 		}
 	}
 	return []*Effect{{Style: effectPulse, Pos: t.Pos, Radius: stats.Range, Kind: t.Kind, Level: t.Level, Life: pulseTicks}}

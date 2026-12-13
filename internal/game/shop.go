@@ -258,7 +258,10 @@ func (g *Game) drawShop(dst *ebiten.Image) {
 
 	// Üstüne gelinen düğümün o seviyedeki değerleri.
 	if k, lvl, ok := g.hoveredNode(); ok {
-		info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, lvl))
+		info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, k.Spec().Levels[lvl]))
+		if lvl == maxLevel-1 { // III. seviye bir dal seçimi açar
+			info = fmt.Sprintf("%s III: %s ya da %s", k.Spec().Name, k.Branch(0).Name, k.Branch(1).Name)
+		}
 		w, _ := text.Measure(info, uiFace, 0)
 		w = w*textBody + 24
 		vector.FillRect(dst, float32(ScreenWidth/2-w/2), float32(treeInfoY-4), float32(w), lineH+8, colPanel, false)

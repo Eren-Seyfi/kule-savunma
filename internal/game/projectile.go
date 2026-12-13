@@ -20,12 +20,8 @@ type Projectile struct {
 	dest   geom.Vec // hedefin son bilinen konumu
 	from   geom.Vec // atıldığı nokta (yay çizen merminin yüksekliği için)
 	speed  float64
-	damage float64
 	splash float64
-
-	poison      float64 // çarpınca alandakileri zehirler (saniyelik hasar)
-	poisonTicks int
-	freezeTicks int // çarpınca hedefi dondurur
+	fx     hitFx // çarpınca vurduğu her düşmana uygulanan hasar ve etkiler
 
 	// Delip geçen mermi (attackPierce): hedefi takip etmez, dir yönünde
 	// travel kadar düz gider ve değdiği her düşmanı bir kez vurur.
@@ -33,6 +29,38 @@ type Projectile struct {
 	travel float64
 	pierce int
 	hit    map[*Enemy]bool
+}
+
+// hitFx, bir vuruşun düşmana yaptıkları: hasar ve isteğe bağlı zehir,
+// yavaşlatma, donma. Mermi, alan hasarı, delme, zincir ve şok dalgası
+// hepsi bunu kullanır; böylece III. seviyenin dalları (bkz. branches.go)
+// herhangi bir saldırıya herhangi bir etkiyi ekleyebilir.
+type hitFx struct {
+	damage      float64
+	poison      float64 // saniyelik zehir hasarı
+	poisonTicks int
+	slow        float64 // hız çarpanı (0 = yok)
+	slowTicks   int
+	freezeTicks int
+}
+
+// hitFx, kulenin şimdiki vuruşu (totem güçlendirmesi dahil).
+func (t *Tower) hitFx() hitFx {
+	s, k := t.Stats(), t.damageScale()
+	return hitFx{
+		damage: s.Damage * k,
+		poison: s.Poison * k, poisonTicks: s.PoisonTicks,
+		slow: s.Slow, slowTicks: s.SlowTicks,
+		freezeTicks: s.FreezeTicks,
+	}
+}
+
+// apply, vuruşu e'ye uygular. Hit'ten önce ölmüş düşmana etkisizdir.
+func (h hitFx) apply(e *Enemy) {
+	e.Hit(h.damage)
+	e.Poison(h.poison, h.poisonTicks)
+	e.Slow(h.slow, h.slowTicks)
+	e.Freeze(h.freezeTicks)
 }
 
 // Delip geçen merminin kuralları.
@@ -44,19 +72,16 @@ const (
 func newProjectile(from geom.Vec, target *Enemy, t *Tower) *Projectile {
 	stats := t.Stats()
 	p := &Projectile{
-		Pos:         from,
-		Kind:        t.Kind,
-		Level:       t.Level,
-		Angle:       target.HitPos().Sub(from).Angle(),
-		from:        from,
-		target:      target,
-		dest:        target.HitPos(),
-		speed:       t.Kind.Spec().BulletSpeed,
-		damage:      stats.Damage * t.damageScale(),
-		splash:      stats.Splash,
-		poison:      stats.Poison * t.damageScale(),
-		poisonTicks: stats.PoisonTicks,
-		freezeTicks: stats.FreezeTicks,
+		Pos:    from,
+		Kind:   t.Kind,
+		Level:  t.Level,
+		Angle:  target.HitPos().Sub(from).Angle(),
+		from:   from,
+		target: target,
+		dest:   target.HitPos(),
+		speed:  t.Kind.Spec().BulletSpeed,
+		splash: stats.Splash,
+		fx:     t.hitFx(),
 	}
 	if t.Kind.Spec().Attack == attackPierce {
 		p.dir = target.HitPos().Sub(from).Normalize()
@@ -117,14 +142,11 @@ func (p *Projectile) Update(enemies []*Enemy) []*Effect {
 	if p.splash > 0 {
 		for _, e := range enemies {
 			if e.Active() && p.Kind.CanHit(e) && e.HitPos().Dist(p.dest) <= p.splash {
-				e.Hit(p.damage)
-				e.Poison(p.poison, p.poisonTicks)
+				p.fx.apply(e)
 			}
 		}
 	} else if !p.target.Phased() { // görünmez olan hayaleti mermi ıskalar
-		p.target.Hit(p.damage) // ölmüş hedefe Hit etkisizdir
-		p.target.Poison(p.poison, p.poisonTicks)
-		p.target.Freeze(p.freezeTicks)
+		p.fx.apply(p.target) // ölmüş hedefe etkisizdir
 	}
 	fx := []*Effect{{Style: effectImpact, Pos: p.dest, Kind: p.Kind, Level: p.Level, Radius: p.splash}}
 	if p.Kind.Spec().Lob { // bombanın etki alanı yayılan bir halkayla görünür
@@ -152,7 +174,7 @@ func (p *Projectile) updatePierce(enemies []*Enemy) []*Effect {
 			continue
 		}
 		p.hit[e] = true
-		e.Hit(p.damage)
+		p.fx.apply(e)
 		fx = append(fx, &Effect{Style: effectImpact, Pos: e.HitPos(), Kind: p.Kind, Level: p.Level})
 	}
 	if p.travel <= 0 || len(p.hit) >= p.pierce {
