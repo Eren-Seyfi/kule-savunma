@@ -499,4 +499,23 @@ var english = map[string]string{
 	"Kırmızı oklar: düşmanın girişi. Sarı oklar: çıkışı.":       "Red arrows: enemy entry. Yellow arrows: exit.",
 	"[T] takviye: yola 2 asker iner. Kan canavarını zehirle.":   "[T] reinforce: 2 soldiers land. Poison blood monsters.",
 	"Düşen paraya tıkla: topla. [M] mağaza. F11: tam ekran":     "Click coins to collect. [M] shop. F11: fullscreen",
+
+	// Eğitim
+	"Devam [Enter]":          "Next [Enter]",
+	"Tamam [Enter]":          "Done [Enter]",
+	"Eğitim":                 "Tutorial",
+	"İlk Harita":             "First Map",
+	"Eğitim [E]":             "Tutorial [E]",
+	"Oyunu adım adım öğren.": "Learn the game step by step.",
+	"Eğitime hoş geldin! Düşmanlar soldaki girişten gelir ve yolu izler. Çıkışa varan her düşman bir can götürür; canın biterse oyun biter.":            "Welcome to the tutorial! Enemies come in from the left and follow the road. Each one that reaches the exit costs a life; run out of lives and the game is over.",
+	"Yolun yanındaki parlayan karoya tıkla: kurma menüsü açılır.":                                                                                       "Click the glowing tile next to the road to open the build menu.",
+	"Okçu'yu seç. Okçu ucuzdur; hem yer hem de uçan düşmanları vurur.":                                                                                  "Pick the Archer. It is cheap and hits both ground and flying enemies.",
+	"Kuleler sadece dalga sürerken inşa edilir. Dalgayı Başlat'a bas (ya da Boşluk).":                                                                   "Towers are only built while a wave is running. Press Start Wave (or Space).",
+	"Kule kurulunca kendisi ateş eder. Ölen düşmanlar bazen altın düşürür: üstüne tıkla ya da bekle, kendiliğinden toplanır. Dalganın bitmesini bekle.": "Once built, the tower fires on its own. Fallen enemies sometimes drop gold: click it or wait, it is collected by itself. Wait for the wave to end.",
+	"Kulene tıkla: seçilir, değerleri alt panelin sağında görünür.":                                                                                     "Click your tower to select it; its stats appear on the right of the bottom panel.",
+	"Yükselt (ya da U) kuleyi güçlendirir. Kuleni bir seviye yükselt; yükseltme de sıradaki dalgada yapılır.":                                           "Upgrade (or U) makes a tower stronger. Upgrade yours one level; upgrades also happen during the next wave.",
+	"Altın zırhlı şövalye senin kahramanın. Kahraman'a bas (H), sonra yolda bir yere tıkla: oraya yürür ve yer düşmanlarını durdurur.":                  "The knight in golden armor is your hero. Press Hero (H), then click on the road: the hero walks there and holds back ground enemies.",
+	"Mancınık yavaş ateş eder ama taşı bir alandaki herkesi vurur; uçanlara yetişemez. Yolun yanına bir Mancınık kur.":                                  "The Catapult fires slowly, but its stone hits everyone in an area; it cannot reach flyers. Build a Catapult next to the road.",
+	"Artık dalgalar geri sayımla kendiliğinden gelir. Sayım bitmeden çağırırsan bonus altın kazanırsın: hazır olunca dalgayı başlat.":                   "From now on waves come by themselves after a countdown. Call one early for bonus gold: start the wave when you are ready.",
+	"Kalan dalgaları sen savun! Zor anda Mağaza (M) ve Takviye (T) işine yarar. Bol şans!":                                                              "Defend the remaining waves on your own! The Shop (M) and Reinforce (T) help in a pinch. Good luck!",
 }

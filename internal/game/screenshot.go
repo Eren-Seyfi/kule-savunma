@@ -46,6 +46,25 @@ var shotScenes = []shotScene{
 		g.shotTowers(TowerArrow, TowerCannon, TowerArrow)
 		g.stepFor(TPS) // geri sayım işlesin, dalga önizlemesi görünsün
 	}},
+	{"egitim", func(g *Game) {
+		g.startTutorial()
+		g.nextTutorialStep() // hoş geldin yazısı geçildi: parlayan karo görünsün
+		g.stepFor(TPS)
+	}},
+	{"egitim-kahraman", func(g *Game) {
+		g.startTutorial()
+		g.nextTutorialStep()
+		g.clickTile(tutorialTile[0], tutorialTile[1])
+		g.buildFromMenu(TowerArrow)
+		g.startWave()
+		for g.waveActive && g.screen == screenPlaying {
+			g.step()
+		}
+		g.clickTile(tutorialTile[0], tutorialTile[1])
+		g.upgradeSelected()
+		g.updateTutorial()
+		g.stepFor(TPS / 2)
+	}},
 	{"savas", func(g *Game) { g.shotBattle(1, 5, 7*TPS) }},
 	{"kurma-menusu", func(g *Game) {
 		g.shotBattle(0, 3, 5*TPS)

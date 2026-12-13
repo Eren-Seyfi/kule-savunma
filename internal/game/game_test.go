@@ -796,7 +796,7 @@ func TestMenuButtonsDriveScreens(t *testing.T) {
 
 // Haritaların yolları çizim ve oyun kurallarına uymalı (bkz. maps.go).
 func TestMapPathsAreValid(t *testing.T) {
-	for _, m := range append(slices.Clone(maps), testMap) {
+	for _, m := range append(slices.Clone(maps), testMap, tutorialMap) {
 		checkPath(t, m.Name, m.Corners())
 		if m.Waves < 1 || m.StartMoney < TowerArrow.BuildCost() || m.HPScale <= 0 {
 			t.Errorf("%s: dalga/altın/zorluk değerleri geçersiz", m.Name)

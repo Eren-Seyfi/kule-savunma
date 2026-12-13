@@ -50,6 +50,10 @@ type Progress struct {
 	TotalKills int `json:"totalKills,omitempty"`
 	BossKills  int `json:"bossKills,omitempty"`
 
+	// Tutorial: eğitim haritası bir kez kazanıldı mı? Kazanılmadıysa ana
+	// menü yeni oyuncuya eğitimi önerir.
+	Tutorial bool `json:"tutorial,omitempty"`
+
 	// Run: yarım kalan oyun (bkz. Run). Oyun bitince ya da yeni bir oyun
 	// başlayınca silinir.
 	Run *Run `json:"run,omitempty"`

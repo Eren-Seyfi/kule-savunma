@@ -83,7 +83,7 @@ func (k perkKind) maxLevel() int { return len(perkSpecs[k].Prices) }
 // perk, güçlendirmenin bu oyunda geçen seviyesi. Test modunda hepsi en
 // üst seviyede; test haritasında hiçbiri geçmez (değerleri sabit kalsın).
 func (g *Game) perk(k perkKind) int {
-	if g.mapIndex == testMapIndex {
+	if g.mapIndex == testMapIndex || g.mapIndex == tutorialMapIndex {
 		return 0
 	}
 	return g.perkLevel(k)

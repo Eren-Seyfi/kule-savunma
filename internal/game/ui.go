@@ -182,8 +182,13 @@ func (g *Game) buttons() []button {
 		if r := g.progress.Run; r != nil && !g.testMode {
 			items = append(items, menuItem{fmt.Sprintf(T("Devam Et (Dalga %d)"), r.Wave+1), []ebiten.Key{ebiten.KeyD}, func() { g.resumeRun() }})
 		}
+		items = append(items, menuItem{T("Oyna"), []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }})
+		// Yeni oyuncuya eğitim önerilir. Devam Et varken menü uzamasın
+		// diye çıkmaz; eğitim harita seçme ekranında da hep var.
+		if len(items) == 1 && !g.progress.Tutorial {
+			items = append(items, menuItem{T("Eğitim"), []ebiten.Key{ebiten.KeyE}, g.startTutorial})
+		}
 		return menuButtons(0, append(items, []menuItem{
-			{T("Oyna"), []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
 			{T("Gelişim Ağacı"), []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMenu) }},
 			{T("Hazine Odası"), []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMenu) }},
 			{T("Başarımlar"), []ebiten.Key{ebiten.KeyB}, func() { g.screen = screenAchievements }},
@@ -218,6 +223,8 @@ func (g *Game) buttons() []button {
 		case g.hasNextMap():
 			next := g.mapIndex + 1
 			items = append(items, menuItem{T("Sonraki Harita"), []ebiten.Key{ebiten.KeyEnter}, func() { g.loadMap(next) }})
+		case g.mapIndex == tutorialMapIndex:
+			items = append(items, menuItem{T("İlk Harita"), []ebiten.Key{ebiten.KeyEnter}, func() { g.loadMap(0) }})
 		case g.mapIndex == seedMapIndex:
 			items = append(items, menuItem{T("Sonraki Seed"), []ebiten.Key{ebiten.KeyEnter}, func() {
 				g.sys.seedPick = g.def.Seed + 1
@@ -301,6 +308,7 @@ func (g *Game) hudButtons() []button {
 	// Kurma menüsü en önde: haritanın üstünde açıldığı için tıklamayı
 	// altındaki düğmelerden (test şeridi) önce o almalı.
 	bs := g.buildMenuButtons()
+	bs = append(bs, g.tutorialButtons()...)
 	bs = append(bs, g.itemShopButtons()...)
 	bs = append(bs, g.reinforceButton())
 	if g.hero != nil {
@@ -316,11 +324,10 @@ func (g *Game) hudButtons() []button {
 
 	// Dalga başlatma: panelin altında, dalga bilgisinin üç satırının altında.
 	// Sağında oyun hızı düğmeleri.
-	const sh = 32
 	bs = append(bs, g.speedButtons()...)
 	bs = append(bs, g.haltButton())
 	bs = append(bs, button{
-		rect:    image.Rect(col2X, ScreenHeight-sh-panelPad, col2X+waveBtnW, ScreenHeight-panelPad),
+		rect:    waveButtonRect(),
 		label:   g.waveButtonLabel(),
 		keys:    []ebiten.Key{ebiten.KeySpace},
 		enabled: !g.waveActive,
@@ -401,6 +408,12 @@ func (g *Game) hudButtons() []button {
 		action:  func() { g.screen = screenPaused },
 	})
 	return bs
+}
+
+// waveButtonRect, "Dalgayı Başlat" düğmesi.
+func waveButtonRect() image.Rectangle {
+	const h = 32
+	return image.Rect(col2X, ScreenHeight-h-panelPad, col2X+waveBtnW, ScreenHeight-panelPad)
 }
 
 // selectedTowerRects: seçili kule panelinin alttaki üç düğmesi.
@@ -662,6 +675,7 @@ func (g *Game) mapSelectButtons() []button {
 	// Kartların altında bir sıra düğme: seed haritaları, (test modunda)
 	// test haritası ve "Geri".
 	items := []menuItem{
+		{T("Eğitim [E]"), []ebiten.Key{ebiten.KeyE}, g.startTutorial},
 		{T("Seed Haritası [S]"), []ebiten.Key{ebiten.KeyS}, g.openSeedSelect},
 		{T("Gelişim Ağacı [G]"), []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMapSelect) }},
 		{T("Hazine Odası [O]"), []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMapSelect) }},

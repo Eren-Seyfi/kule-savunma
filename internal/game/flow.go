@@ -37,7 +37,12 @@ func (g *Game) earlyBonus() int {
 
 // autoWaves, bu haritada dalgalar kendiliğinden başlar mı? Test
 // haritasında düşmanlar elle gönderildiği için geri sayım yoktur.
-func (g *Game) autoWaves() bool { return g.mapIndex != testMapIndex }
+func (g *Game) autoWaves() bool {
+	if g.mapIndex == tutorialMapIndex { // eğitim, dalgaları oyuncuya kendisi başlattırır
+		return g.tutStep >= tutorialAutoStep
+	}
+	return g.mapIndex != testMapIndex
+}
 
 // updateCountdown, dalga yokken geri sayar; süre bitince dalgayı başlatır.
 func (g *Game) updateCountdown() {

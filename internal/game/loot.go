@@ -129,7 +129,7 @@ func (g *Game) addLoot(k lootKind, pos geom.Vec, gold, gems int) {
 
 // earnsGems, bu oyunda elmas kazanılabilir mi? Test modu ve test
 // haritası ilerlemeye sayılmaz.
-func (g *Game) earnsGems() bool { return !g.testMode && g.mapIndex != testMapIndex }
+func (g *Game) earnsGems() bool { return g.countsProgress() }
 
 // collectLoot, ganimetin içindekileri oyuncuya verir. Sandık açılma
 // animasyonunu oynatır, para hemen kalkar.

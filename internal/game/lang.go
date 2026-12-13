@@ -98,6 +98,7 @@ func init() {
 		&towerSpecs, &enemySpecs, &maps, &testMap, &biomes, &dungeonBiome,
 		&towerBranches, &achievements, &itemSpecs, &perkSpecs,
 		&difficultySpecs, &weatherSpecs, &targetModeNames, &helpLines,
+		&tutorialMap, &tutorialSteps,
 	} {
 		collectTexts(reflect.ValueOf(table).Elem(), "")
 	}

@@ -99,6 +99,7 @@ type Game struct {
 	earlyGold  int      // bu oyunda erken çağırmayla kazanılan altın
 	achTick    int      // başarımlara bakma sayacı (bkz. achCheckEvery)
 	branchPick bool     // seçili kulenin III. seviye dal kartları açık
+	tutStep    int      // eğitim haritasında sıradaki adım (bkz. tutorial.go)
 
 	hero         *Hero              // oyuncunun kahramanı (bkz. hero.go)
 	heroSelected bool               // kahraman seçili: haritaya tıklamak onu oraya yollar
@@ -156,6 +157,8 @@ func (g *Game) mapAt(i int) MapDef {
 		return testMap
 	case seedMapIndex:
 		return seedMap(g.sys.seedPick)
+	case tutorialMapIndex:
+		return tutorialMap
 	}
 	return maps[i]
 }
@@ -203,7 +206,7 @@ func (g *Game) load(i int, def MapDef) {
 	g.lives += g.perk(perkWalls) * perkWallsStep
 	g.livesAtStart = g.lives
 	g.hero = newHero(heroStart(g.level))
-	if i != testMapIndex { // test haritası kendi kurallarıyla oynanır
+	if i != testMapIndex && i != tutorialMapIndex { // test ve eğitim haritası kendi kurallarıyla oynanır
 		g.diff, g.endless = g.chosenDifficulty(), g.sys.endless
 	} else {
 		g.diff = diffNormal
@@ -314,6 +317,7 @@ func (g *Game) Update() error {
 		return ebiten.Termination
 	}
 	g.readInput()
+	g.updateTutorial()
 	if g.quit {
 		return ebiten.Termination
 	}
@@ -712,6 +716,10 @@ func (g *Game) win() {
 	g.play(sound.Victory)
 	g.wonStars = min(starsFor(g.livesAtStart-g.lives, g.livesAtStart), g.diff.Spec().MaxStars)
 
+	if g.mapIndex == tutorialMapIndex {
+		g.finishTutorial()
+		return
+	}
 	if g.testMode || g.mapIndex == testMapIndex {
 		return // test oyunu ilerlemeye sayılmaz
 	}

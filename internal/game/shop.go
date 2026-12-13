@@ -71,7 +71,7 @@ func (g *Game) ownsTower(k TowerKind) bool { return g.ownsLevel(k, 0) }
 // canUseLevel, bu oyunda k kulesi lvl. seviyeye çıkabilir mi? Test modu
 // ve test haritası bütün ağacı açar.
 func (g *Game) canUseLevel(k TowerKind, lvl int) bool {
-	return g.ownsLevel(k, lvl) || g.testMode || g.mapIndex == testMapIndex
+	return g.ownsLevel(k, lvl) || g.testMode || g.mapIndex == testMapIndex || g.tutorialTower(k)
 }
 
 // canUseTower, bu oyunda bu kule kurulabilir mi?

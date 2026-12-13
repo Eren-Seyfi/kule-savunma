@@ -114,7 +114,9 @@ func (g *Game) bestEndless() int {
 }
 
 // countsProgress, bu oyun ilerlemeye (başarımlar, sayaçlar) sayılır mı?
-func (g *Game) countsProgress() bool { return !g.testMode && g.mapIndex != testMapIndex }
+func (g *Game) countsProgress() bool {
+	return !g.testMode && g.mapIndex != testMapIndex && g.mapIndex != tutorialMapIndex
+}
 
 // recordKill, ölen düşmanı oyunlar arası sayaçlara yazar. Kayıt dalga
 // sonunda ve oyun bitince yapılır: her ölümde diske yazılmaz.

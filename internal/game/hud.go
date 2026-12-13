@@ -79,6 +79,9 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	if g.screen == screenPlaying && g.menuOpen {
 		g.drawBuildMenu(dst)
 	}
+	if g.screen == screenPlaying {
+		g.drawTutorial(dst)
+	}
 	if g.screen == screenPlaying && g.itemShopOpen {
 		g.drawItemShop(dst)
 	}
