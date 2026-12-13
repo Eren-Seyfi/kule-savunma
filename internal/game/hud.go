@@ -33,6 +33,9 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 		vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
 		drawText(dst, "Harita Seç", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
 		g.drawGemCount(dst, ScreenWidth-24, 52, text.AlignEnd)
+		got, all := g.totalStars()
+		drawStar(dst, 24+11, 52+lineH/2, 11, true)
+		drawText(dst, fmt.Sprintf("%d / %d", got, all), 24+28, 52, textBody, colStar, text.AlignStart)
 	case screenSeedSelect:
 		g.drawSeedSelect(dst)
 	case screenShop:
@@ -50,6 +53,10 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 			sub += fmt.Sprintf("  +%d elmas", g.wonGems)
 		}
 		g.drawMenu(dst, "Zafer!", sub, nil)
+		// Yıldızlar alt yazının altında, menü başlığına ayrılan boşlukta.
+		const r = 13
+		y := menuTop(len(g.buttons()), 0) + panelPad*2 + 12*textTitle + 12 + lineH + 18
+		drawStarRow(dst, ScreenWidth/2-starRowW(r)/2, float32(y), r, g.wonStars)
 	}
 	if g.screen == screenPlaying {
 		g.drawBossBar(dst)
@@ -109,7 +116,7 @@ func (g *Game) drawEnemyIcon(dst *ebiten.Image, k EnemyKind, r image.Rectangle) 
 
 var helpLines = []string{
 	"Boş karoya tıkla: kurma menüsü ([1]-[0], [-], [=], [B])",
-	"Sol tık kuleye: seç  -  [U] yükselt, [S] sat",
+	"Sol tık kuleye: seç  -  [U] yükselt, [S] sat, [F] hedef",
 	"Sağ tık / Esc: iptal  -  Esc: menü",
 	"Boşluk: dalgayı başlat  P: durdur  Z/X: yavaş/hızlı",
 	"Mancınık sadece yeri, füze sadece havayı vurur.",
@@ -476,8 +483,9 @@ func (g *Game) drawMapCard(dst *ebiten.Image, i int, r image.Rectangle) {
 	x, y := float64(r.Min.X+cardInfoX), float64(r.Min.Y+8)
 	drawText(dst, fmt.Sprintf("%d. %s", i+1, m.Name), x, y, textBody, nameClr, text.AlignStart)
 	drawText(dst, m.Difficulty(), x, y+24, textBody, diffClr, text.AlignStart)
-	if best, ok := g.progress.Best[m.ID]; ok {
-		drawText(dst, fmt.Sprintf("Rekor %d can", best), float64(r.Max.X-12), y+24, textBody, colGood, text.AlignEnd)
+	if n := g.mapStars(m); n > 0 {
+		const sr = 10
+		drawStarRow(dst, float32(r.Max.X-12)-starRowW(sr), float32(y+24+lineH/2), sr, n)
 	}
 	drawText(dst, fmt.Sprintf("%d dalga, %d altın", m.Waves, m.StartMoney), x, y+48, textBody, infoClr, text.AlignStart)
 	g.drawCardBoss(dst, m, locked, x, y+72)

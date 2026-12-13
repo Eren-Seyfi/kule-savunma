@@ -124,6 +124,7 @@ func (g *Game) drawSeedSelect(dst *ebiten.Image) {
 	g.drawCardBoss(dst, m, false, x, y+150)
 	if best, ok := g.progress.Best[m.ID]; ok {
 		drawText(dst, fmt.Sprintf("Kazanıldı (en iyi %d can)", best), x, y+182, textBody, colGood, text.AlignStart)
+		drawStarRow(dst, float32(x), float32(y+182+lineH+16), 11, g.mapStars(m))
 	}
 }
 

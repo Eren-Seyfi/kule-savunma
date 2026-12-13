@@ -12,6 +12,9 @@
 - **Ganimet:** ölen düşmanlar bazen yere para (gümüş, altın, kızıl) ya da sandık bırakır. Üstüne tıklayınca hemen toplanır; tıklamazsan birkaç saniye sonra kendiliğinden toplanır, hiçbiri kaybolmaz. Tahta ve demir sandıklardan altın, nadir altın ve buz sandıklarından elmas da çıkar. Boss demir sandık, bölüm sonu bossu elmaslı altın sandık bırakır.
 - **Mağaza:** oyun sırasında **Mağaza [M]** ile altınla tek kullanımlık eşya alınır. **Bomba** (alandakilere canlarının %50'si kadar hasar, bosslara %12) ve **Buz Fırtınası** (alandakileri 5 saniye dondurur) fareyle atılır: seçince imlecin çevresinde etki alanı ve alandaki düşmanlar görünür, sol tıkladığın yere düşer, sağ tık ya da Esc vazgeçer (bedel atınca ödenir). **Paralı Asker** de aynı şekilde yola konur. **Can İksiri** (+3 can) ve **Savaş Borusu** (kuleler 15 saniye %50 sert vurur) hemen kullanılır. Aynı eşya her alınışta pahalanır.
 - **Hazine Odası:** elmasla kalıcı güçlendirmeler alınır: Hazine (başlangıç altını), Surlar (başlangıç canı), Şanslı Sandık (sandık şansı) ve Bereket (paraların değeri). Her biri üç seviyelidir ve bütün haritalarda geçer (test haritası hariç).
+- **Hedef seçimi:** seçili kulenin altındaki **Hedef [F]** düğmesi kulenin kimi vuracağını değiştirir: En önde (kaçmak üzere olan), En güçlü (canı en çok olan), En arkada (yeni gelen) ya da En yakın. Her kule türünün varsayılanı vardır (Nişancı: En güçlü). Totem, Kışla ve Şok hedef seçmez.
+- **Dalga önizlemesi:** dalgalar arasında her girişin yanında, o girişten çıkacak düşmanın görseli ve sayısı görünür. Uçan dalga geliyorsa ve haritada uçanları vurabilen bir kulen yoksa kart kırmızı yanıp söner.
+- **Yıldızlar:** her kazanılan harita, kaybedilen cana göre 1-3 yıldız verir. Yıldızlar harita kartlarında, toplamı harita seçme ekranının köşesinde görünür. Yıldızlar eklenmeden önce kazanılmış haritaların yıldızı, kayıttaki en iyi candan tahmin edilir.
 - **Kule canı:** kuleler dalga sürerken yıpranır (yaklaşık 6 dalga dayanır) ve canı bitince yıkılır. Seçili kuleyi **Onar** ile altın karşılığı onarabilir ya da yükselterek yenileyebilirsin. Yıpranmış kule satılınca daha az altın getirir.
 - **Elmas ve gelişim ağacı:** başta sadece Okçu kurulabilir ve hiçbir kule yükseltilemez. Kazandığın her harita elmas verir (haritanın zorluğuna ve kalan canına göre; aynı haritayı yeniden kazanmak yarısını verir). Elmaslarla **Gelişim Ağacı**'ndan yeni kuleler ve kulelerin II. ve III. seviyelerini sırayla açarsın; açtığın her şey bütün haritalarda geçerlidir. Test modunda bütün ağaç açıktır.
 - **Sınırsız seed haritası:** haritalar bir sayıdan (seed) üretilir. Harita seçme ekranındaki **Seed Haritası** düğmesiyle seed'ler arasında gezinip istediğini oynayabilirsin. Aynı seed her zaman aynı yolu, temayı, bossu ve zorluğu verir; arkadaşına seed numarasını söylemen yeter.
@@ -113,6 +116,7 @@ Test modunda her şey sınırsızdır: altın azalmaz, can düşmez (kaçan dü�
 | `U` | Seçili kuleyi yükseltir |
 | `R` | Seçili kuleyi onarır (eksik can oranında altın) |
 | `S` | Seçili kuleyi satar (inşaat bitmeden basarsan bedelin tamamı geri gelir) |
+| `F` | Seçili kulenin hedefini değiştirir: En önde, En güçlü, En arkada, En yakın |
 | `Boşluk` | Sonraki dalgayı geri sayımı beklemeden başlatır |
 | `P` | Oyunu durdurur / sürdürür (dururken kule kurma ve yükseltme emri verilebilir) |
 | `Z` / `X` | Oyunu yavaşlatır / hızlandırır (0,5×, 1×, 2×, 3×) |

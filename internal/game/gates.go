@@ -107,6 +107,7 @@ func (g *Game) drawGateLabels(dst *ebiten.Image) {
 	for _, gt := range exits {
 		drawGateLabel(dst, gt.pos.Sub(gt.dir.Scale(TileSize)), "ÇIKIŞ", colExit, pulse)
 	}
+	g.drawWavePreview(dst, pulse)
 }
 
 func drawGateLabel(dst *ebiten.Image, at geom.Vec, label string, clr color.RGBA, alpha float32) {

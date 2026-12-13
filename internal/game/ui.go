@@ -364,6 +364,15 @@ func (g *Game) hudButtons() []button {
 			enabled: true,
 			action:  g.sellSelected,
 		})
+		if t.Kind.CanRetarget() {
+			bs = append(bs, button{
+				rect:    targetButtonRect(t),
+				label:   targetButtonLabel(t.Target),
+				keys:    []ebiten.Key{ebiten.KeyF},
+				enabled: true,
+				action:  t.CycleTarget,
+			})
+		}
 	}
 
 	// Menü (duraklat).
@@ -387,6 +396,28 @@ func selectedTowerRects() (up, repair, sell image.Rectangle) {
 		return r
 	}
 	return next(140), next(116), next(colW - 140 - 116 - 2*panelPad)
+}
+
+// Seçili kulenin hedef düğmesi panelde değil, haritada kulenin hemen
+// altında durur: alttaki üç düğmenin yanında yer yok, ayrıca oyuncu
+// kuleye bakarken düğmeyi de görür.
+const (
+	targetBtnW = 230
+	targetBtnH = 30
+)
+
+func targetButtonLabel(m targetMode) string { return "Hedef: " + m.String() + " [F]" }
+
+// targetButtonRect, düğmeyi kulenin altına koyar; haritanın altındaysa
+// üstüne alır, yanlardan da ekrandan taşırmaz.
+func targetButtonRect(t *Tower) image.Rectangle {
+	x := int(t.Pos.X) - targetBtnW/2
+	x = min(max(x, panelPad), ScreenWidth-targetBtnW-panelPad)
+	y := int(t.Pos.Y) + TileSize/2 + 4
+	if y+targetBtnH > hudTop-4 {
+		y = int(t.Pos.Y) - TileSize - targetBtnH // kule görseli yukarı uzandığı için bir karo yukarı
+	}
+	return image.Rect(x, y, x+targetBtnW, y+targetBtnH)
 }
 
 // hotkey, bir tuş ve HUD'da gösterilecek etiketi.

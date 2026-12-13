@@ -184,3 +184,45 @@ func TestBrokenPerkLevelsAreDropped(t *testing.T) {
 		t.Fatalf("bozuk seviye temizlenmedi: %+v", p.Perks)
 	}
 }
+
+func TestRecordStarsKeepsBestAndRoundTrips(t *testing.T) {
+	p := New()
+	if !p.RecordStars("vadi", 2) {
+		t.Fatal("ilk yıldız kaydedilmeli")
+	}
+	if p.RecordStars("vadi", 1) || p.Stars["vadi"] != 2 {
+		t.Fatal("daha az yıldız rekoru değiştirmemeli")
+	}
+	if !p.RecordStars("vadi", 3) {
+		t.Fatal("daha çok yıldız rekor olmalı")
+	}
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Stars["vadi"] != 3 {
+		t.Fatalf("okunan yıldız %d, 3 olmalı", got.Stars["vadi"])
+	}
+}
+
+func TestLoadClampsBrokenStars(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "save.json")
+	data := `{"version":1,"best":{"a":5,"b":5},"stars":{"a":9,"b":-1}}`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Stars["a"] != 3 {
+		t.Fatalf("9 yıldız 3'e inmeli, %d", p.Stars["a"])
+	}
+	if _, ok := p.Stars["b"]; ok {
+		t.Fatal("eksi yıldız silinmeli")
+	}
+}

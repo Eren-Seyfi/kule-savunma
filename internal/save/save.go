@@ -34,6 +34,10 @@ type Progress struct {
 	// Perks: hazine odasından alınan kalıcı güçlendirmeler: kimlik ->
 	// seviye. Eski kayıtlarda yoktur (hiçbiri alınmamış demektir).
 	Perks map[string]int `json:"perks,omitempty"`
+	// Stars: harita kimliği -> o haritada alınan en çok yıldız (1..3).
+	// Yıldızlardan önceki kayıtlarda yoktur; oyun eski zaferlerin
+	// yıldızını Best'ten tahmin eder.
+	Stars map[string]int `json:"stars,omitempty"`
 
 	Settings Settings `json:"settings"`
 }
@@ -123,6 +127,19 @@ func (p *Progress) Record(mapID string, lives int) bool {
 	return true
 }
 
+// RecordStars, haritada alınan yıldızı işler; sadece rekoru tutar.
+// Yeni rekorsa true döner.
+func (p *Progress) RecordStars(mapID string, stars int) bool {
+	if stars <= p.Stars[mapID] {
+		return false
+	}
+	if p.Stars == nil {
+		p.Stars = map[string]int{}
+	}
+	p.Stars[mapID] = stars
+	return true
+}
+
 // DefaultPath, işletim sisteminin ayar klasöründeki kayıt dosyası
 // (Linux: ~/.config/kule-savunma/save.json).
 func DefaultPath() (string, error) {
@@ -159,6 +176,13 @@ func Load(path string) (Progress, error) {
 	for id, lvl := range p.Perks {
 		if lvl <= 0 {
 			delete(p.Perks, id) // elle bozulmuş dosya
+		}
+	}
+	for id, n := range p.Stars {
+		if n <= 0 {
+			delete(p.Stars, id) // elle bozulmuş dosya
+		} else {
+			p.Stars[id] = min(n, 3)
 		}
 	}
 	p.Version = version

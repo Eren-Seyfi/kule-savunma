@@ -50,7 +50,23 @@ type targetMode int
 const (
 	targetFirst     targetMode = iota // yolda en önde gideni (kaçmak üzere olanı)
 	targetStrongest                   // canı en çok olanı (boss avcısı)
+	targetLast                        // yolda en geride kalanı (yeni gelenleri karşılar)
+	targetClosest                     // kuleye en yakın olanı
+	targetModeCount
 )
+
+// targetModeNames, seçili kulenin hedef düğmesinde görünen adlar.
+var targetModeNames = [targetModeCount]string{
+	targetFirst:     "En önde",
+	targetStrongest: "En güçlü",
+	targetLast:      "En arkada",
+	targetClosest:   "En yakın",
+}
+
+func (m targetMode) String() string { return targetModeNames[m] }
+
+// next, düğmeye her basışta geçilen sıradaki mod.
+func (m targetMode) next() targetMode { return (m + 1) % targetModeCount }
 
 // hitMask, kulenin hangi düşmanlara hasar verebildiği (bit maskesi).
 type hitMask uint8
@@ -101,7 +117,7 @@ type TowerSpec struct {
 	AimsWeapon     bool       // silah hedefe döner (kristal/piramit dönmez)
 	AimsProjectile bool       // mermi uçuş yönüne döner (ok, füze)
 	Lob            bool       // mermi yay çizerek havadan düşer (bombacı)
-	Target         targetMode // menzildekilerden kimi seçer
+	Target         targetMode // varsayılan hedefleme (oyuncu kulede değiştirebilir)
 
 	// Key, kulenin kayıt dosyasındaki kalıcı kimliği: sonradan DEĞİŞTİRME.
 	Key string
@@ -303,6 +319,10 @@ type Tower struct {
 	Age      int      // kurulduğundan beri geçen tick (bekleme animasyonu için)
 	Invested int      // kuruluş + yükseltmelere harcanan toplam altın
 
+	// Target, kulenin menzildekiler arasından kimi seçtiği. Türün
+	// varsayılanıyla başlar; oyuncu seçili kulede değiştirebilir.
+	Target targetMode
+
 	cooldown int
 	buff     float64 // totemlerden gelen hasar artışı; Game her tick yeniden hesaplar
 
@@ -328,9 +348,19 @@ func NewTower(kind TowerKind, tx, ty int) *Tower {
 		Angle:    -math.Pi / 2,
 		FireAge:  fireAnimTicks, // animasyon "bitmiş" başlasın
 		Invested: kind.BuildCost(),
+		Target:   kind.Spec().Target,
 		life:     1,
 	}
 }
+
+// CanRetarget, oyuncu bu kulenin hedeflemesini değiştirebilir mi? Totem
+// ve kışla kimseyi hedef almaz; şok dalgası menzildeki herkesi vurur.
+func (k TowerKind) CanRetarget() bool {
+	return !k.Support() && k.Spec().Attack != attackPulse
+}
+
+// CycleTarget, kuleyi sıradaki hedefleme moduna geçirir.
+func (t *Tower) CycleTarget() { t.Target = t.Target.next() }
 
 // Life, kulenin canı (0..1).
 func (t *Tower) Life() float64 { return t.life }
@@ -457,7 +487,7 @@ func (t *Tower) Update(enemies []*Enemy) (*Projectile, []*Effect) {
 	}
 	spec, stats := t.Kind.Spec(), t.Stats()
 
-	target := t.findTarget(enemies, stats.Range, spec.Target)
+	target := t.findTarget(enemies, stats.Range, t.Target)
 	if target == nil {
 		return nil, nil
 	}
@@ -508,18 +538,29 @@ func (t *Tower) findTarget(enemies []*Enemy, rng float64, mode targetMode) *Enem
 		if !e.Active() || !t.Kind.CanHit(e) || t.Pos.Dist(e.Pos) > rng {
 			continue
 		}
-		if target == nil || betterTarget(e, target, mode) {
+		if target == nil || t.betterTarget(e, target, mode) {
 			target = e
 		}
 	}
 	return target
 }
 
-// betterTarget, a hedef olarak b'den daha mı uygun? Canlar eşitse (ya da
-// mod "en önde" ise) yolda daha ilerideki seçilir.
-func betterTarget(a, b *Enemy, mode targetMode) bool {
-	if mode == targetStrongest && a.HP != b.HP {
-		return a.HP > b.HP
+// betterTarget, a hedef olarak b'den daha mı uygun? Modun ölçütü eşit
+// çıkarsa yolda daha ilerideki seçilir: kaçmak üzere olan hep önceliklidir.
+func (t *Tower) betterTarget(a, b *Enemy, mode targetMode) bool {
+	switch mode {
+	case targetStrongest:
+		if a.HP != b.HP {
+			return a.HP > b.HP
+		}
+	case targetLast:
+		if a.Progress() != b.Progress() {
+			return a.Progress() < b.Progress()
+		}
+	case targetClosest:
+		if da, db := t.Pos.Dist(a.Pos), t.Pos.Dist(b.Pos); da != db {
+			return da < db
+		}
 	}
 	return a.Progress() > b.Progress()
 }

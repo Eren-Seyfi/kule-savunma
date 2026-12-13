@@ -49,7 +49,13 @@ type Game struct {
 	testWave int       // test haritasında gönderilen düşmanların gücü (dalga no)
 	testBoss EnemyKind // test şeridindeki boss düğmesinin göndereceği bölüm sonu bossu
 
-	wonGems int // son zaferde kazanılan elmas (zafer ekranı için)
+	wonGems  int // son zaferde kazanılan elmas (zafer ekranı için)
+	wonStars int // son zaferde alınan yıldız (zafer ekranı için)
+
+	// livesAtStart, bu oyunun başlangıç canı (hazine odasının Surlar'ı
+	// dahil). Yıldızlar kalan cana değil, kaybedilen cana bakar.
+	livesAtStart int
+
 	spawned int // bu haritada çıkan düşman sayısı: rotalar sırayla dağıtılır
 
 	mapIndex int    // maps içinde oynanan harita (ya da testMapIndex, seedMapIndex)
@@ -173,6 +179,7 @@ func (g *Game) load(i int, def MapDef) {
 	// Hazine odasının güçlendirmeleri (test haritasında perk() 0 döner).
 	g.money += g.perk(perkTreasure) * perkTreasureStep
 	g.lives += g.perk(perkWalls) * perkWallsStep
+	g.livesAtStart = g.lives
 	if g.autoWaves() {
 		g.countdown = firstWaveDelay
 	}
@@ -606,10 +613,12 @@ func (g *Game) win() {
 	g.screen = screenVictory
 	g.menuOpen, g.selected = false, nil
 	g.play(sound.Victory)
+	g.wonStars = starsFor(g.livesAtStart-g.lives, g.livesAtStart)
 
 	if g.testMode || g.mapIndex == testMapIndex {
 		return // test oyunu ilerlemeye sayılmaz
 	}
+	g.progress.RecordStars(g.def.ID, g.wonStars)
 	firstWin := !g.progress.Cleared(g.def.ID)
 	g.wonGems = victoryGems(g.def, g.lives, firstWin)
 	g.progress.Gems += g.wonGems
