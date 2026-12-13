@@ -255,6 +255,7 @@ func (u *Unit) fight() []*Effect {
 	hp := e.HP
 	e.Hit(u.hitDamage())
 	u.dealt += hp - max(e.HP, 0) // ölüm vuruşunun artanı sayılmaz
+	credit(u.Tower, e, hp)       // kışla askerinin vuruşu kışlaya yazılır
 	if u.hits%unitHitFxEvery == 0 {
 		return []*Effect{{Style: effectSprite, Sprite: fxHit, Pos: e.HitPos()}}
 	}

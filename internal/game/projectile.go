@@ -42,6 +42,7 @@ type hitFx struct {
 	slow        float64 // hız çarpanı (0 = yok)
 	slowTicks   int
 	freezeTicks int
+	src         *Tower // vuran kule: hasar ve öldürme ona yazılır (nil olabilir)
 }
 
 // hitFx, kulenin şimdiki vuruşu (totem güçlendirmesi dahil).
@@ -52,13 +53,16 @@ func (t *Tower) hitFx() hitFx {
 		poison: s.Poison * k, poisonTicks: s.PoisonTicks,
 		slow: s.Slow, slowTicks: s.SlowTicks,
 		freezeTicks: s.FreezeTicks,
+		src:         t,
 	}
 }
 
 // apply, vuruşu e'ye uygular. Hit'ten önce ölmüş düşmana etkisizdir.
 func (h hitFx) apply(e *Enemy) {
+	before := e.HP
 	e.Hit(h.damage)
-	e.Poison(h.poison, h.poisonTicks)
+	credit(h.src, e, before)
+	e.poisonFrom(h.poison, h.poisonTicks, h.src)
 	e.Slow(h.slow, h.slowTicks)
 	e.Freeze(h.freezeTicks)
 }

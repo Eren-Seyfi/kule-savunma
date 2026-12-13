@@ -323,6 +323,11 @@ type Tower struct {
 	// varsayılanıyla başlar; oyuncu seçili kulede değiştirebilir.
 	Target targetMode
 
+	// Dealt ve Kills, kulenin bu oyunda verdiği hasar ve öldürdüğü düşman
+	// sayısı (bkz. stats.go). Zehir ve kışla askerleri de kuleye sayılır.
+	Dealt float64
+	Kills int
+
 	// Branch, III. seviyede seçilen dal (0 ya da 1; bkz. branches.go).
 	// II. seviyeden III'e yükseltme başlarken seçilir.
 	Branch int

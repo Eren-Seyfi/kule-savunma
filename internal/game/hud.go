@@ -49,8 +49,10 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 			sub = fmt.Sprintf("%s - Sonsuz mod, dalga %d", g.mapDef().Name, g.wave)
 		}
 		g.drawMenu(dst, "Duraklatıldı", sub+"  ("+g.diff.Spec().Name+")", nil)
+		g.drawTowerStats(dst, statsTableTop(len(g.buttons())))
 	case screenGameOver:
 		g.drawMenu(dst, "Oyun Bitti", g.gameOverText(), nil)
+		g.drawTowerStats(dst, statsTableTop(len(g.buttons())))
 	case screenVictory:
 		sub := fmt.Sprintf("%s kazanıldı, %d can kaldı", g.mapDef().Name, g.lives)
 		if g.wonGems > 0 {
@@ -61,6 +63,7 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 		const r = 13
 		y := menuTop(len(g.buttons()), 0) + panelPad*2 + 12*textTitle + 12 + lineH + 18
 		drawStarRow(dst, ScreenWidth/2-starRowW(r)/2, float32(y), r, g.wonStars)
+		g.drawTowerStats(dst, statsTableTop(len(g.buttons())))
 	}
 	if g.screen == screenPlaying {
 		g.drawBossBar(dst)
@@ -74,6 +77,7 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	if g.screen == screenPlaying && g.itemShopOpen {
 		g.drawItemShop(dst)
 	}
+	g.drawSelectedStats(dst)
 	g.drawAim(dst)
 	for _, b := range g.buttons() {
 		g.drawButton(dst, b)

@@ -297,6 +297,7 @@ type Enemy struct {
 
 	poisonDPS   float64 // zehrin saniyelik hasarı
 	poisonTicks int     // zehrin kalan süresi
+	poisonBy    *Tower  // geçerli zehri bırakan kule (istatistik için; nil olabilir)
 
 	freezeTicks int // donukluğun kalan süresi (donukken yürümez)
 	immuneTicks int // çözüldükten sonra yeniden donmayacağı süre
@@ -375,7 +376,9 @@ func (e *Enemy) Update(l *Level) {
 
 	if e.poisonTicks > 0 {
 		e.poisonTicks--
+		before := e.HP
 		e.damage(e.poisonDPS / TPS) // zehir zırhı deler
+		credit(e.poisonBy, e, before)
 		if !e.Active() {
 			return
 		}
@@ -457,12 +460,16 @@ func (e *Enemy) damage(dmg float64) {
 
 // Poison, düşmanı ticks boyunca saniyede dps hasarla zehirler. Zehirler
 // üst üste binmez: güçlüsü geçer, süre en uzununa uzar (Slow gibi).
-func (e *Enemy) Poison(dps float64, ticks int) {
+func (e *Enemy) Poison(dps float64, ticks int) { e.poisonFrom(dps, ticks, nil) }
+
+// poisonFrom, Poison gibi; zehir by kulesinden geliyor. Zehrin hasarı,
+// geçerli (en güçlü) zehri bırakan kulenin istatistiğine yazılır.
+func (e *Enemy) poisonFrom(dps float64, ticks int, by *Tower) {
 	if dps <= 0 || ticks <= 0 {
 		return
 	}
 	if e.poisonTicks == 0 || dps > e.poisonDPS {
-		e.poisonDPS = dps
+		e.poisonDPS, e.poisonBy = dps, by
 	}
 	e.poisonTicks = max(e.poisonTicks, ticks)
 }

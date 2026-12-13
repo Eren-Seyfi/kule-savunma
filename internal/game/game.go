@@ -89,7 +89,8 @@ type Game struct {
 	aimItem      itemKind // nişan alınan eşya
 	aimReinforce bool     // nişan alınan eşya değil takviye (bkz. deploy.go)
 
-	branchPick bool // seçili kulenin III. seviye dal kartları açık
+	retired    []*Tower // satılan ya da yıkılan kuleler (istatistik özeti için)
+	branchPick bool     // seçili kulenin III. seviye dal kartları açık
 
 	hero         *Hero              // oyuncunun kahramanı (bkz. hero.go)
 	heroSelected bool               // kahraman seçili: haritaya tıklamak onu oraya yollar
@@ -589,6 +590,7 @@ func (g *Game) wearTowers() {
 
 // removeTower, kuleyi yıkılış efektiyle haritadan kaldırır.
 func (g *Game) removeTower(t *Tower) {
+	g.retired = append(g.retired, t) // oyun sonu özetinde yer alsın
 	g.effects = append(g.effects, &Effect{Style: effectCollapse, Pos: t.Pos, Kind: t.Kind, Level: t.Level, Life: collapseTicks})
 	g.occupied[t.TX][t.TY] = false
 	g.towers = slices.DeleteFunc(g.towers, func(o *Tower) bool { return o == t })
