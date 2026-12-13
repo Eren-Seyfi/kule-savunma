@@ -17,6 +17,7 @@ import (
 
 func main() {
 	testMode := flag.Bool("test", false, "test modu: sınırsız altın, bütün haritalar açık, ilerleme kaydedilmez")
+	shotDir := flag.String("screenshot", "", "ekran görüntüsü modu: her ekranı her dilde KLASÖR/<dil>/<sahne>.png olarak çekip kapanır")
 	flag.Parse()
 
 	art, err := assets.Load()
@@ -37,6 +38,15 @@ func main() {
 	// Pencere kapatılınca oyun önce kaydedilsin (bkz. Game.Update).
 	ebiten.SetWindowClosingHandled(true)
 	ebiten.SetTPS(game.TPS)
+
+	if *shotDir != "" {
+		// Kayda ve sese dokunmaz; pencere odakta olmasa da çalışsın.
+		ebiten.SetRunnableOnUnfocused(true)
+		if err := ebiten.RunGame(game.NewScreenshots(art, *shotDir)); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	g := game.New(art)
 	g.SetTestMode(*testMode)

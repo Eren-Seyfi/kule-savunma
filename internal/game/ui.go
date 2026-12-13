@@ -224,7 +224,7 @@ func (g *Game) buttons() []button {
 				g.loadMap(seedMapIndex)
 			}})
 		}
-		return menuButtons(0, append(items,
+		return menuButtons(victoryRows, append(items,
 			menuItem{T("Haritalar"), []ebiten.Key{ebiten.KeyH}, func() { g.screen = g.mapsScreen() }},
 			menuItem{T("Ana Menü"), []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
 		))

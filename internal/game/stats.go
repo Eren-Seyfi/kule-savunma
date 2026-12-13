@@ -135,9 +135,10 @@ func (g *Game) drawTowerStats(dst *ebiten.Image, top int) {
 	row(fmt.Sprintf(T("Toplam (%d kule)"), len(es)), fmtAmount(dealt), fmt.Sprint(kills), colGood)
 }
 
-// statsTableTop, n düğmeli menü kutusunun hemen altı: tablo oraya çizilir.
-func statsTableTop(buttons int) int {
-	return menuTop(buttons, 0) + menuHeight(buttons, 0) + 12
+// statsTableTop, n düğmeli, rows satırlı menü kutusunun hemen altı:
+// tablo oraya çizilir.
+func statsTableTop(buttons, rows int) int {
+	return menuTop(buttons, rows) + menuHeight(buttons, rows) + 12
 }
 
 // drawSelectedStats, seçili kulenin üstünde küçük bir etiket: bu oyunda

@@ -29,6 +29,7 @@
 - **Elmas ve gelişim ağacı:** başta sadece Okçu kurulabilir ve hiçbir kule yükseltilemez. Kazandığın her harita elmas verir (haritanın zorluğuna ve kalan canına göre; aynı haritayı yeniden kazanmak yarısını verir). Elmaslarla **Gelişim Ağacı**'ndan yeni kuleler ve kulelerin II. ve III. seviyelerini sırayla açarsın; açtığın her şey bütün haritalarda geçerlidir. Test modunda bütün ağaç açıktır.
 - **Sınırsız seed haritası:** haritalar bir sayıdan (seed) üretilir. Harita seçme ekranındaki **Seed Haritası** düğmesiyle seed'ler arasında gezinip istediğini oynayabilirsin. Aynı seed her zaman aynı yolu, temayı, bossu ve zorluğu verir; arkadaşına seed numarasını söylemen yeter.
 - **Birden fazla giriş ve çıkış:** bazı haritalarda yola yandan ek kollar bağlanır. Düşmanlar girişlerden sırayla çıkar ve her biri kendi koluyla ana yolu izler; ek çıkış kolu varsa bir kısmı oradan kaçmaya çalışır. Geçit, Buzul Tepeleri ve Volkan bölümleri ile seed haritalarının bir kısmı böyledir; seed ekranı haritanın kaç girişi ve çıkışı olduğunu gösterir.
+- **Ekran görüntüsü modu:** `-screenshot KLASÖR` ile açılan oyun, bütün ekranların görüntüsünü Türkçe ve İngilizce olarak PNG'ye kaydedip kapanır (bkz. [Ekran görüntüsü modu](#ekran-görüntüsü-modu)).
 - **Kodla üretilen ses:** müzik ve efektlerin hepsi programın içinde sentezlenir, oyunda tek bir ses dosyası yok.
 - **Tek dosya:** görseller programın içine gömülüdür. Derlenen program başka hiçbir dosyaya ihtiyaç duymadan çalışır.
 
@@ -73,6 +74,7 @@ Bütün derleme çıktıları `dist/` klasörüne yazılır. Bu klasör git'e ek
 | `make` | Bu bilgisayar için derler | `dist/kule-savunma` |
 | `make run` | Derler ve oyunu açar | – |
 | `make run ARGS=-test` | Oyunu test modunda açar | – |
+| `make ekran` | Bütün ekranların görüntüsünü iki dilde çeker | `dist/ekran/tr/*.png`, `dist/ekran/en/*.png` |
 | `make windows` | Windows (amd64) için derler, konsol penceresi açılmaz | `dist/windows/kule-savunma.exe` |
 | `make linux` | Linux (amd64) için derler | `dist/linux/kule-savunma` |
 | `make paket` | İki sürümü de derleyip dağıtım paketlerini hazırlar | `dist/kule-savunma-windows-amd64.zip`, `dist/kule-savunma-linux-amd64.tar.gz` |
@@ -115,6 +117,16 @@ make run ARGS=-test    # ya da: go run . -test
 ```
 
 Test modunda her şey sınırsızdır: altın azalmaz, can düşmez (kaçan düşman can götürmez), elmas sınırsız görünür; gelişim ağacının tamamı ve hazine odasının bütün güçlendirmeleri en üst seviyede açıktır. Bütün haritalar açıktır ve hiçbir şey kaydedilmez: test modunu kapatınca gerçek ilerlemen olduğu gibi geri gelir. Test modunu ana menüden **T** tuşuyla da açıp kapatabilirsin. Test modu açıkken harita seçme ekranında bir **Test Haritası** belirir. Bu haritada istediğin düşmanı tek tek çağırabilir (**Shift**+tıklama ile bir sürü birden), dalga numarasını da **[** ve **]** tuşlarıyla değiştirebilirsin.
+
+## Ekran görüntüsü modu
+
+```sh
+make ekran             # ya da: go run . -screenshot dist/ekran
+```
+
+Oyun kendini sahne sahne kurar ve her ekranın görüntüsünü iki dilde de PNG olarak kaydedip kapanır: `dist/ekran/tr/*.png` ve `dist/ekran/en/*.png`. Ana menü, harita seçimi, gelişim ağacı, hazine odası, başarımlar, ayarlar, savaş, kurma menüsü, dal seçimi, kahraman, mağaza, dört hava durumu, bölüm sonu bossu, zindan, duraklatma, zafer, oyun sonu ve test haritası çekilir. Sahneler oyuncunun yapabildiği hamlelerle (harita yükleme, kule kurma, dalga başlatma) kurulur; bu yüzden görüntüler oyunda gerçekten görülebilecek anlardır. Kayıt dosyana dokunulmaz: sahneler uydurma bir ilerlemeyle oynanır ve hiçbir şey diske yazılmaz.
+
+Arayüzde bir şeyi değiştirdikten sonra bütün ekranlara iki dilde birden göz atmanın en kısa yolu budur. Yeni bir ekran eklersen `internal/game/screenshot.go` içindeki `shotScenes` listesine de bir sahne ekle.
 
 ## Kontroller
 

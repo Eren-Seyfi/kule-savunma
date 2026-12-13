@@ -91,7 +91,7 @@ func TestStatsTableFits(t *testing.T) {
 	inLanguages(t, func(t *testing.T) {
 		g := playing()
 		g.screen = screenPaused
-		top := statsTableTop(len(g.buttons()))
+		top := statsTableTop(len(g.buttons()), 0)
 		if bottom := top + statsPad*2 + statsRowH*(statsRows+2); bottom > ScreenHeight {
 			t.Fatalf("tablo ekrandan taşıyor: %d > %d", bottom, ScreenHeight)
 		}

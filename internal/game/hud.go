@@ -55,21 +55,20 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 			sub += T("  Kayıt: dalga başından") // dalga ortası kaydedilmez (bkz. runsave.go)
 		}
 		g.drawMenu(dst, T("Duraklatıldı"), sub, nil)
-		g.drawTowerStats(dst, statsTableTop(len(g.buttons())))
+		g.drawTowerStats(dst, statsTableTop(len(g.buttons()), 0))
 	case screenGameOver:
 		g.drawMenu(dst, T("Oyun Bitti"), g.gameOverText(), nil)
-		g.drawTowerStats(dst, statsTableTop(len(g.buttons())))
+		g.drawTowerStats(dst, statsTableTop(len(g.buttons()), 0))
 	case screenVictory:
 		sub := fmt.Sprintf(T("%s kazanıldı, %d can kaldı"), g.mapDef().Name, g.lives)
 		if g.wonGems > 0 {
 			sub += fmt.Sprintf(T("  +%d elmas"), g.wonGems)
 		}
-		g.drawMenu(dst, T("Zafer!"), sub, nil)
-		// Yıldızlar alt yazının altında, menü başlığına ayrılan boşlukta.
-		const r = 13
-		y := menuTop(len(g.buttons()), 0) + panelPad*2 + 12*textTitle + 12 + lineH + 18
-		drawStarRow(dst, ScreenWidth/2-starRowW(r)/2, float32(y), r, g.wonStars)
-		g.drawTowerStats(dst, statsTableTop(len(g.buttons())))
+		g.drawMenuBox(dst, T("Zafer!"), sub, nil, victoryRows)
+		// Yıldızlar alt yazının altında, kutuda onlara ayrılan satırda.
+		y := victoryStarsY(len(g.buttons()))
+		drawStarRow(dst, ScreenWidth/2-starRowW(victoryStarR)/2, float32(y), victoryStarR, g.wonStars)
+		g.drawTowerStats(dst, statsTableTop(len(g.buttons()), victoryRows))
 	}
 	if g.screen == screenPlaying {
 		g.drawBossBar(dst)
@@ -155,17 +154,35 @@ var helpLines = []string{
 // drawMenu, ekranın ortasına başlıklı bir kutu çizer; düğmeler
 // buttons()'tan gelir. lines verilirse başlığın altına yazılır.
 func (g *Game) drawMenu(dst *ebiten.Image, title, subtitle string, lines []string) {
+	g.drawMenuBox(dst, title, subtitle, lines, len(lines))
+}
+
+// Zafer kutusunda yıldızlara bir satır yer ayrılır; yoksa alt kenarları
+// ilk düğmenin altında kalır.
+const (
+	victoryRows  = 1
+	victoryStarR = 13
+)
+
+// victoryStarsY, n düğmeli zafer kutusunda yıldız sırasının ortası.
+func victoryStarsY(n int) int {
+	return menuTop(n, victoryRows) + panelPad*2 + 12*textTitle + 12 + lineH + 18
+}
+
+// drawMenuBox, drawMenu gibi; ama kutuda rows satır yer açar (lines
+// daha kısaysa kalan satırları çağıran kendisi doldurur).
+func (g *Game) drawMenuBox(dst *ebiten.Image, title, subtitle string, lines []string, rows int) {
 	vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
 
 	n := len(g.buttons())
-	w, h := menuW, menuHeight(n, len(lines))
+	w, h := menuW, menuHeight(n, rows)
 	if lines != nil {
 		w = 720
 	}
 	// Uzun alt yazı kutudan taşmasın.
 	sw, _ := text.Measure(subtitle, uiFace, 0)
 	w = max(w, int(sw*textBody)+4*panelPad)
-	x, y := ScreenWidth/2-w/2, menuTop(n, len(lines))
+	x, y := ScreenWidth/2-w/2, menuTop(n, rows)
 	vector.FillRect(dst, float32(x), float32(y), float32(w), float32(h), colPanel, false)
 	vector.StrokeRect(dst, float32(x)+1, float32(y)+1, float32(w)-2, float32(h)-2, 3, colBorder, false)
 

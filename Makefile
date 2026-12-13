@@ -5,6 +5,7 @@
 #   make linux      Linux için derle          -> dist/linux/kule-savunma
 #   make paket      ikisini derleyip paketle  -> dist/*.zip, dist/*.tar.gz
 #   make run        derleyip çalıştır (test modu: make run ARGS=-test)
+#   make ekran      bütün ekranların görüntüsü -> dist/ekran/<dil>/*.png
 #   make test       gofmt, vet ve testler
 #   make clean      dist/ klasörünü sil
 #
@@ -17,7 +18,7 @@ DIST    := dist
 LDFLAGS := -s -w
 GOBUILD := CGO_ENABLED=0 go build -trimpath
 
-.PHONY: build windows linux paket run test clean
+.PHONY: build windows linux paket run ekran test clean
 
 build:
 	$(GOBUILD) -ldflags "$(LDFLAGS)" -o $(DIST)/$(APP) .
@@ -36,6 +37,10 @@ paket: windows linux
 
 run: build
 	./$(DIST)/$(APP) $(ARGS)
+
+ekran: build
+	rm -rf $(DIST)/ekran
+	./$(DIST)/$(APP) -screenshot $(DIST)/ekran
 
 test:
 	@test -z "$$(gofmt -l .)" || { echo "gofmt uygulanmamış dosyalar:"; gofmt -l .; exit 1; }
