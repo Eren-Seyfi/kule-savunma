@@ -182,6 +182,7 @@ func (g *Game) buttons() []button {
 			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
 			{"Gelişim Ağacı", []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMenu) }},
 			{"Hazine Odası", []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMenu) }},
+			{"Başarımlar", []ebiten.Key{ebiten.KeyB}, func() { g.screen = screenAchievements }},
 			{"Nasıl Oynanır?", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
 			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenMenu) }},
 			{g.testModeLabel(), []ebiten.Key{ebiten.KeyT}, func() { g.testMode = !g.testMode }},
@@ -231,6 +232,8 @@ func (g *Game) buttons() []button {
 		return g.shopButtons()
 	case screenPerks:
 		return g.perkButtons()
+	case screenAchievements:
+		return g.achievementButtons()
 	}
 	return g.hudButtons()
 }

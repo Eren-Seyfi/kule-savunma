@@ -38,6 +38,10 @@ type session struct {
 	speedIdx int
 	stepAcc  float64
 
+	// Açılan başarımların bildirim sırası ve öndekinin yaşı (bkz. achievements.go).
+	achQueue []achievement
+	achAge   int
+
 	// endless: harita seçme ekranında "Sonsuz" mod seçili mi? Oyun
 	// başlarken Game.endless'a kopyalanır.
 	endless bool
@@ -114,6 +118,7 @@ func (g *Game) updateSystem() {
 	s.sound.Update()
 	s.clock++
 	g.updatePerkFx()
+	s.updateAchievementToast()
 
 	s.trauma = max(0, s.trauma-shakeDecay/TPS)
 	s.shakeOff = geom.Vec{}

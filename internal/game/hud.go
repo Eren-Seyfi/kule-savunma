@@ -43,6 +43,8 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 		g.drawShop(dst)
 	case screenPerks:
 		g.drawPerks(dst)
+	case screenAchievements:
+		g.drawAchievements(dst)
 	case screenPaused:
 		sub := fmt.Sprintf("%s - Dalga %d/%d", g.mapDef().Name, g.wave, g.mapDef().Waves)
 		if g.endless {
@@ -83,6 +85,7 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 		g.drawButton(dst, b)
 	}
 	g.drawStats(dst)
+	g.drawAchievementToast(dst)
 }
 
 // drawTestBar, test haritasının üst şeridinin zemini ve güç yazısı;

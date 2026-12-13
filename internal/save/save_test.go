@@ -249,3 +249,22 @@ func TestRecordEndlessKeepsBestAndRoundTrips(t *testing.T) {
 		t.Fatalf("okunan kayıt farklı: %+v", got)
 	}
 }
+
+func TestAchievementsRoundTrip(t *testing.T) {
+	p := New()
+	if !p.Unlock("ilk-zafer") || p.Unlock("ilk-zafer") {
+		t.Fatal("başarım bir kez açılmalı")
+	}
+	p.TotalKills, p.BossKills = 1234, 7
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.HasAchievement("ilk-zafer") || got.HasAchievement("yok") || got.TotalKills != 1234 || got.BossKills != 7 {
+		t.Fatalf("okunan kayıt farklı: %+v", got)
+	}
+}

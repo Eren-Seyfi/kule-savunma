@@ -20,6 +20,7 @@
 - **Zorluk:** harita seçme ekranının solundan Kolay, Normal ya da Kabus seçilir; seçim kaydedilir ve seed haritalarında da geçerlidir. Kolay'da düşman canı %25 azdır ama elmas yarıya iner ve en çok 2 yıldız alınır. Kabus'ta düşmanların canı %50, hızı %10 fazladır; elmas %50 fazla gelir.
 - **Sonsuz mod:** harita seçme ekranının sağından **Sonsuz** seçilirse haritanın son dalgasından sonra da dalgalar gelir. Son dalgadan sonra düşman canı her dalgada %8 artar, bölüm sonu bossu da her turda döner. Can bitince atlatılan dalga sayısı haritanın sonsuz rekoru olarak kaydedilir; rekoru aşan her dalga için 1 elmas (zorluğa göre çarpılır) verilir. Rekorlar, Sonsuz seçiliyken harita kartlarında görünür.
 - **Kule istatistikleri:** her kule bu oyunda verdiği hasarı ve öldürdüğü düşman sayısını tutar. Seçili kulenin üstünde görünür; duraklatma, zafer ve oyun bitti ekranlarında en çok hasar veren beş kulenin tablosu ve toplam çıkar (satılan ve yıkılan kuleler "(yok)" diye listede kalır). Zehrin hasarı zehri bırakan kuleye, kışla askerlerinin vuruşu kışlaya yazılır; kalkanın yuttuğu ve ölümden sonra artan hasar sayılmaz.
+- **Başarımlar:** ana menüdeki **Başarımlar [B]** ekranında 15 başarım var; her biri bir kez açılır ve elmas verir (toplam 215). Açılınca sağ üstte bir bildirim çıkar. Kimi bir oyunda olur (Kusursuz, Sadece Okçu, Kâbus Avcısı, Kale...), kimi bütün oyunlar boyunca birikir (Bin Düşman, Boss Avcısı, Fatih, Yıldız Koleksiyoncusu); birikenlerin ilerlemesi ekranda görünür. Başarımlar eklenmeden önce kazanılmış haritalar da sayılır. Test modunda başarım açılmaz.
 - **Kule canı:** kuleler dalga sürerken yıpranır (yaklaşık 6 dalga dayanır) ve canı bitince yıkılır. Seçili kuleyi **Onar** ile altın karşılığı onarabilir ya da yükselterek yenileyebilirsin. Yıpranmış kule satılınca daha az altın getirir.
 - **Elmas ve gelişim ağacı:** başta sadece Okçu kurulabilir ve hiçbir kule yükseltilemez. Kazandığın her harita elmas verir (haritanın zorluğuna ve kalan canına göre; aynı haritayı yeniden kazanmak yarısını verir). Elmaslarla **Gelişim Ağacı**'ndan yeni kuleler ve kulelerin II. ve III. seviyelerini sırayla açarsın; açtığın her şey bütün haritalarda geçerlidir. Test modunda bütün ağaç açıktır.
 - **Sınırsız seed haritası:** haritalar bir sayıdan (seed) üretilir. Harita seçme ekranındaki **Seed Haritası** düğmesiyle seed'ler arasında gezinip istediğini oynayabilirsin. Aynı seed her zaman aynı yolu, temayı, bossu ve zorluğu verir; arkadaşına seed numarasını söylemen yeter.
@@ -135,6 +136,7 @@ Test modunda her şey sınırsızdır: altın azalmaz, can düşmez (kaçan dü�
 | Sol tık / sağ tık (nişan alırken) | Bombayı, buzu ya da askerleri tıklanan yere bırakır / vazgeçer |
 | `S` (harita seçme ekranı) | Seed haritası ekranını açar |
 | `G` (ana menü, harita seçme ekranı) | Gelişim ağacını açar |
+| `B` (ana menü) | Başarımlar ekranını açar |
 | `O` (ana menü, harita seçme ekranı) | Hazine odasını açar |
 | `←` / `→` (seed ekranı) | Önceki / sonraki seed |
 

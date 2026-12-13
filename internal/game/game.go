@@ -30,6 +30,7 @@ const (
 	screenSeedSelect
 	screenShop
 	screenPerks
+	screenAchievements
 )
 
 // Game, oyunun tüm durumu. ebiten.Game arayüzünü uygular.
@@ -91,6 +92,9 @@ type Game struct {
 	aimReinforce bool     // nişan alınan eşya değil takviye (bkz. deploy.go)
 
 	retired    []*Tower // satılan ya da yıkılan kuleler (istatistik özeti için)
+	builtKinds uint32   // bu oyunda kurulan kule türleri (bit maskesi; başarımlar için)
+	earlyGold  int      // bu oyunda erken çağırmayla kazanılan altın
+	achTick    int      // başarımlara bakma sayacı (bkz. achCheckEvery)
 	branchPick bool     // seçili kulenin III. seviye dal kartları açık
 
 	hero         *Hero              // oyuncunun kahramanı (bkz. hero.go)
@@ -346,6 +350,9 @@ func (g *Game) step() {
 	g.wearTowers()
 	g.updateUnits()
 	g.updateHero()
+	if g.achTick++; g.achTick%achCheckEvery == 0 && g.checkAchievements() {
+		g.persist("Başarım kaydedilemedi!")
+	}
 	g.updateLoot()
 	if g.reinforceIn > 0 {
 		g.reinforceIn--
@@ -375,6 +382,10 @@ func (g *Game) step() {
 		g.screen = screenGameOver
 		g.menuOpen, g.selected = false, nil
 		g.endEndless()
+		g.checkAchievements()
+		if g.countsProgress() {
+			g.persist("İlerleme kaydedilemedi!") // öldürme sayaçları
+		}
 	}
 }
 
@@ -455,6 +466,7 @@ func (g *Game) tryBuild(kind TowerKind, tx, ty int) bool {
 		return false
 	}
 	g.spend(cost)
+	g.builtKinds |= 1 << kind
 	t := NewTower(kind, tx, ty)
 	t.StartConstruction()
 	g.towers = append(g.towers, t)
@@ -606,6 +618,7 @@ func (g *Game) startWave() {
 	}
 	early := g.earlyBonus() // sayım bitmeden çağrıldıysa; kendiliğinden başlarken 0
 	g.money += early
+	g.earlyGold += early
 	g.wave++
 	g.countdown = 0
 	g.waveSpec = g.waveFor(g.wave)
@@ -664,6 +677,9 @@ func (g *Game) updateWave() {
 			g.win()
 		} else {
 			g.play(sound.WaveClear)
+			if g.countsProgress() {
+				g.persist("İlerleme kaydedilemedi!") // öldürme sayaçları
+			}
 			if g.autoWaves() {
 				g.startCountdown(waveDelay)
 			}
@@ -687,6 +703,7 @@ func (g *Game) win() {
 	g.wonGems = g.diff.scaleGems(victoryGems(g.def, g.lives, firstWin))
 	g.progress.Gems += g.wonGems
 	g.progress.Record(g.def.ID, g.lives)
+	g.checkAchievements()
 	// Elmas her zaferde değiştiği için kayıt her zaferde yazılır.
 	if g.saveProgress != nil {
 		if err := g.saveProgress(g.progress); err != nil {
@@ -728,6 +745,7 @@ func (g *Game) removeFinished() {
 	for _, e := range g.enemies {
 		switch {
 		case e.Dead:
+			g.recordKill(e)
 			switch spec := e.Kind.Spec(); {
 			case spec.Chapter:
 				g.play(sound.BossDie)

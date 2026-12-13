@@ -44,6 +44,12 @@ type Progress struct {
 	// ("kolay", "normal", "kabus"). Boşsa normal.
 	Difficulty string `json:"difficulty,omitempty"`
 
+	// Achievements: açılan başarımların kalıcı kimlikleri.
+	Achievements []string `json:"achievements,omitempty"`
+	// Bütün oyunlar boyunca öldürülen düşman ve boss sayısı (başarımlar için).
+	TotalKills int `json:"totalKills,omitempty"`
+	BossKills  int `json:"bossKills,omitempty"`
+
 	Settings Settings `json:"settings"`
 }
 
@@ -158,6 +164,18 @@ func (p *Progress) RecordEndless(mapID string, waves int) (old int) {
 	return old
 }
 
+// HasAchievement, başarım açılmış mı?
+func (p Progress) HasAchievement(id string) bool { return slices.Contains(p.Achievements, id) }
+
+// Unlock, başarımı açar. Zaten açıksa false döner ve hiçbir şey değişmez.
+func (p *Progress) Unlock(id string) bool {
+	if p.HasAchievement(id) {
+		return false
+	}
+	p.Achievements = append(p.Achievements, id)
+	return true
+}
+
 // DefaultPath, işletim sisteminin ayar klasöründeki kayıt dosyası
 // (Linux: ~/.config/kule-savunma/save.json).
 func DefaultPath() (string, error) {
@@ -191,6 +209,7 @@ func Load(path string) (Progress, error) {
 	}
 	p.Settings.clamp()
 	p.Gems = max(p.Gems, 0)
+	p.TotalKills, p.BossKills = max(p.TotalKills, 0), max(p.BossKills, 0)
 	for id, lvl := range p.Perks {
 		if lvl <= 0 {
 			delete(p.Perks, id) // elle bozulmuş dosya

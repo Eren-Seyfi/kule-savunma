@@ -982,7 +982,7 @@ func TestOnlyFirstMapIsUnlockedAtStart(t *testing.T) {
 func TestWinningUnlocksNextMapAndPersists(t *testing.T) {
 	g := New(nil)
 	var saved []save.Progress
-	g.UseProgress(save.New(), func(p save.Progress) error {
+	g.UseProgress(withAllAchievements(save.New()), func(p save.Progress) error {
 		saved = append(saved, p)
 		return nil
 	})
@@ -2523,6 +2523,7 @@ func TestVictoryGems(t *testing.T) {
 		t.Fatal("test modunda elmas kazanılmamalı")
 	}
 	g = New(nil)
+	g.progress = withAllAchievements(g.progress) // başarım elmasları karışmasın
 	g.sys.seedPick = 4
 	g.loadMap(seedMapIndex)
 	g.wave = g.mapDef().Waves - 1
