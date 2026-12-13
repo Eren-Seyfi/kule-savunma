@@ -50,7 +50,65 @@ type Progress struct {
 	TotalKills int `json:"totalKills,omitempty"`
 	BossKills  int `json:"bossKills,omitempty"`
 
+	// Run: yarım kalan oyun (bkz. Run). Oyun bitince ya da yeni bir oyun
+	// başlayınca silinir.
+	Run *Run `json:"run,omitempty"`
+
 	Settings Settings `json:"settings"`
+}
+
+// Run, yarım kalan bir oyunun dalga arasındaki hâli. Oyun dalga
+// ortasında bırakılırsa o dalga başlamadan önceki hâli kayıtlıdır:
+// devam edilince dalga baştan gelir. Düşmanlar, mermiler ve efektler bu
+// yüzden hiç kaydedilmez.
+type Run struct {
+	MapID string `json:"map"`
+	// Seed, seed haritasının tohumu (bölüm haritalarında 0).
+	Seed       uint64 `json:"seed,omitempty"`
+	Difficulty string `json:"difficulty,omitempty"`
+	Endless    bool   `json:"endless,omitempty"`
+
+	Wave         int `json:"wave"`
+	Money        int `json:"money"`
+	Lives        int `json:"lives"`
+	LivesAtStart int `json:"livesAtStart"`
+	Spawned      int `json:"spawned"`
+	// Gems: yerde toplanmamış kalan ganimetin elması; devam edilince verilir.
+	Gems int `json:"gems,omitempty"`
+
+	EarlyGold   int    `json:"earlyGold,omitempty"`
+	BuiltKinds  uint32 `json:"builtKinds,omitempty"`
+	ItemsBought []int  `json:"itemsBought,omitempty"`
+	ReinforceIn int    `json:"reinforceIn,omitempty"`
+	// RNG: ganimet zarının hâli; devam eden oyun aynı ganimeti versin.
+	RNG []byte `json:"rng,omitempty"`
+
+	Hero    RunHero    `json:"hero"`
+	Towers  []RunTower `json:"towers"`
+	Retired []RunTower `json:"retired,omitempty"` // satılan/yıkılan (istatistik için)
+}
+
+// RunHero, kahramanın kaydı.
+type RunHero struct {
+	XP   float64 `json:"xp"`
+	X, Y float64
+}
+
+// RunTower, bir kulenin kaydı. Kind, kulenin kalıcı kimliğidir.
+type RunTower struct {
+	Kind     string `json:"kind"`
+	X, Y     int
+	Level    int     `json:"level"`
+	Branch   int     `json:"branch,omitempty"`
+	Target   int     `json:"target,omitempty"`
+	Life     float64 `json:"life"`
+	Invested int     `json:"invested"`
+	Dealt    float64 `json:"dealt,omitempty"`
+	Kills    int     `json:"kills,omitempty"`
+	// İnşaat ya da yükseltme sürüyorsa kalan ve toplam süre (tick).
+	Work      int  `json:"work,omitempty"`
+	WorkTotal int  `json:"workTotal,omitempty"`
+	Upgrading bool `json:"upgrading,omitempty"`
 }
 
 // Settings, oyuncunun ayarları. Ses düzeyleri yüzde (0..100).

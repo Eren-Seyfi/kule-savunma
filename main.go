@@ -34,6 +34,8 @@ func main() {
 	ebiten.SetWindowSizeLimits(minW, minH, -1, -1)
 	ebiten.SetWindowTitle("Kule Savunma")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	// Pencere kapatılınca oyun önce kaydedilsin (bkz. Game.Update).
+	ebiten.SetWindowClosingHandled(true)
 	ebiten.SetTPS(game.TPS)
 
 	g := game.New(art)

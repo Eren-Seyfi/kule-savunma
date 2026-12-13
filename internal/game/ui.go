@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -178,7 +179,11 @@ const (
 func (g *Game) buttons() []button {
 	switch g.screen {
 	case screenMenu:
-		return menuButtons(0, []menuItem{
+		var items []menuItem
+		if r := g.progress.Run; r != nil && !g.testMode {
+			items = append(items, menuItem{"Devam Et (Dalga " + strconv.Itoa(r.Wave+1) + ")", []ebiten.Key{ebiten.KeyD}, func() { g.resumeRun() }})
+		}
+		return menuButtons(0, append(items, []menuItem{
 			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
 			{"Gelişim Ağacı", []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMenu) }},
 			{"Hazine Odası", []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMenu) }},
@@ -187,7 +192,7 @@ func (g *Game) buttons() []button {
 			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenMenu) }},
 			{g.testModeLabel(), []ebiten.Key{ebiten.KeyT}, func() { g.testMode = !g.testMode }},
 			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
-		})
+		}...))
 	case screenHelp:
 		return menuButtons(len(helpLines), []menuItem{
 			{"Geri", []ebiten.Key{ebiten.KeyEnter, ebiten.KeyBackspace}, func() { g.screen = screenMenu }},
@@ -197,8 +202,8 @@ func (g *Game) buttons() []button {
 			{"Devam Et", []ebiten.Key{ebiten.KeyEnter}, func() { g.screen = screenPlaying }},
 			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR}, g.restart},
 			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenPaused) }},
-			{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
-			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
+			{"Kaydet ve Menüye Dön", []ebiten.Key{ebiten.KeyM}, func() { g.checkpoint(); g.screen = screenMenu }},
+			{"Kaydet ve Çık", []ebiten.Key{ebiten.KeyQ}, func() { g.checkpoint(); g.quit = true }},
 		})
 	case screenSettings:
 		return g.settingsButtons()

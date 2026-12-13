@@ -788,9 +788,9 @@ func TestMenuButtonsDriveScreens(t *testing.T) {
 		t.Fatal("yeniden başla aynı haritayı sıfırlamalı")
 	}
 	g.screen = screenPaused
-	press("Çıkış")
+	press("Kaydet ve Çık")
 	if !g.quit {
-		t.Fatal("Çıkış oyunu kapatmalı")
+		t.Fatal("Kaydet ve Çık oyunu kapatmalı")
 	}
 }
 
@@ -983,7 +983,9 @@ func TestWinningUnlocksNextMapAndPersists(t *testing.T) {
 	g := New(nil)
 	var saved []save.Progress
 	g.UseProgress(withAllAchievements(save.New()), func(p save.Progress) error {
-		saved = append(saved, p)
+		if p.Run == nil { // dalga başı kayıtları değil, zafer kayıtları
+			saved = append(saved, p)
+		}
 		return nil
 	})
 	winMap(g, 0, 12)

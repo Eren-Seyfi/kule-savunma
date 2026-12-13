@@ -50,7 +50,11 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 		if g.endless {
 			sub = fmt.Sprintf("%s - Sonsuz mod, dalga %d", g.mapDef().Name, g.wave)
 		}
-		g.drawMenu(dst, "Duraklatıldı", sub+"  ("+g.diff.Spec().Name+")", nil)
+		sub += "  (" + g.diff.Spec().Name + ")"
+		if g.waveActive && g.countsProgress() {
+			sub += "  Kayıt: dalga başından" // dalga ortası kaydedilmez (bkz. runsave.go)
+		}
+		g.drawMenu(dst, "Duraklatıldı", sub, nil)
 		g.drawTowerStats(dst, statsTableTop(len(g.buttons())))
 	case screenGameOver:
 		g.drawMenu(dst, "Oyun Bitti", g.gameOverText(), nil)

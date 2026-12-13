@@ -86,7 +86,8 @@ type Game struct {
 
 	// rng, ganimetin şansı. Haritanın tohumundan kurulur: aynı oyun aynı
 	// ganimeti verir (testler buna güvenir).
-	rng *rand.Rand
+	rng    *rand.Rand
+	rngSrc *rand.PCG // rng'nin kaynağı: oyun kaydında hâli saklanır
 
 	itemShopOpen bool     // maç içi mağaza penceresi açık
 	aiming       bool     // fareyle hedef seçiliyor (bkz. items.go)
@@ -170,6 +171,7 @@ func (g *Game) load(i int, def MapDef) {
 	if def.StartLives > 0 {
 		lives = def.StartLives
 	}
+	src := rand.NewPCG(def.Seed, 0x5eed_100d)
 	fresh := Game{
 		screen:       screenPlaying,
 		sys:          g.sys,
@@ -186,7 +188,8 @@ func (g *Game) load(i int, def MapDef) {
 		level:        def.Level(),
 		money:        def.StartMoney,
 		lives:        lives,
-		rng:          rand.New(rand.NewPCG(def.Seed, 0x5eed_100d)),
+		rng:          rand.New(src),
+		rngSrc:       src,
 	}
 	if def.ID == g.def.ID {
 		fresh.mapImage = g.mapImage
@@ -194,6 +197,7 @@ func (g *Game) load(i int, def MapDef) {
 		g.mapImage.Deallocate() // seed'ler arasında gezinirken resimler birikmesin
 	}
 	*g = fresh
+	g.progress.Run = nil // yeni oyun eski yarım oyunun yerini alır (bkz. runsave.go)
 	// Hazine odasının güçlendirmeleri (test haritasında perk() 0 döner).
 	g.money += g.perk(perkTreasure) * perkTreasureStep
 	g.lives += g.perk(perkWalls) * perkWallsStep
@@ -304,6 +308,10 @@ func (g *Game) hasNextMap() bool { return g.mapIndex >= 0 && g.mapIndex+1 < len(
 
 // Update, girdiyi işler ve oyun sürüyorsa dünyayı bir tick ilerletir.
 func (g *Game) Update() error {
+	if ebiten.IsWindowBeingClosed() { // pencere kapatıldı: önce kaydet
+		g.checkpoint()
+		return ebiten.Termination
+	}
 	g.readInput()
 	if g.quit {
 		return ebiten.Termination
@@ -388,6 +396,7 @@ func (g *Game) step() {
 		g.endEndless()
 		g.checkAchievements()
 		if g.countsProgress() {
+			g.progress.Run = nil                 // biten oyun sürdürülemez
 			g.persist("İlerleme kaydedilemedi!") // öldürme sayaçları
 		}
 	}
@@ -621,6 +630,7 @@ func (g *Game) startWave() {
 	if g.waveActive || g.screen != screenPlaying || !g.wavesLeft() {
 		return
 	}
+	g.checkpoint()          // dalga ortasında çıkılırsa buradan sürer
 	early := g.earlyBonus() // sayım bitmeden çağrıldıysa; kendiliğinden başlarken 0
 	g.money += early
 	g.earlyGold += early
@@ -685,9 +695,7 @@ func (g *Game) updateWave() {
 			g.win()
 		} else {
 			g.play(sound.WaveClear)
-			if g.countsProgress() {
-				g.persist("İlerleme kaydedilemedi!") // öldürme sayaçları
-			}
+			g.checkpoint() // öldürme sayaçları ve dalga arası kaydı
 			if g.autoWaves() {
 				g.startCountdown(waveDelay)
 			}
@@ -706,6 +714,7 @@ func (g *Game) win() {
 	if g.testMode || g.mapIndex == testMapIndex {
 		return // test oyunu ilerlemeye sayılmaz
 	}
+	g.progress.Run = nil // biten oyun sürdürülemez
 	g.progress.RecordStars(g.def.ID, g.wonStars)
 	firstWin := !g.progress.Cleared(g.def.ID)
 	g.wonGems = g.diff.scaleGems(victoryGems(g.def, g.lives, firstWin))
