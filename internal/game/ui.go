@@ -296,6 +296,12 @@ func (g *Game) hudButtons() []button {
 	bs := g.buildMenuButtons()
 	bs = append(bs, g.itemShopButtons()...)
 	bs = append(bs, g.reinforceButton())
+	if g.hero != nil {
+		bs = append(bs, g.heroButton())
+		if g.heroSelected {
+			bs = append(bs, g.heroAbilityButton())
+		}
+	}
 
 	if g.mapIndex == testMapIndex {
 		bs = append(bs, g.testBarButtons()...)

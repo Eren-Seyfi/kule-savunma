@@ -5,6 +5,7 @@
 - **13 kule:** Okçu, Mancınık, Şimşek, Büyücü, Füze, Şok, Zehir, Balista, Buz, Nişancı, Totem, Bombacı ve Kışla. Kulelerin her biri üç seviyeye yükseltilebilir.
 - **Kışla ve askerler:** Kışla kendisi saldırmaz; en yakın yol karosuna asker çıkarır (I-II. seviyede 2 piyade, III. seviyede 3 şövalye). Askerler yer düşmanını yolda durdurup kılıçla dövüşür, ölünce 10 saniye sonra kışladan yeniden çıkar. Uçanlara ve bosslara karışmazlar. Kışla yola en çok 2 karo uzağa kurulabilir.
 - **Bombacı:** mancınıkla aynı kolu kullanan ama çok daha uzağa, yavaş ve yay çizerek bomba fırlatan kule. Bomba düştüğü yerde geniş bir alanı vurur (sadece yer düşmanlarını). Eskiden "Maden" olan kulenin yerini aldı; eski kayıtlarda açılmış Maden, Bombacı olarak açık kalır.
+- **Kahraman:** her oyunda bedava gelen, altın zırhlı bir şövalye. **Kahraman [H]** düğmesiyle ya da üstüne tıklayarak seçilir; seçiliyken yola tıklanan yere yürür. Askerler gibi yer düşmanlarını yolda durdurup dövüşür, bosslara da saldırır (onları durduramaz). Verdiği hasar kadar deneyim kazanır ve oyun içinde 5. seviyeye kadar çıkar; her seviye canını ve hasarını artırır. Ölürse 15 saniye sonra gönderildiği yerde dirilir. Seçiliyken **Yetenek [E]** ile Kılıç Fırtınası'nı kullanır: çevresindeki herkese (uçanlar ve bosslar dahil) vurur, yer düşmanlarını 1,5 saniye dondurur; 25 saniyede bir kullanılabilir.
 - **Elle asker konuşlandırma:** **Takviye [T]** düğmesi bedavadır: basınca nişan alınır, yola tıkladığın yere 2 piyade iner, 25 saniye savaşıp ayrılır. Gücü dalgayla artar; yeniden çağırmak için 20 saniye beklenir. Mağazadaki **Paralı Asker [5]** ise altınla alınan, ölene dek kalan bir şövalyedir. İkisi de sadece yola konabilir: yoldan uzakta daire kırmızıya döner.
 - **Çok sayıda düşman:** yer ve hava düşmanlarının yanında zırhlı, hızlı, şifacı, bölünen, kalkanlı ve hayalet düşmanlar var. Ork Savaşçı (zırhlı), Balçık (ölünce ikiye bölünür), İblis (çok hızlı, kalkanlı) ve Kan Canavarı (zehirlenmedikçe iyileşir) kendi animasyonlarıyla gelir. Her 5. dalgada bir boss gelir; her haritanın son dalgasında da o haritaya özgü, dev ve parlayan bir bölüm sonu bossu bekler.
 - **7 bölüm:** Yeşil Çayır, Yılan Vadisi, Sonbahar Ormanı, Kayalık Geçit, Buzul Tepeleri, Volkan Ağzı ve Karanlık Zindan. Bir bölümü bitirince sıradaki açılır.
@@ -127,6 +128,8 @@ Test modunda her şey sınırsızdır: altın azalmaz, can düşmez (kaçan dü�
 | Sol tık (para / sandık) | Ganimeti toplar |
 | `M` | Mağazayı açar / kapatır; açıkken `1`–`5` eşya alır |
 | `T` | Takviye çağırır (nişan alınır; bekleme süresi 20 sn) |
+| `H` | Kahramanı seçer; seçiliyken yola tıklamak onu oraya gönderir |
+| `E` | Kahraman seçiliyken Kılıç Fırtınası (bekleme süresi 25 sn) |
 | Sol tık / sağ tık (nişan alırken) | Bombayı, buzu ya da askerleri tıklanan yere bırakır / vazgeçer |
 | `S` (harita seçme ekranı) | Seed haritası ekranını açar |
 | `G` (ana menü, harita seçme ekranı) | Gelişim ağacını açar |

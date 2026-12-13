@@ -50,6 +50,10 @@ func (g *Game) readInput() {
 		case g.aiming: // nişan alınırken tıklama eşyayı atar / askeri indirir
 			g.aimClick(geom.Vec{X: float64(g.mouseX), Y: float64(g.mouseY)})
 		case g.overBuildMenu(), g.overItemShop(), g.pickLootAt(g.mouseX, g.mouseY):
+		case g.heroAt(g.mouseX, g.mouseY):
+			g.selectHero()
+		case g.heroSelected && g.heroCanGo(g.mouseX, g.mouseY):
+			g.orderHero(geom.Vec{X: float64(g.mouseX), Y: float64(g.mouseY)})
 		default:
 			g.clickTile(g.hoverTX, g.hoverTY)
 		}

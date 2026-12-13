@@ -121,8 +121,8 @@ func (g *Game) drawEnemyIcon(dst *ebiten.Image, k EnemyKind, r image.Rectangle) 
 var helpLines = []string{
 	"Boş karoya tıkla: kurma menüsü ([1]-[0], [-], [=], [B])",
 	"Sol tık kuleye: seç  -  [U] yükselt, [S] sat, [F] hedef",
-	"Sağ tık / Esc: iptal  -  Esc: menü",
-	"Boşluk: dalgayı başlat  P: durdur  Z/X: yavaş/hızlı",
+	"[H] kahraman: yola tıkla, oraya gider  -  [E] yetenek",
+	"Sağ tık/Esc: iptal  Boşluk: dalga  P: dur  Z/X: hız",
 	"Mancınık sadece yeri, füze sadece havayı vurur.",
 	"Şimşek zincirleme seker, şok düşmanı yavaşlatır.",
 	"Zehir zırhı deler; balista sıradakileri deler.",
@@ -301,6 +301,10 @@ func (g *Game) drawSelectionInfo(dst *ebiten.Image) {
 		}
 		drawText(dst, stats, x, row(1), textBody, colText, text.AlignStart)
 		drawText(dst, fmt.Sprintf("Tık: gönder   Shift+tık: %d tane", testSpawnMany), x, row(2), textBody, colDim, text.AlignStart)
+	case g.heroSelected && g.hero != nil:
+		head, stats := g.heroInfoLines()
+		drawText(dst, head, x, row(0), textBody, colHero, text.AlignStart)
+		drawText(dst, stats, x, row(1), textBody, colText, text.AlignStart)
 	case g.selected != nil:
 		// Alt kısımda Yükselt/Sat düğmeleri var: iki satır.
 		t := g.selected

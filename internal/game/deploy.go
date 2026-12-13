@@ -146,10 +146,12 @@ func (g *Game) aimClick(pos geom.Vec) {
 	}
 }
 
-// reinforceButtonRect, takviye düğmesi: mağaza düğmesinin sağında.
+// reinforceButtonRect, takviye düğmesi: mağaza düğmesinin sağında. Bekleme
+// süresi yazısı ("Takviye 20 sn") mağazanınkinden uzun: düğme de geniş.
 func reinforceButtonRect() image.Rectangle {
+	const w = 152
 	r := itemShopButtonRect()
-	return r.Add(image.Pt(r.Dx()+8, 0))
+	return image.Rect(r.Max.X+8, r.Min.Y, r.Max.X+8+w, r.Max.Y)
 }
 
 func (g *Game) reinforceButton() button {

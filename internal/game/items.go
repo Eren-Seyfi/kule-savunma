@@ -245,7 +245,7 @@ func clampToMap(p geom.Vec) geom.Vec {
 // Mağaza düğmesi 1. sütunun altında; pencere onun üstünde, haritanın
 // sol alt köşesinde açılır.
 const (
-	itemShopBtnW = 190
+	itemShopBtnW = 114
 	itemShopBtnH = 32
 	itemRowW     = 470
 	itemRowH     = 58

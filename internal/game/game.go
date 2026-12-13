@@ -84,10 +84,13 @@ type Game struct {
 	// ganimeti verir (testler buna güvenir).
 	rng *rand.Rand
 
-	itemShopOpen bool               // maç içi mağaza penceresi açık
-	aiming       bool               // fareyle hedef seçiliyor (bkz. items.go)
-	aimItem      itemKind           // nişan alınan eşya
-	aimReinforce bool               // nişan alınan eşya değil takviye (bkz. deploy.go)
+	itemShopOpen bool     // maç içi mağaza penceresi açık
+	aiming       bool     // fareyle hedef seçiliyor (bkz. items.go)
+	aimItem      itemKind // nişan alınan eşya
+	aimReinforce bool     // nişan alınan eşya değil takviye (bkz. deploy.go)
+
+	hero         *Hero              // oyuncunun kahramanı (bkz. hero.go)
+	heroSelected bool               // kahraman seçili: haritaya tıklamak onu oraya yollar
 	reinforceIn  int                // takviyenin yeniden çağrılmasına kalan süre (tick)
 	itemsBought  [itemKindCount]int // bu oyunda alınan eşyalar (bedel artar)
 	hornLeft     int                // savaş borusunun kalan süresi (tick)
@@ -185,6 +188,7 @@ func (g *Game) load(i int, def MapDef) {
 	g.money += g.perk(perkTreasure) * perkTreasureStep
 	g.lives += g.perk(perkWalls) * perkWallsStep
 	g.livesAtStart = g.lives
+	g.hero = newHero(heroStart(g.level))
 	if i != testMapIndex { // test haritası kendi kurallarıyla oynanır
 		g.diff, g.endless = g.chosenDifficulty(), g.sys.endless
 	} else {
@@ -337,6 +341,7 @@ func (g *Game) step() {
 	}
 	g.wearTowers()
 	g.updateUnits()
+	g.updateHero()
 	g.updateLoot()
 	if g.reinforceIn > 0 {
 		g.reinforceIn--
@@ -382,7 +387,7 @@ func (g *Game) Layout(_, _ int) (int, int) {
 // clickTile, haritada sol tık: boş karoya kurma menüsünü açar (açıksa
 // oraya taşır), kuleye tıklanırsa onu seçer, başka yerde ikisini de kapatır.
 func (g *Game) clickTile(tx, ty int) {
-	g.menuOpen, g.selected, g.itemShopOpen = false, nil, false
+	g.menuOpen, g.selected, g.itemShopOpen, g.heroSelected = false, nil, false, false
 	if g.canBuild(tx, ty) {
 		g.menuOpen, g.menuTX, g.menuTY = true, tx, ty
 		return
@@ -408,6 +413,8 @@ func (g *Game) cancel() bool {
 		g.menuOpen = false
 	case g.selected != nil:
 		g.selected = nil
+	case g.heroSelected:
+		g.heroSelected = false
 	default:
 		return false
 	}

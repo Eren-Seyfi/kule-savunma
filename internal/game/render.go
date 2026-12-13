@@ -153,6 +153,10 @@ func (g *Game) drawSorted(screen *ebiten.Image) {
 	for _, u := range g.units {
 		items = append(items, item{u.Pos.Y, func() { g.drawUnit(screen, u) }})
 	}
+	if g.hero != nil {
+		g.drawHeroOrder(screen)
+		items = append(items, item{g.hero.Pos.Y, func() { g.drawHero(screen) }})
+	}
 	if ghost := g.ghostTower(); ghost != nil {
 		items = append(items, item{ghost.Pos.Y + TileSize/2, func() { g.drawTower(screen, ghost, 0.5) }})
 	}

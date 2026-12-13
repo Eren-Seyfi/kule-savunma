@@ -55,6 +55,11 @@ type Unit struct {
 	look   int      // görünüşü: kışla seviyesi gibi (2 = şövalye)
 	life   int      // > 0: bu kadar tick sonra ayrılır; 0: ölene dek kalır
 	gone   bool     // ayrıldı ya da cesedi kayboldu: listeden silinir
+
+	// Kahraman için: bosslarla da dövüşür (onları durduramaz ama vurur)
+	// ve verdiği hasarı sayar (deneyim).
+	fightsBosses bool
+	dealt        float64
 }
 
 // corpseTicks, ölen askerin cesedinin ekranda kaldığı süre.
@@ -113,6 +118,17 @@ func canFight(e *Enemy) bool {
 	return e.Active() && !e.Flying() && !e.Kind.Spec().Boss && !e.Phased()
 }
 
+// canFight, bu asker e ile dövüşebilir mi? Kahraman bosslara da saldırır.
+func (u *Unit) canFight(e *Enemy) bool {
+	if u.fightsBosses && e.Kind.Spec().Boss {
+		return e.Active() && !e.Flying() && !e.Phased()
+	}
+	return canFight(e)
+}
+
+// canBlock, asker e'yi yolda durdurabilir mi? Bosslar durmaz.
+func canBlock(e *Enemy) bool { return !e.Kind.Spec().Boss }
+
 // release, askerin tuttuğu düşmanı serbest bırakır.
 func (u *Unit) release() {
 	if u.Target != nil && u.Target.blocker == u {
@@ -149,15 +165,19 @@ func (u *Unit) Update(enemies []*Enemy) []*Effect {
 			return []*Effect{{Style: effectSprite, Sprite: fxPoof, Pos: u.Pos}}
 		}
 	}
+	return u.act(enemies, u.Home())
+}
 
-	home := u.Home()
-	if u.Target != nil && (!canFight(u.Target) || u.Target.Pos.Dist(home) > unitLeash) {
+// act, yaşayan askerin bir tickteki işi: hedef seçer, home'a (ya da
+// hedefe) yürür, dövüşür; boştaysa iyileşir. Kahraman da bunu kullanır.
+func (u *Unit) act(enemies []*Enemy, home geom.Vec) []*Effect {
+	if u.Target != nil && (!u.canFight(u.Target) || u.Target.Pos.Dist(home) > unitLeash) {
 		u.release()
 	}
 	if u.Target == nil {
 		u.Target = u.pickTarget(enemies, home)
 	}
-	if u.Target != nil && u.Target.blocker == nil {
+	if u.Target != nil && u.Target.blocker == nil && canBlock(u.Target) {
 		u.Target.blocker = u
 	}
 
@@ -195,7 +215,7 @@ func (u *Unit) pickTarget(enemies []*Enemy, home geom.Vec) *Enemy {
 	var best *Enemy
 	bestD, bestFree := math.Inf(1), false
 	for _, e := range enemies {
-		if !canFight(e) {
+		if !u.canFight(e) {
 			continue
 		}
 		d := e.Pos.Dist(home)
@@ -232,7 +252,9 @@ func (u *Unit) fight() []*Effect {
 	u.cooldown = unitCooldown
 	u.AttackAge = 0
 	u.hits++
+	hp := e.HP
 	e.Hit(u.hitDamage())
+	u.dealt += hp - max(e.HP, 0) // ölüm vuruşunun artanı sayılmaz
 	if u.hits%unitHitFxEvery == 0 {
 		return []*Effect{{Style: effectSprite, Sprite: fxHit, Pos: e.HitPos()}}
 	}
