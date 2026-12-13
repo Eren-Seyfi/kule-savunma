@@ -11,37 +11,39 @@ import (
 // Her kulenin iki dalı var, ikisi de III. seviyeyi değiştiriyor ve
 // birbirinden farklı; yazıları kartlara ve panele sığıyor.
 func TestEveryTowerHasTwoDistinctBranches(t *testing.T) {
-	for k := range towerKindCount {
-		base := k.Spec().Levels[maxLevel-1]
-		a, b := branchStats(k, 0), branchStats(k, 1)
-		name := k.Spec().Name
-		if reflect.DeepEqual(a, base) || reflect.DeepEqual(b, base) || reflect.DeepEqual(a, b) {
-			t.Errorf("%s: dallar III. seviyeyi değiştirmeli ve birbirinden farklı olmalı", name)
+	inLanguages(t, func(t *testing.T) {
+		for k := range towerKindCount {
+			base := k.Spec().Levels[maxLevel-1]
+			a, b := branchStats(k, 0), branchStats(k, 1)
+			name := k.Spec().Name
+			if reflect.DeepEqual(a, base) || reflect.DeepEqual(b, base) || reflect.DeepEqual(a, b) {
+				t.Errorf("%s: dallar III. seviyeyi değiştirmeli ve birbirinden farklı olmalı", name)
+			}
+			for i := range branchCount {
+				br := k.Branch(i)
+				if br.Name == "" || br.Desc == "" {
+					t.Errorf("%s: %d. dalın adı ya da açıklaması yok", name, i+1)
+				}
+				if w := textW("2: " + br.Name); w > branchCardW-8 {
+					t.Errorf("%s/%s: kart başlığı taşıyor (%.0f)", name, br.Name, w)
+				}
+				if w := textW(br.Desc); w > branchCardW-8 {
+					t.Errorf("%s/%s: açıklama taşıyor (%.0f)", name, br.Name, w)
+				}
+				// Panel başlığı Menü düğmesine, değer satırı sütuna sığmalı.
+				if w := textW(br.Name + "  %100"); w > ScreenWidth-110-panelPad-col3X {
+					t.Errorf("%s/%s: panel başlığı taşıyor (%.0f)", name, br.Name, w)
+				}
+				if w := textW(statLine(k, branchStats(k, i))); w > colW {
+					t.Errorf("%s/%s: değer satırı taşıyor (%.0f)", name, br.Name, w)
+				}
+				s := branchStats(k, i)
+				if s.Cooldown < 0 || s.Damage < 0 || (k.Spec().Attack != attackNone && k.Spec().Attack != attackUnits && s.Cooldown == 0) {
+					t.Errorf("%s/%s: geçersiz değer %+v", name, br.Name, s)
+				}
+			}
 		}
-		for i := range branchCount {
-			br := k.Branch(i)
-			if br.Name == "" || br.Desc == "" {
-				t.Errorf("%s: %d. dalın adı ya da açıklaması yok", name, i+1)
-			}
-			if w := textW("2: " + br.Name); w > branchCardW-8 {
-				t.Errorf("%s/%s: kart başlığı taşıyor (%.0f)", name, br.Name, w)
-			}
-			if w := textW(br.Desc); w > branchCardW-8 {
-				t.Errorf("%s/%s: açıklama taşıyor (%.0f)", name, br.Name, w)
-			}
-			// Panel başlığı Menü düğmesine, değer satırı sütuna sığmalı.
-			if w := textW(br.Name + "  %100"); w > ScreenWidth-110-panelPad-col3X {
-				t.Errorf("%s/%s: panel başlığı taşıyor (%.0f)", name, br.Name, w)
-			}
-			if w := textW(statLine(k, branchStats(k, i))); w > colW {
-				t.Errorf("%s/%s: değer satırı taşıyor (%.0f)", name, br.Name, w)
-			}
-			s := branchStats(k, i)
-			if s.Cooldown < 0 || s.Damage < 0 || (k.Spec().Attack != attackNone && k.Spec().Attack != attackUnits && s.Cooldown == 0) {
-				t.Errorf("%s/%s: geçersiz değer %+v", name, br.Name, s)
-			}
-		}
-	}
+	})
 }
 
 func TestBranchCardsStayOnScreen(t *testing.T) {

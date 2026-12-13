@@ -146,9 +146,9 @@ func (g *Game) collectLoot(l *Loot) {
 		g.progress.Gems += l.Gems
 		g.effects = append(g.effects,
 			&Effect{Style: effectSprite, Sprite: fxGem, Pos: l.Pos.Add(geom.Vec{Y: -20})},
-			&Effect{Style: effectFloatText, Pos: l.Pos.Add(geom.Vec{Y: -40}), Text: fmt.Sprintf("+%d elmas", l.Gems), Life: floatTextTicks})
-		g.showMessage(fmt.Sprintf("Sandıktan %d elmas çıktı!", l.Gems))
-		g.persist("Elmas kaydedilemedi!")
+			&Effect{Style: effectFloatText, Pos: l.Pos.Add(geom.Vec{Y: -40}), Text: fmt.Sprintf(T("+%d elmas"), l.Gems), Life: floatTextTicks})
+		g.showMessage(fmt.Sprintf(T("Sandıktan %d elmas çıktı!"), l.Gems))
+		g.persist(T("Elmas kaydedilemedi!"))
 	}
 	g.play(sound.Coins)
 	if l.Kind.chest() {

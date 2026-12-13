@@ -52,10 +52,10 @@ func (g *Game) seedSelectButtons() []button {
 		{rect: next, label: ">", keys: []ebiten.Key{ebiten.KeyArrowRight},
 			enabled: true, action: func() { g.changeSeed(+1) }},
 		{rect: image.Rect(seedInfoX, y-menuBtnH-menuGap, seedInfoX+menuBtnW, y-menuGap),
-			label: "Oyna [Enter]", keys: []ebiten.Key{ebiten.KeyEnter},
+			label: T("Oyna [Enter]"), keys: []ebiten.Key{ebiten.KeyEnter},
 			enabled: true, action: func() { g.loadMap(seedMapIndex) }},
 		{rect: image.Rect(seedInfoX, y, seedInfoX+menuBtnW, y+menuBtnH),
-			label: "Geri", keys: []ebiten.Key{ebiten.KeyBackspace},
+			label: T("Geri"), keys: []ebiten.Key{ebiten.KeyBackspace},
 			enabled: true, action: func() { g.screen = screenMapSelect }},
 	}
 }
@@ -84,7 +84,7 @@ func (g *Game) seedPreview() *ebiten.Image {
 // drawSeedSelect, seed ekranının düğme dışındaki her şeyi.
 func (g *Game) drawSeedSelect(dst *ebiten.Image) {
 	vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
-	drawText(dst, "Seed Haritası", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
+	drawText(dst, T("Seed Haritası"), ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
 	drawText(dst, g.modeSummary(), 24, 52, textBody, colDim, text.AlignStart)
 
 	// Bütün içeriğin arkasında bir panel: arkadaki harita yazıları bozmasın.
@@ -103,33 +103,33 @@ func (g *Game) drawSeedSelect(dst *ebiten.Image) {
 	vector.StrokeRect(dst, seedLeft-1, seedTop-1, seedPreviewW+2, seedPreviewH+2, 2, colBorder, false)
 
 	vector.StrokeRect(dst, float32(label.Min.X)+1, float32(label.Min.Y)+1, float32(label.Dx())-2, float32(label.Dy())-2, 2, colBorder, false)
-	drawText(dst, fmt.Sprintf("Seed %d", g.sys.seedPick), float64(label.Min.X+label.Dx()/2),
+	drawText(dst, fmt.Sprintf(T("Seed %d"), g.sys.seedPick), float64(label.Min.X+label.Dx()/2),
 		float64(label.Min.Y+(label.Dy()-lineH)/2), textBody, colGold, text.AlignCenter)
 	hint := float64(label.Max.Y + 12)
 	cx := float64(label.Min.X + label.Dx()/2)
-	drawText(dst, "Sol/Sağ ok: önceki/sonraki seed", cx, hint, textBody, colDim, text.AlignCenter)
-	drawText(dst, "Aynı seed her zaman aynı haritayı verir.", cx, hint+lineH, textBody, colDim, text.AlignCenter)
+	drawText(dst, T("Sol/Sağ ok: önceki/sonraki seed"), cx, hint, textBody, colDim, text.AlignCenter)
+	drawText(dst, T("Aynı seed her zaman aynı haritayı verir."), cx, hint+lineH, textBody, colDim, text.AlignCenter)
 
 	x, y := float64(seedInfoX), float64(seedTop)
 	drawText(dst, m.Name, x, y, textBody, colGold, text.AlignStart)
 	drawText(dst, m.Difficulty(), x, y+30, textBody, difficultyColor(m), text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d dalga", m.Waves), x, y+54, textBody, colText, text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d altın", m.StartMoney), x, y+78, textBody, colText, text.AlignStart)
-	drawText(dst, fmt.Sprintf("Yol: %d karo", pathTiles(m.Corners())), x, y+102, textBody, colText, text.AlignStart)
+	drawText(dst, fmt.Sprintf(T("%d dalga"), m.Waves), x, y+54, textBody, colText, text.AlignStart)
+	drawText(dst, fmt.Sprintf(T("%d altın"), m.StartMoney), x, y+78, textBody, colText, text.AlignStart)
+	drawText(dst, fmt.Sprintf(T("Yol: %d karo"), pathTiles(m.Corners())), x, y+102, textBody, colText, text.AlignStart)
 	ne, nx := m.GateCounts()
 	gateClr := color.Color(colText)
 	if ne+nx > 2 {
 		gateClr = colWarn // birden fazla giriş/çıkış: savunması zor
 	}
-	drawText(dst, fmt.Sprintf("Giriş %d  Çıkış %d", ne, nx), x, y+126, textBody, gateClr, text.AlignStart)
+	drawText(dst, fmt.Sprintf(T("Giriş %d  Çıkış %d"), ne, nx), x, y+126, textBody, gateClr, text.AlignStart)
 	g.drawCardBoss(dst, m, false, x, y+150)
 	if best, ok := g.progress.Best[m.ID]; ok {
-		drawText(dst, fmt.Sprintf("Kazanıldı (en iyi %d can)", best), x, y+182, textBody, colGood, text.AlignStart)
+		drawText(dst, fmt.Sprintf(T("Kazanıldı (en iyi %d can)"), best), x, y+182, textBody, colGood, text.AlignStart)
 		drawStarRow(dst, float32(x), float32(y+182+lineH+16), 11, g.mapStars(m))
 	}
 }
 
 // difficultyColor, zorluk etiketinin rengi.
 func difficultyColor(m MapDef) color.Color {
-	return map[string]color.Color{"Kolay": colGood, "Orta": colGold, "Zor": colWarn, "Çok Zor": colElite}[m.Difficulty()]
+	return map[string]color.Color{T("Kolay"): colGood, T("Orta"): colGold, T("Zor"): colWarn, T("Çok Zor"): colElite}[m.Difficulty()]
 }

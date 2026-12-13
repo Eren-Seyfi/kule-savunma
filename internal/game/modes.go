@@ -81,7 +81,7 @@ func (g *Game) setDifficulty(d difficulty) {
 		return
 	}
 	g.progress.Difficulty = d.Spec().Key
-	g.persist("Zorluk kaydedilemedi!")
+	g.persist(T("Zorluk kaydedilemedi!"))
 }
 
 // --- Sonsuz mod -----------------------------------------------------------
@@ -123,9 +123,9 @@ func (g *Game) wavesCleared() int {
 // HUD'da yer dar: sonsuz modun yazısı da aynı genişlikte kalır.
 func (g *Game) waveLabel() string {
 	if g.endless {
-		return fmt.Sprintf("Sonsuz %d", g.wave)
+		return fmt.Sprintf(T("Sonsuz %d"), g.wave)
 	}
-	return fmt.Sprintf("Dalga %d/%d", g.wave, g.mapDef().Waves)
+	return fmt.Sprintf(T("Dalga %d/%d"), g.wave, g.mapDef().Waves)
 }
 
 // endEndless, sonsuz oyun bitince (can bitti) rekoru işler. Elmas sadece
@@ -141,24 +141,24 @@ func (g *Game) endEndless() {
 	if reached > g.endlessBest {
 		g.wonGems = g.diff.scaleGems(reached - g.endlessBest)
 		g.progress.Gems += g.wonGems
-		g.persist("İlerleme kaydedilemedi!")
+		g.persist(T("İlerleme kaydedilemedi!"))
 	}
 }
 
 // gameOverText, oyun bitti ekranının alt yazısı.
 func (g *Game) gameOverText() string {
 	if !g.endless {
-		return fmt.Sprintf("%d. dalgaya kadar dayandın", g.wave)
+		return fmt.Sprintf(T("%d. dalgaya kadar dayandın"), g.wave)
 	}
-	s := fmt.Sprintf("Sonsuz: %d dalga atlatıldı", g.wavesCleared())
+	s := fmt.Sprintf(T("Sonsuz: %d dalga atlatıldı"), g.wavesCleared())
 	switch {
 	case g.wavesCleared() > g.endlessBest:
-		s += "  (yeni rekor!)"
+		s += T("  (yeni rekor!)")
 	default:
-		s += fmt.Sprintf("  (rekor %d)", g.endlessBest)
+		s += fmt.Sprintf(T("  (rekor %d)"), g.endlessBest)
 	}
 	if g.wonGems > 0 {
-		s += fmt.Sprintf("  +%d elmas", g.wonGems)
+		s += fmt.Sprintf(T("  +%d elmas"), g.wonGems)
 	}
 	return s
 }
@@ -198,9 +198,9 @@ func (g *Game) modeSelectButtons() []button {
 		})
 	}
 	for i, endless := range []bool{false, true} {
-		label := "Bölüm"
+		label := T("Bölüm")
 		if endless {
-			label = "Sonsuz"
+			label = T("Sonsuz")
 		}
 		bs = append(bs, button{
 			rect:    sidePickRect(true, i),
@@ -217,22 +217,22 @@ func (g *Game) modeSelectButtons() []button {
 func (g *Game) drawModeSelect(dst *ebiten.Image) {
 	for _, right := range []bool{false, true} {
 		cx := float64(sidePickX(right) + sidePickW/2)
-		title := "Zorluk"
+		title := T("Zorluk")
 		if right {
-			title = "Mod"
+			title = T("Mod")
 		}
 		drawText(dst, title, cx, cardsTop, textBody, colGold, text.AlignCenter)
 	}
 	d := g.chosenDifficulty().Spec()
 	g.drawSideDesc(dst, false, 3, d.Desc, d.Color)
 	if d.MaxStars < maxStars {
-		g.drawSideDesc(dst, false, 4, fmt.Sprintf("En çok %d yıldız", d.MaxStars), colDim)
+		g.drawSideDesc(dst, false, 4, fmt.Sprintf(T("En çok %d yıldız"), d.MaxStars), colDim)
 	}
 	if g.sys.endless {
-		g.drawSideDesc(dst, true, 2, "Dalgalar bitmez", colText)
-		g.drawSideDesc(dst, true, 3, "Rekor kırınca elmas", colGem)
+		g.drawSideDesc(dst, true, 2, T("Dalgalar bitmez"), colText)
+		g.drawSideDesc(dst, true, 3, T("Rekor kırınca elmas"), colGem)
 	} else {
-		g.drawSideDesc(dst, true, 2, "Son dalgaya kadar", colText)
+		g.drawSideDesc(dst, true, 2, T("Son dalgaya kadar"), colText)
 	}
 }
 
@@ -272,9 +272,9 @@ func wrapText(s string, w float64) []string {
 // modeSummary, seed ekranında seçili zorluk ve mod: seed ekranının kendi
 // seçicisi yok, harita seçme ekranındakini kullanır.
 func (g *Game) modeSummary() string {
-	s := g.chosenDifficulty().Spec().Name + " zorluk, "
+	s := g.chosenDifficulty().Spec().Name + T(" zorluk, ")
 	if g.sys.endless {
-		return s + "sonsuz mod"
+		return s + T("sonsuz mod")
 	}
-	return s + "bölüm modu"
+	return s + T("bölüm modu")
 }

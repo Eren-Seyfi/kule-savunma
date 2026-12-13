@@ -145,22 +145,24 @@ func TestMercIsBoughtPlacedAndFights(t *testing.T) {
 }
 
 func TestReinforceButtonFitsColumn(t *testing.T) {
-	g := playing()
-	r := reinforceButtonRect()
-	if r.Overlaps(itemShopButtonRect()) || r.Max.X > col2X-panelPad || r.Max.Y > ScreenHeight {
-		t.Fatalf("takviye düğmesi %v sütuna sığmalı, mağazayla çakışmamalı", r)
-	}
-	for _, label := range []string{"Takviye [T]", "Takviye 20 sn"} {
-		if w, _ := text.Measure(label, uiFace, 0); w*textBody > float64(r.Dx()-8) {
-			t.Errorf("%q taşıyor: %.0f > %d", label, w*textBody, r.Dx()-8)
+	inLanguages(t, func(t *testing.T) {
+		g := playing()
+		r := reinforceButtonRect()
+		if r.Overlaps(itemShopButtonRect()) || r.Max.X > col2X-panelPad || r.Max.Y > ScreenHeight {
+			t.Fatalf("takviye düğmesi %v sütuna sığmalı, mağazayla çakışmamalı", r)
 		}
-	}
-	g.reinforceIn = 1
-	if g.reinforceButton().enabled {
-		t.Fatal("beklerken düğme kapalı olmalı")
-	}
-	g.testMode = true
-	if !g.reinforceButton().enabled {
-		t.Fatal("test modunda takviye beklemesiz olmalı")
-	}
+		for _, label := range []string{"Takviye [T]", "Takviye 20 sn"} {
+			if w, _ := text.Measure(label, uiFace, 0); w*textBody > float64(r.Dx()-8) {
+				t.Errorf("%q taşıyor: %.0f > %d", label, w*textBody, r.Dx()-8)
+			}
+		}
+		g.reinforceIn = 1
+		if g.reinforceButton().enabled {
+			t.Fatal("beklerken düğme kapalı olmalı")
+		}
+		g.testMode = true
+		if !g.reinforceButton().enabled {
+			t.Fatal("test modunda takviye beklemesiz olmalı")
+		}
+	})
 }

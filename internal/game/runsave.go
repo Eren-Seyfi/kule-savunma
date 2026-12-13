@@ -1,8 +1,8 @@
 package game
 
 import (
+	"fmt"
 	"math/rand/v2"
-	"strconv"
 
 	"github.com/Eren-Seyfi/kule-savunma/internal/geom"
 	"github.com/Eren-Seyfi/kule-savunma/internal/save"
@@ -23,7 +23,7 @@ func (g *Game) checkpoint() {
 	if !g.waveActive {
 		g.progress.Run = g.snapshot()
 	}
-	g.persist("Oyun kaydedilemedi!")
+	g.persist(T("Oyun kaydedilemedi!"))
 }
 
 // running, bir oyun sürüyor mu? Oynanırken, duraklatılmışken ve
@@ -148,8 +148,8 @@ func (g *Game) resumeRun() bool {
 	i, def, ok := g.runMap(r)
 	if !ok {
 		g.progress.Run = nil
-		g.persist("İlerleme kaydedilemedi!")
-		g.showMessage("Kayıtlı oyunun haritası bulunamadı")
+		g.persist(T("İlerleme kaydedilemedi!"))
+		g.showMessage(T("Kayıtlı oyunun haritası bulunamadı"))
 		return false
 	}
 	if i == seedMapIndex {
@@ -201,6 +201,6 @@ func (g *Game) resumeRun() bool {
 			g.retired = append(g.retired, t)
 		}
 	}
-	g.showMessage("Kaldığın yerden: dalga " + strconv.Itoa(g.wave+1) + " seni bekliyor")
+	g.showMessage(fmt.Sprintf(T("Kaldığın yerden: dalga %d seni bekliyor"), g.wave+1))
 	return true
 }

@@ -907,12 +907,14 @@ func TestChapterPathsMatchDescriptions(t *testing.T) {
 
 // Açıklama kartın genişliğine sığmalı.
 func TestMapDescriptionsFitCard(t *testing.T) {
-	for _, m := range maps {
-		w, _ := text.Measure(m.Desc, uiFace, 0)
-		if w*textBody > cardW-24 {
-			t.Errorf("%s: açıklama karta sığmıyor (%v px)", m.Name, w*textBody)
+	inLanguages(t, func(t *testing.T) {
+		for _, m := range maps {
+			w, _ := text.Measure(m.Desc, uiFace, 0)
+			if w*textBody > cardW-24 {
+				t.Errorf("%s: açıklama karta sığmıyor (%v px)", m.Name, w*textBody)
+			}
 		}
-	}
+	})
 }
 
 func TestMapScalesEnemyHP(t *testing.T) {
@@ -1996,17 +1998,19 @@ func TestEveryFiringTowerHasASound(t *testing.T) {
 // Harita kartında bossun resmi ve adı sağ sütuna (kart kenarına 12 piksel
 // kalana dek) sığmalı.
 func TestChapterBossNamesFitMapCard(t *testing.T) {
-	const column = cardW - cardInfoX - 12
-	for _, m := range maps {
-		boss, ok := m.FinalBoss()
-		if !ok {
-			continue
+	inLanguages(t, func(t *testing.T) {
+		const column = cardW - cardInfoX - 12
+		for _, m := range maps {
+			boss, ok := m.FinalBoss()
+			if !ok {
+				continue
+			}
+			w, _ := text.Measure(boss.Spec().Name, uiFace, 0)
+			if got := 28 + 4 + w*textBody; got > column {
+				t.Errorf("%s kartta %.0f piksel, sütun %d", boss.Spec().Name, got, column)
+			}
 		}
-		w, _ := text.Measure(boss.Spec().Name, uiFace, 0)
-		if got := 28 + 4 + w*textBody; got > column {
-			t.Errorf("%s kartta %.0f piksel, sütun %d", boss.Spec().Name, got, column)
-		}
-	}
+	})
 }
 
 // Oyun hızı, bir karede atılan dünya adımı sayısını belirler.
@@ -2075,14 +2079,16 @@ func TestMessagesIgnoreGameSpeed(t *testing.T) {
 
 // Hız düğmeleri 2. sütunda kalmalı ve dalga düğmesiyle çakışmamalı.
 func TestSpeedButtonsFitColumn(t *testing.T) {
-	slower, label, faster := speedRects()
-	if slower.Min.X < col2X+waveBtnW || faster.Max.X > col3X-panelPad {
-		t.Errorf("hız düğmeleri sütun dışında: %v … %v", slower, faster)
-	}
-	w, _ := text.Measure(speedLabel(0.5), uiFace, 0)
-	if w*textBody > float64(label.Dx()) {
-		t.Errorf("hız yazısı %0.f piksel, alan %d", w*textBody, label.Dx())
-	}
+	inLanguages(t, func(t *testing.T) {
+		slower, label, faster := speedRects()
+		if slower.Min.X < col2X+waveBtnW || faster.Max.X > col3X-panelPad {
+			t.Errorf("hız düğmeleri sütun dışında: %v … %v", slower, faster)
+		}
+		w, _ := text.Measure(speedLabel(0.5), uiFace, 0)
+		if w*textBody > float64(label.Dx()) {
+			t.Errorf("hız yazısı %0.f piksel, alan %d", w*textBody, label.Dx())
+		}
+	})
 }
 
 // Haritaya girince geri sayım başlar; süre dolunca dalga kendiliğinden
@@ -2319,27 +2325,29 @@ func TestSeedMapsAreStableAndVaried(t *testing.T) {
 // Seed ekranı ekrana sığar, düğmeler üst üste binmez ve önizlemeye taşmaz;
 // büyük seed numaralı adlar bilgi sütununa sığar.
 func TestSeedSelectLayout(t *testing.T) {
-	g := New(nil)
-	g.screen = screenSeedSelect
-	g.sys.seedPick = 2
-	screen := image.Rect(0, 0, ScreenWidth, ScreenHeight)
-	preview := image.Rect(seedLeft, seedTop, seedLeft+seedPreviewW, seedTop+seedPreviewH)
-	bs := g.buttons()
-	for i, b := range bs {
-		if !b.rect.In(screen) || b.rect.Overlaps(preview) {
-			t.Errorf("%q yerinde değil: %v", b.label, b.rect)
-		}
-		for _, o := range bs[i+1:] {
-			if b.rect.Overlaps(o.rect) {
-				t.Errorf("%q ile %q üst üste", b.label, o.label)
+	inLanguages(t, func(t *testing.T) {
+		g := New(nil)
+		g.screen = screenSeedSelect
+		g.sys.seedPick = 2
+		screen := image.Rect(0, 0, ScreenWidth, ScreenHeight)
+		preview := image.Rect(seedLeft, seedTop, seedLeft+seedPreviewW, seedTop+seedPreviewH)
+		bs := g.buttons()
+		for i, b := range bs {
+			if !b.rect.In(screen) || b.rect.Overlaps(preview) {
+				t.Errorf("%q yerinde değil: %v", b.label, b.rect)
+			}
+			for _, o := range bs[i+1:] {
+				if b.rect.Overlaps(o.rect) {
+					t.Errorf("%q ile %q üst üste", b.label, o.label)
+				}
 			}
 		}
-	}
-	for _, s := range []string{seedMap(999_999).Name, "Kazanıldı (en iyi 20 can)", "Yol: 70 karo"} {
-		if w, _ := text.Measure(s, uiFace, 0); seedInfoX+w*textBody > ScreenWidth-panelPad {
-			t.Errorf("%q ekrandan taşıyor", s)
+		for _, s := range []string{seedMap(999_999).Name, "Kazanıldı (en iyi 20 can)", "Yol: 70 karo"} {
+			if w, _ := text.Measure(s, uiFace, 0); seedInfoX+w*textBody > ScreenWidth-panelPad {
+				t.Errorf("%q ekrandan taşıyor", s)
+			}
 		}
-	}
+	})
 }
 
 // Giriş/çıkış okları ve yazıları her haritada yolun üstünde, harita
@@ -2559,31 +2567,33 @@ func TestOldSaveGetsGemsForPastWins(t *testing.T) {
 // Ağaç ekranı sığar: düğümler üst üste binmez, yazılar düğüme sığar,
 // alttaki değer satırı ekranın içinde kalır.
 func TestTreeLayout(t *testing.T) {
-	g := New(nil)
-	g.openShop(screenMenu)
-	screen := image.Rect(0, 0, ScreenWidth, ScreenHeight)
-	bs := g.buttons()
-	for i, b := range bs {
-		if !b.rect.In(screen) {
-			t.Errorf("%q ekrandan taşıyor", b.label)
-		}
-		for _, o := range bs[i+1:] {
-			if b.rect.Overlaps(o.rect) {
-				t.Errorf("%q ile %q üst üste", b.label, o.label)
+	inLanguages(t, func(t *testing.T) {
+		g := New(nil)
+		g.openShop(screenMenu)
+		screen := image.Rect(0, 0, ScreenWidth, ScreenHeight)
+		bs := g.buttons()
+		for i, b := range bs {
+			if !b.rect.In(screen) {
+				t.Errorf("%q ekrandan taşıyor", b.label)
+			}
+			for _, o := range bs[i+1:] {
+				if b.rect.Overlaps(o.rect) {
+					t.Errorf("%q ile %q üst üste", b.label, o.label)
+				}
 			}
 		}
-	}
-	for k := range towerKindCount {
-		for lvl := range maxLevel {
-			if w, _ := text.Measure(nodeLabel(k, lvl), uiFace, 0); w*textBody > treeNodeW-8 {
-				t.Errorf("%q düğüme sığmıyor", nodeLabel(k, lvl))
-			}
-			info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, k.Spec().Levels[lvl]))
-			if w, _ := text.Measure(info, uiFace, 0); w*textBody > ScreenWidth-16 {
-				t.Errorf("%q ekrana sığmıyor", info)
+		for k := range towerKindCount {
+			for lvl := range maxLevel {
+				if w, _ := text.Measure(nodeLabel(k, lvl), uiFace, 0); w*textBody > treeNodeW-8 {
+					t.Errorf("%q düğüme sığmıyor", nodeLabel(k, lvl))
+				}
+				info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, k.Spec().Levels[lvl]))
+				if w, _ := text.Measure(info, uiFace, 0); w*textBody > ScreenWidth-16 {
+					t.Errorf("%q ekrana sığmıyor", info)
+				}
 			}
 		}
-	}
+	})
 }
 
 // Kule kimlikleri kayıtta kalıcıdır: boş ve tekrarlı olamaz; Okçu bedava.
@@ -2699,36 +2709,38 @@ func TestRepairUpgradeAndSellWithWear(t *testing.T) {
 
 // Seçili kule düğmelerinin yazıları her durumda düğmeye sığar.
 func TestSelectedTowerButtonsFit(t *testing.T) {
-	g := playing()
-	g.money = 0
-	for k := range towerKindCount {
-		for _, setup := range []func(*Tower){
-			func(t *Tower) {},
-			func(t *Tower) { t.StartConstruction() },
-			func(t *Tower) { // en pahalı hâli: bütün seviyeler, neredeyse yıkık
-				t.Level, t.Invested, t.life = maxLevel-1, 0, 0.01
-				for _, l := range t.Kind.Spec().Levels {
-					t.Invested += l.Cost
-				}
-			},
-			func(t *Tower) { t.Upgrade() },
-		} {
-			tw := NewTower(k, 1, 0)
-			setup(tw)
-			g.selected = tw
-			for _, b := range g.hudButtons() {
-				for _, s := range []string{b.label, b.sub} {
-					if w, _ := text.Measure(s, uiFace, 0); b.content == nil && w*textBody > float64(b.rect.Dx()-8) {
-						t.Errorf("%s: %q düğmeye sığmıyor (%v px > %d)", k.Spec().Name, s, w*textBody, b.rect.Dx()-8)
+	inLanguages(t, func(t *testing.T) {
+		g := playing()
+		g.money = 0
+		for k := range towerKindCount {
+			for _, setup := range []func(*Tower){
+				func(t *Tower) {},
+				func(t *Tower) { t.StartConstruction() },
+				func(t *Tower) { // en pahalı hâli: bütün seviyeler, neredeyse yıkık
+					t.Level, t.Invested, t.life = maxLevel-1, 0, 0.01
+					for _, l := range t.Kind.Spec().Levels {
+						t.Invested += l.Cost
+					}
+				},
+				func(t *Tower) { t.Upgrade() },
+			} {
+				tw := NewTower(k, 1, 0)
+				setup(tw)
+				g.selected = tw
+				for _, b := range g.hudButtons() {
+					for _, s := range []string{b.label, b.sub} {
+						if w, _ := text.Measure(s, uiFace, 0); b.content == nil && w*textBody > float64(b.rect.Dx()-8) {
+							t.Errorf("%s: %q düğmeye sığmıyor (%v px > %d)", k.Spec().Name, s, w*textBody, b.rect.Dx()-8)
+						}
 					}
 				}
 			}
 		}
-	}
-	up, rep, sell := selectedTowerRects()
-	if up.Overlaps(rep) || rep.Overlaps(sell) || sell.Max.X > col3X+colW {
-		t.Fatal("düğmeler üst üste ya da sütundan taşıyor")
-	}
+		up, rep, sell := selectedTowerRects()
+		if up.Overlaps(rep) || rep.Overlaps(sell) || sell.Max.X > col3X+colW {
+			t.Fatal("düğmeler üst üste ya da sütundan taşıyor")
+		}
+	})
 }
 
 // Kollu haritalar: her rota kurallara uyar ve yeterince uzundur, ana yol
@@ -2956,15 +2968,17 @@ func TestSpriteEffectsExpire(t *testing.T) {
 // Yardım kutusu (en uzun menü) ekrana sığmalı ve her satırı kutunun
 // içinde kalmalı.
 func TestHelpMenuFits(t *testing.T) {
-	n := len(menuButtons(len(helpLines), []menuItem{{label: "Geri"}}))
-	top, h := menuTop(n, len(helpLines)), menuHeight(n, len(helpLines))
-	if top < 0 || top+h > ScreenHeight {
-		t.Errorf("yardım kutusu ekrandan taşıyor: y %d..%d", top, top+h)
-	}
-	for _, l := range helpLines {
-		w, _ := text.Measure(l, uiFace, 0)
-		if int(w*textBody)+6*panelPad > 720 {
-			t.Errorf("satır kutuya sığmıyor: %q", l)
+	inLanguages(t, func(t *testing.T) {
+		n := len(menuButtons(len(helpLines), []menuItem{{label: "Geri"}}))
+		top, h := menuTop(n, len(helpLines)), menuHeight(n, len(helpLines))
+		if top < 0 || top+h > ScreenHeight {
+			t.Errorf("yardım kutusu ekrandan taşıyor: y %d..%d", top, top+h)
 		}
-	}
+		for _, l := range helpLines {
+			w, _ := text.Measure(l, uiFace, 0)
+			if int(w*textBody)+6*panelPad > 720 {
+				t.Errorf("satır kutuya sığmıyor: %q", l)
+			}
+		}
+	})
 }

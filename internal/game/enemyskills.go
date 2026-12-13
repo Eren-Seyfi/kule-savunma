@@ -110,7 +110,7 @@ func (g *Game) updateRocks() {
 		}
 		if r.tower.Batter(siegeDamage) {
 			g.removeTower(r.tower)
-			g.showMessage(r.tower.Kind.Spec().Name + " yıkıldı!")
+			g.showMessage(r.tower.Kind.Spec().Name + T(" yıkıldı!"))
 			g.shake(0.15)
 		}
 	}

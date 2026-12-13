@@ -66,9 +66,9 @@ func haltButtonRect() image.Rectangle {
 }
 
 func (g *Game) haltButton() button {
-	label := "Durdur [P]"
+	label := T("Durdur [P]")
 	if g.halted {
-		label = "Devam [P]"
+		label = T("Devam [P]")
 	}
 	return button{
 		rect: haltButtonRect(), label: label, keys: []ebiten.Key{ebiten.KeyP},
@@ -81,11 +81,11 @@ func (g *Game) waveButtonLabel() string {
 	if g.countdown > 0 && !g.waveActive && g.autoWaves() {
 		secs := (g.countdown + TPS - 1) / TPS
 		if b := g.earlyBonus(); b > 0 {
-			return fmt.Sprintf("Başlat +%d altın (%d sn)", b, secs)
+			return fmt.Sprintf(T("Başlat +%d altın (%d sn)"), b, secs)
 		}
-		return fmt.Sprintf("Başlat [Boşluk] - %d sn", secs)
+		return fmt.Sprintf(T("Başlat [Boşluk] - %d sn"), secs)
 	}
-	return "Dalgayı Başlat [Boşluk]"
+	return T("Dalgayı Başlat [Boşluk]")
 }
 
 // drawHalted, durdurulmuş oyunun üstüne yarı saydam bir perde ve yazı.
@@ -94,6 +94,6 @@ func (g *Game) drawHalted(dst *ebiten.Image) {
 		return
 	}
 	vector.FillRect(dst, 0, 0, ScreenWidth, hudTop, color.NRGBA{0, 0, 0, 90}, false)
-	drawText(dst, "DURDURULDU", ScreenWidth/2, hudTop/2-60, textTitle, colGold, text.AlignCenter)
-	drawText(dst, "Devam etmek için P", ScreenWidth/2, hudTop/2+10, textBody, colText, text.AlignCenter)
+	drawText(dst, T("DURDURULDU"), ScreenWidth/2, hudTop/2-60, textTitle, colGold, text.AlignCenter)
+	drawText(dst, T("Devam etmek için P"), ScreenWidth/2, hudTop/2+10, textBody, colText, text.AlignCenter)
 }

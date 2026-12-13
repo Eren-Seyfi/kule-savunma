@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"path/filepath"
 	"strings"
@@ -244,31 +245,33 @@ func TestSeedRunResumes(t *testing.T) {
 
 // Devam Et eklenince ana menü yine ekrana sığar.
 func TestMainMenuWithResumeFits(t *testing.T) {
-	g := New(nil)
-	g.progress.Run = &save.Run{MapID: maps[0].ID, Wave: 99}
-	g.screen = screenMenu
-	bs := g.buttons()
-	if !strings.HasPrefix(bs[0].label, "Devam Et") {
-		t.Fatal("Devam Et menünün başında olmalı")
-	}
-	top := menuTop(len(bs), 0)
-	if top < 0 || top+menuHeight(len(bs), 0) > ScreenHeight {
-		t.Errorf("menü ekrandan taşıyor: %d..%d", top, top+menuHeight(len(bs), 0))
-	}
-	for _, b := range bs {
-		if w := textW(b.label); w > menuBtnW-16 {
-			t.Errorf("%q düğmeye sığmıyor", b.label)
+	inLanguages(t, func(t *testing.T) {
+		g := New(nil)
+		g.progress.Run = &save.Run{MapID: maps[0].ID, Wave: 99}
+		g.screen = screenMenu
+		bs := g.buttons()
+		if bs[0].label != fmt.Sprintf(T("Devam Et (Dalga %d)"), 100) {
+			t.Fatal("Devam Et menünün başında olmalı")
 		}
-	}
-	g.screen = screenPaused
-	for _, b := range g.buttons() {
-		if w := textW(b.label); w > menuBtnW-16 {
-			t.Errorf("%q düğmeye sığmıyor", b.label)
+		top := menuTop(len(bs), 0)
+		if top < 0 || top+menuHeight(len(bs), 0) > ScreenHeight {
+			t.Errorf("menü ekrandan taşıyor: %d..%d", top, top+menuHeight(len(bs), 0))
 		}
-	}
-	// En uzun duraklatma alt yazısı (dalga sürerken) ekrana sığar.
-	sub := "Karanlık Zindan - Sonsuz mod, dalga 999  (Kabus)  Kayıt: dalga başından"
-	if w := textW(sub) + 4*panelPad; w > ScreenWidth {
-		t.Errorf("duraklatma alt yazısı taşıyor (%.0f)", w)
-	}
+		for _, b := range bs {
+			if w := textW(b.label); w > menuBtnW-16 {
+				t.Errorf("%q düğmeye sığmıyor", b.label)
+			}
+		}
+		g.screen = screenPaused
+		for _, b := range g.buttons() {
+			if w := textW(b.label); w > menuBtnW-16 {
+				t.Errorf("%q düğmeye sığmıyor", b.label)
+			}
+		}
+		// En uzun duraklatma alt yazısı (dalga sürerken) ekrana sığar.
+		sub := "Karanlık Zindan - Sonsuz mod, dalga 999  (Kabus)  Kayıt: dalga başından"
+		if w := textW(sub) + 4*panelPad; w > ScreenWidth {
+			t.Errorf("duraklatma alt yazısı taşıyor (%.0f)", w)
+		}
+	})
 }

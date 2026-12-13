@@ -591,7 +591,7 @@ func (g *Game) drawBossBar(dst *ebiten.Image) {
 	ty := float64(by) + 6
 	name := spec.Name
 	if s := e.Shield(); s > 0 {
-		name += fmt.Sprintf("  [kalkan %d]", s)
+		name += fmt.Sprintf(T("  [kalkan %d]"), s)
 	}
 	drawText(dst, name, float64(x), ty, textBody, colWarn, text.AlignStart)
 	drawText(dst, fmt.Sprintf("%.0f", math.Ceil(e.HP)), float64(x+bossBarW), ty, textBody, colText, text.AlignEnd)

@@ -102,10 +102,10 @@ func (g *Game) drawGateLabels(dst *ebiten.Image) {
 	entries, exits := pathGates(g.level)
 	pulse := float32(0.75 + 0.25*math.Sin(float64(ebiten.Tick())*2*math.Pi/TPS))
 	for _, gt := range entries {
-		drawGateLabel(dst, gt.pos.Add(gt.dir.Scale(TileSize)), "GİRİŞ", colEntry, pulse)
+		drawGateLabel(dst, gt.pos.Add(gt.dir.Scale(TileSize)), T("GİRİŞ"), colEntry, pulse)
 	}
 	for _, gt := range exits {
-		drawGateLabel(dst, gt.pos.Sub(gt.dir.Scale(TileSize)), "ÇIKIŞ", colExit, pulse)
+		drawGateLabel(dst, gt.pos.Sub(gt.dir.Scale(TileSize)), T("ÇIKIŞ"), colExit, pulse)
 	}
 	g.drawWavePreview(dst, pulse)
 }

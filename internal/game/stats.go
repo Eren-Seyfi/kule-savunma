@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"image/color"
 	"slices"
-	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -41,11 +40,11 @@ func fmtAmount(v float64) string {
 	case v < 1000:
 		return fmt.Sprintf("%.0f", v)
 	case v < 1e6:
-		s = fmt.Sprintf("%.1f bin", v/1e3)
+		s = fmt.Sprintf(T("%.1f bin"), v/1e3)
 	default:
-		s = fmt.Sprintf("%.1f milyon", v/1e6)
+		s = fmt.Sprintf(T("%.1f milyon"), v/1e6)
 	}
-	return strings.Replace(s, ".", ",", 1)
+	return decimal(s)
 }
 
 // towerTitle, tabloda kulenin adı: dalı seçildiyse dalın adı, değilse
@@ -125,15 +124,15 @@ func (g *Game) drawTowerStats(dst *ebiten.Image, top int) {
 		drawText(dst, k, float64(x+statsKillsX), y, textBody, clr, text.AlignEnd)
 		y += statsRowH
 	}
-	row("En iyi kuleler", "Hasar", "Öldürme", colGold)
+	row(T("En iyi kuleler"), T("Hasar"), T("Öldürme"), colGold)
 	for _, e := range shown {
 		name, clr := towerTitle(e.tower), color.Color(colText)
 		if e.gone {
-			name, clr = name+" (yok)", colDim
+			name, clr = name+T(" (yok)"), colDim
 		}
 		row(name, fmtAmount(e.tower.Dealt), fmt.Sprint(e.tower.Kills), clr)
 	}
-	row(fmt.Sprintf("Toplam (%d kule)", len(es)), fmtAmount(dealt), fmt.Sprint(kills), colGood)
+	row(fmt.Sprintf(T("Toplam (%d kule)"), len(es)), fmtAmount(dealt), fmt.Sprint(kills), colGood)
 }
 
 // statsTableTop, n düğmeli menü kutusunun hemen altı: tablo oraya çizilir.
@@ -149,7 +148,7 @@ func (g *Game) drawSelectedStats(dst *ebiten.Image) {
 	if t == nil || g.branchPick || g.screen != screenPlaying || (t.Kind.Spec().Attack == attackNone && t.Dealt == 0) {
 		return
 	}
-	s := fmt.Sprintf("%s hasar  %d öldürme", fmtAmount(t.Dealt), t.Kills)
+	s := fmt.Sprintf(T("%s hasar  %d öldürme"), fmtAmount(t.Dealt), t.Kills)
 	w, _ := text.Measure(s, uiFace, 0)
 	w *= textBody
 	const pad = 5

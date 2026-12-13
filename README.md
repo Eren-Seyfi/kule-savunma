@@ -22,6 +22,7 @@
 - **Zorluk:** harita seçme ekranının solundan Kolay, Normal ya da Kabus seçilir; seçim kaydedilir ve seed haritalarında da geçerlidir. Kolay'da düşman canı %25 azdır ama elmas yarıya iner ve en çok 2 yıldız alınır. Kabus'ta düşmanların canı %50, hızı %10 fazladır; elmas %50 fazla gelir.
 - **Sonsuz mod:** harita seçme ekranının sağından **Sonsuz** seçilirse haritanın son dalgasından sonra da dalgalar gelir. Son dalgadan sonra düşman canı her dalgada %8 artar, bölüm sonu bossu da her turda döner. Can bitince atlatılan dalga sayısı haritanın sonsuz rekoru olarak kaydedilir; rekoru aşan her dalga için 1 elmas (zorluğa göre çarpılır) verilir. Rekorlar, Sonsuz seçiliyken harita kartlarında görünür.
 - **Kule istatistikleri:** her kule bu oyunda verdiği hasarı ve öldürdüğü düşman sayısını tutar. Seçili kulenin üstünde görünür; duraklatma, zafer ve oyun bitti ekranlarında en çok hasar veren beş kulenin tablosu ve toplam çıkar (satılan ve yıkılan kuleler "(yok)" diye listede kalır). Zehrin hasarı zehri bırakan kuleye, kışla askerlerinin vuruşu kışlaya yazılır; kalkanın yuttuğu ve ölümden sonra artan hasar sayılmaz.
+- **İngilizce:** **Ayarlar**'daki **Dil** satırından (ya da ayarlar açıkken **L** ile) Türkçe ve İngilizce arasında geçilir; seçim kaydedilir ve oyun ortasında da değiştirilebilir. Menüler, mesajlar, kule, düşman, harita, başarım ve eşya adları, yardım ekranı ve pencere başlığı çevrilir; sayılarda ondalık ayırıcı da dile uyar (2,5 / 2.5). Oyun ilk açılışta Türkçedir. *The game can be switched to English under Settings → Language (or press L in settings).*
 - **Oyun ortasında kaydetme:** oyun her dalga başlarken ve bitince, dalga arasında duraklatma menüsünden **Kaydet ve Menüye Dön** ya da **Kaydet ve Çık** seçilince, bir de pencere kapatılınca kendiliğinden kaydedilir. Ana menünün başında **Devam Et (Dalga N) [D]** belirir; kuleler (seviyesi, dalı, hedeflemesi, canı, süren inşaatı ve istatistikleri), altın, can, kahramanın seviyesi ve yeri, zorluk ve sonsuz mod olduğu gibi geri gelir. Dalga ortasında çıkılırsa o dalga başlamadan önceki hâline dönülür (duraklatma menüsü bunu yazar). Yerde toplanmamış ganimet toplanmış sayılır. Kayıt oyun bitince ya da kazanılınca silinir; başka bir haritada yeni oyun başlatmak da eski kaydın yerini alır. Test modunda ve test haritasında kayıt alınmaz.
 - **Başarımlar:** ana menüdeki **Başarımlar [B]** ekranında 15 başarım var; her biri bir kez açılır ve elmas verir (toplam 215). Açılınca sağ üstte bir bildirim çıkar. Kimi bir oyunda olur (Kusursuz, Sadece Okçu, Kâbus Avcısı, Kale...), kimi bütün oyunlar boyunca birikir (Bin Düşman, Boss Avcısı, Fatih, Yıldız Koleksiyoncusu); birikenlerin ilerlemesi ekranda görünür. Başarımlar eklenmeden önce kazanılmış haritalar da sayılır. Test modunda başarım açılmaz.
 - **Kule canı:** kuleler dalga sürerken yıpranır (yaklaşık 6 dalga dayanır) ve canı bitince yıkılır. Seçili kuleyi **Onar** ile altın karşılığı onarabilir ya da yükselterek yenileyebilirsin. Yıpranmış kule satılınca daha az altın getirir.
@@ -176,6 +177,14 @@ internal/
 .github/workflows/   GitHub Actions: test, derleme ve sürüm
 Makefile             Yerel derleme komutları
 ```
+
+### Yeni yazı eklerken
+
+Oyunun yazıları Türkçe yazılır, İngilizceleri [`internal/game/lang_en.go`](internal/game/lang_en.go) sözlüğünde Türkçe asıllarına göre durur:
+
+- Çizilirken üretilen yazıyı `T(...)` ile sar: `T("Oyna")`, `fmt.Sprintf(T("Dalga %d"), n)`.
+- Tablolardaki adlar ve açıklamalar (kule, düşman, harita, başarım...) kendiliğinden çevrilir; `ID` ve `Key` alanları kimliktir, çevrilmez.
+- Sözlüğe karşılığını ekle. `make test` İngilizcesi olmayan, yer tutucuları uymayan ya da artık kullanılmayan yazıyı bildirir. Yazıların kutulara sığdığını denetleyen testler iki dilde de çalışır.
 
 ## Sürekli entegrasyon ve sürüm yayınlama
 

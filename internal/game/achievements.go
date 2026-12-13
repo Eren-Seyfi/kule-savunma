@@ -196,9 +196,9 @@ func (g *Game) drawAchievementToast(dst *ebiten.Image) {
 	vector.StrokeRect(dst, x+1, y+1, achToastW-2, achToastH-2, 3, colStar, false)
 	drawStar(dst, x+30, y+achToastH/2, 16, true)
 	tx := float64(x + 58)
-	drawText(dst, "Başarım: "+a.Name, tx, float64(y+10), textBody, colStar, text.AlignStart)
+	drawText(dst, T("Başarım: ")+a.Name, tx, float64(y+10), textBody, colStar, text.AlignStart)
 	drawGem(dst, float32(tx)+7, y+10+lineH+4+lineH/2, 8)
-	drawText(dst, fmt.Sprintf("+%d elmas", a.Gems), tx+20, float64(y+10+lineH+4), textBody, colGem, text.AlignStart)
+	drawText(dst, fmt.Sprintf(T("+%d elmas"), a.Gems), tx+20, float64(y+10+lineH+4), textBody, colGem, text.AlignStart)
 }
 
 // --- Başarımlar ekranı ------------------------------------------------------
@@ -223,21 +223,21 @@ func (g *Game) achievementButtons() []button {
 	rows := (len(achievements) + 1) / 2
 	y := achTop + rows*(achCardH+achCardGap) + 6
 	return buttonRow(y, []menuItem{
-		{"Geri", []ebiten.Key{ebiten.KeyEnter, ebiten.KeyBackspace}, func() { g.screen = screenMenu }},
+		{T("Geri"), []ebiten.Key{ebiten.KeyEnter, ebiten.KeyBackspace}, func() { g.screen = screenMenu }},
 	})
 }
 
 // drawAchievements, başarımlar ekranı: başlık, açılan sayısı ve kartlar.
 func (g *Game) drawAchievements(dst *ebiten.Image) {
 	vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
-	drawText(dst, "Başarımlar", ScreenWidth/2, 30, textTitle, colGold, text.AlignCenter)
+	drawText(dst, T("Başarımlar"), ScreenWidth/2, 30, textTitle, colGold, text.AlignCenter)
 	got := 0
 	for _, a := range achievements {
 		if g.progress.HasAchievement(a.ID) {
 			got++
 		}
 	}
-	drawText(dst, fmt.Sprintf("%d / %d açıldı", got, len(achievements)), 24, 52, textBody, colStar, text.AlignStart)
+	drawText(dst, fmt.Sprintf(T("%d / %d açıldı"), got, len(achievements)), 24, 52, textBody, colStar, text.AlignStart)
 	g.drawGemCount(dst, ScreenWidth-24, 52, text.AlignEnd)
 
 	for i, a := range achievements {

@@ -265,7 +265,8 @@ func (g *Game) UseProgress(p save.Progress, persist func(save.Progress) error) {
 		persist(p) // dönüştürülmüş kaydı hemen yaz; yazılamazsa bir dahaki açılışta yeniden dönüştürülür
 	}
 	g.progress, g.saveProgress = p, persist
-	g.applyVolumes() // kayıttaki ses ayarları
+	g.applyVolumes()  // kayıttaki ses ayarları
+	g.applyLanguage() // kayıttaki dil
 }
 
 // cleared, i. harita en az bir kez kazanıldı mı?
@@ -363,7 +364,7 @@ func (g *Game) step() {
 	g.updateUnits()
 	g.updateHero()
 	if g.achTick++; g.achTick%achCheckEvery == 0 && g.checkAchievements() {
-		g.persist("Başarım kaydedilemedi!")
+		g.persist(T("Başarım kaydedilemedi!"))
 	}
 	g.updateLoot()
 	if g.reinforceIn > 0 {
@@ -396,8 +397,8 @@ func (g *Game) step() {
 		g.endEndless()
 		g.checkAchievements()
 		if g.countsProgress() {
-			g.progress.Run = nil                 // biten oyun sürdürülemez
-			g.persist("İlerleme kaydedilemedi!") // öldürme sayaçları
+			g.progress.Run = nil                    // biten oyun sürdürülemez
+			g.persist(T("İlerleme kaydedilemedi!")) // öldürme sayaçları
 		}
 	}
 }
@@ -464,18 +465,18 @@ func (g *Game) tryBuild(kind TowerKind, tx, ty int) bool {
 		return false
 	}
 	if !g.canUseTower(kind) {
-		g.showMessage("Bu kule kilitli: gelişim ağacından aç")
+		g.showMessage(T("Bu kule kilitli: gelişim ağacından aç"))
 		return false
 	}
 	if kind.Spec().Attack == attackUnits {
 		if _, ok := g.rallyPoint(tx, ty); !ok {
-			g.showMessage("Kışla yola en çok 2 karo uzakta kurulabilir")
+			g.showMessage(T("Kışla yola en çok 2 karo uzakta kurulabilir"))
 			return false
 		}
 	}
 	cost := kind.BuildCost()
 	if !g.canAfford(cost) {
-		g.showMessage("Yetersiz altın!")
+		g.showMessage(T("Yetersiz altın!"))
 		return false
 	}
 	g.spend(cost)
@@ -541,11 +542,11 @@ func (g *Game) upgradeSelected() {
 		return
 	}
 	if !g.canUseLevel(t.Kind, t.Level+1) {
-		g.showMessage("Bu seviye kilitli: gelişim ağacından aç")
+		g.showMessage(T("Bu seviye kilitli: gelişim ağacından aç"))
 		return
 	}
 	if !g.canAfford(t.UpgradeCost()) {
-		g.showMessage("Yetersiz altın!")
+		g.showMessage(T("Yetersiz altın!"))
 		return
 	}
 	if t.needsBranch() { // III. seviye: önce dal seçilir (bkz. branchButtons)
@@ -566,7 +567,7 @@ func (g *Game) upgradeSelectedBranch(b int) {
 		return
 	}
 	if !g.canAfford(t.UpgradeCost()) {
-		g.showMessage("Yetersiz altın!")
+		g.showMessage(T("Yetersiz altın!"))
 		return
 	}
 	g.spend(t.UpgradeCost())
@@ -591,7 +592,7 @@ func (g *Game) repairSelected() {
 		return
 	}
 	if !g.canAfford(t.RepairCost()) {
-		g.showMessage("Yetersiz altın!")
+		g.showMessage(T("Yetersiz altın!"))
 		return
 	}
 	g.spend(t.RepairCost())
@@ -609,7 +610,7 @@ func (g *Game) wearTowers() {
 	for _, t := range slices.Clone(g.towers) {
 		if t.wear(rate) {
 			g.removeTower(t)
-			g.showMessage(t.Kind.Spec().Name + " yıkıldı!")
+			g.showMessage(t.Kind.Spec().Name + T(" yıkıldı!"))
 			g.shake(0.15)
 		}
 	}
@@ -646,19 +647,19 @@ func (g *Game) startWave() {
 	if spec.Chapter {
 		g.play(sound.BossRoar)
 		g.shake(0.5)
-		msg = fmt.Sprintf("Bölüm sonu: %s geliyor!", spec.Name)
+		msg = fmt.Sprintf(T("Bölüm sonu: %s geliyor!"), spec.Name)
 	} else {
 		g.play(sound.WaveStart)
-		msg = fmt.Sprintf("Dalga %d: %d × %s", g.wave, g.waveSpec.Count, spec.Name)
+		msg = fmt.Sprintf(T("Dalga %d: %d × %s"), g.wave, g.waveSpec.Count, spec.Name)
 		if spec.Flying {
-			msg += " (uçan!)"
+			msg += T(" (uçan!)")
 		}
 	}
 	if w := g.weather(); w != weatherClear {
-		msg += "  Hava: " + w.Spec().Name
+		msg += T("  Hava: ") + w.Spec().Name
 	}
 	if early > 0 {
-		msg += fmt.Sprintf("  Erken: +%d altın", early)
+		msg += fmt.Sprintf(T("  Erken: +%d altın"), early)
 		g.play(sound.Coins)
 	}
 	g.showMessage(msg)
@@ -688,7 +689,7 @@ func (g *Game) updateWave() {
 	if len(g.enemies) == 0 {
 		g.waveActive = false
 		g.money += g.waveSpec.ClearBonus
-		msg := fmt.Sprintf("Dalga bitti! +%d altın", g.waveSpec.ClearBonus)
+		msg := fmt.Sprintf(T("Dalga bitti! +%d altın"), g.waveSpec.ClearBonus)
 		g.showMessage(msg)
 		if !g.wavesLeft() {
 			g.collectAllLoot() // yerde kalan ganimet kaybolmasın
@@ -724,12 +725,12 @@ func (g *Game) win() {
 	// Elmas her zaferde değiştiği için kayıt her zaferde yazılır.
 	if g.saveProgress != nil {
 		if err := g.saveProgress(g.progress); err != nil {
-			g.showMessage("İlerleme kaydedilemedi!")
+			g.showMessage(T("İlerleme kaydedilemedi!"))
 			return
 		}
 	}
 	if firstWin && g.hasNextMap() {
-		g.showMessage("Yeni harita açıldı: " + maps[g.mapIndex+1].Name)
+		g.showMessage(T("Yeni harita açıldı: ") + maps[g.mapIndex+1].Name)
 	}
 }
 

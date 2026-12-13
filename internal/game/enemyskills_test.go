@@ -158,27 +158,29 @@ func TestLeaperJumpsOverBlockingSoldier(t *testing.T) {
 
 // Yeni düşmanların adı ve etiketi HUD satırlarına sığar.
 func TestEnemyLinesFitHUD(t *testing.T) {
-	for k := range enemyKindCount {
-		s := k.Spec()
-		name := s.Name
-		if s.Tag != "" {
-			name += " (" + s.Tag + ")"
+	inLanguages(t, func(t *testing.T) {
+		for k := range enemyKindCount {
+			s := k.Spec()
+			name := s.Name
+			if s.Tag != "" {
+				name += " (" + s.Tag + ")"
+			}
+			// 2. sütunun satırı 3. sütuna kadar uzayabilir. Bölüm sonu bossu
+			// tek gelir; ötekiler en çok iki basamaklı sayılarla.
+			n := 99
+			if s.Chapter {
+				n = 1
+			}
+			if w := textW(fmt.Sprintf("Kalan %d / %d ", n, n) + name); w > col3X-col2X-panelPad {
+				t.Errorf("%s: dalga satırı taşıyor (%.0f)", s.Name, w)
+			}
+			stats := "Can 9999  Hız 9.9"
+			if s.Tag != "" {
+				stats += "  " + s.Tag
+			}
+			if w := textW(stats); w > ScreenWidth-col3X-panelPad {
+				t.Errorf("%s: test çubuğu satırı taşıyor (%.0f)", s.Name, w)
+			}
 		}
-		// 2. sütunun satırı 3. sütuna kadar uzayabilir. Bölüm sonu bossu
-		// tek gelir; ötekiler en çok iki basamaklı sayılarla.
-		n := 99
-		if s.Chapter {
-			n = 1
-		}
-		if w := textW(fmt.Sprintf("Kalan %d / %d ", n, n) + name); w > col3X-col2X-panelPad {
-			t.Errorf("%s: dalga satırı taşıyor (%.0f)", s.Name, w)
-		}
-		stats := "Can 9999  Hız 9.9"
-		if s.Tag != "" {
-			stats += "  " + s.Tag
-		}
-		if w := textW(stats); w > ScreenWidth-col3X-panelPad {
-			t.Errorf("%s: test çubuğu satırı taşıyor (%.0f)", s.Name, w)
-		}
-	}
+	})
 }

@@ -68,9 +68,9 @@ func (g *Game) drawWavePreview(dst *ebiten.Image, pulse float32) {
 	tag, tagClr := "", color.Color(colText)
 	switch {
 	case spec.Boss:
-		tag, tagClr = "BOSS", colWarn
+		tag, tagClr = T("BOSS"), colWarn
 	case spec.Flying:
-		tag, tagClr = "uçan", colAir
+		tag, tagClr = T("uçan"), colAir
 	}
 
 	entries, _ := pathGates(g.level)
@@ -121,7 +121,7 @@ func (g *Game) drawWavePreview(dst *ebiten.Image, pulse float32) {
 			if r.Max.Y+lineH+4 > hudTop {
 				below.Y = float64(r.Min.Y - lineH - 2)
 			}
-			drawText(dst, "Hava kulen yok!", below.X, below.Y, textBody, colWarn, text.AlignCenter)
+			drawText(dst, T("Hava kulen yok!"), below.X, below.Y, textBody, colWarn, text.AlignCenter)
 		}
 	}
 }

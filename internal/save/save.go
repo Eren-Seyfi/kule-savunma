@@ -126,6 +126,9 @@ type Settings struct {
 	ShowCPU bool `json:"showCPU"`
 	ShowRAM bool `json:"showRAM"`
 	ShowGPU bool `json:"showGPU"`
+
+	// Language: oyunun dili ("tr", "en"). Boşsa Türkçe.
+	Language string `json:"language,omitempty"`
 }
 
 // DefaultSettings, ilk açılıştaki ayarlar.

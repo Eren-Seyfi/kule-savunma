@@ -196,13 +196,13 @@ var maps = []MapDef{
 func (m MapDef) Difficulty() string {
 	switch {
 	case m.HPScale < 1.2:
-		return "Kolay"
+		return T("Kolay")
 	case m.HPScale < 1.4:
-		return "Orta"
+		return T("Orta")
 	case m.HPScale < 2:
-		return "Zor"
+		return T("Zor")
 	default:
-		return "Çok Zor"
+		return T("Çok Zor")
 	}
 }
 
@@ -271,7 +271,7 @@ func seedMap(seed uint64) MapDef {
 		Exits:      exits,
 		ID:         fmt.Sprintf("seed-%d", seed),
 		Name:       fmt.Sprintf("%s #%d", b.name, seed),
-		Desc:       fmt.Sprintf("Seed %d", seed),
+		Desc:       fmt.Sprintf(T("Seed %d"), seed),
 		Seed:       seed,
 		Theme:      b.theme,
 		Waves:      t.waves,

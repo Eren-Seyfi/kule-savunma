@@ -3,7 +3,6 @@ package game
 import (
 	"fmt"
 	"image"
-	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -45,7 +44,7 @@ func (g *Game) changeSpeed(delta int) {
 
 // speedLabel, hızın ekrandaki yazısı: "0,5×", "2×".
 func speedLabel(s float64) string {
-	return strings.Replace(fmt.Sprintf("%g×", s), ".", ",", 1)
+	return decimal(fmt.Sprintf("%g×", s))
 }
 
 // runSteps, bu karede hızın gerektirdiği kadar dünya adımı atar. Kesirli

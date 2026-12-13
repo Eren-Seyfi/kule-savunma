@@ -88,19 +88,21 @@ func TestFmtAmount(t *testing.T) {
 // Tablo en uzun menüde (duraklatma, 5 düğme) bile ekrana sığmalı; en uzun
 // kule adı da hasar sütununa değmemeli.
 func TestStatsTableFits(t *testing.T) {
-	g := playing()
-	g.screen = screenPaused
-	top := statsTableTop(len(g.buttons()))
-	if bottom := top + statsPad*2 + statsRowH*(statsRows+2); bottom > ScreenHeight {
-		t.Fatalf("tablo ekrandan taşıyor: %d > %d", bottom, ScreenHeight)
-	}
-	room := float64(statsDealtX - statsPad - 12)
-	for k := range towerKindCount {
-		for b := range branchCount {
-			name := k.Branch(b).Name + " (yok)"
-			if w := textW(name) + textW("999,9 milyon"); w > room {
-				t.Errorf("%q hasar sütununa değiyor (%.0f > %.0f)", name, w, room)
+	inLanguages(t, func(t *testing.T) {
+		g := playing()
+		g.screen = screenPaused
+		top := statsTableTop(len(g.buttons()))
+		if bottom := top + statsPad*2 + statsRowH*(statsRows+2); bottom > ScreenHeight {
+			t.Fatalf("tablo ekrandan taşıyor: %d > %d", bottom, ScreenHeight)
+		}
+		room := float64(statsDealtX - statsPad - 12)
+		for k := range towerKindCount {
+			for b := range branchCount {
+				name := k.Branch(b).Name + " (yok)"
+				if w := textW(name) + textW("999,9 milyon"); w > room {
+					t.Errorf("%q hasar sütununa değiyor (%.0f > %.0f)", name, w, room)
+				}
 			}
 		}
-	}
+	})
 }

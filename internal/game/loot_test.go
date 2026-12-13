@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"image"
 	"testing"
 
@@ -241,33 +242,35 @@ func TestItemShopFreezePotionHorn(t *testing.T) {
 // Mağaza penceresi haritanın içinde kalır, yazıları satırlarına sığar ve
 // açıkken düğmeler üst üste binmez.
 func TestItemShopFits(t *testing.T) {
-	r := itemShopRect()
-	if !r.In(image.Rect(0, 0, ScreenWidth, hudTop)) {
-		t.Fatalf("mağaza penceresi haritadan taşıyor: %v", r)
-	}
-	for k := range itemKindCount {
-		row := itemRowRect(k)
-		w, _ := text.Measure(itemSpecs[k].Desc, uiFace, 0)
-		if got := 58 + w*textBody + 10; got > float64(row.Dx()) {
-			t.Errorf("%s: açıklama %.0f piksel, satır %d", itemSpecs[k].Name, got, row.Dx())
+	inLanguages(t, func(t *testing.T) {
+		r := itemShopRect()
+		if !r.In(image.Rect(0, 0, ScreenWidth, hudTop)) {
+			t.Fatalf("mağaza penceresi haritadan taşıyor: %v", r)
 		}
-	}
-	g := playing()
-	g.money = 1000
-	g.toggleItemShop()
-	bs := g.buttons()
-	for i, a := range bs {
-		for _, b := range bs[i+1:] {
-			if a.rect.Overlaps(b.rect) {
-				t.Errorf("%q ile %q üst üste", a.label, b.label)
+		for k := range itemKindCount {
+			row := itemRowRect(k)
+			w, _ := text.Measure(itemSpecs[k].Desc, uiFace, 0)
+			if got := 58 + w*textBody + 10; got > float64(row.Dx()) {
+				t.Errorf("%s: açıklama %.0f piksel, satır %d", itemSpecs[k].Name, got, row.Dx())
 			}
 		}
-	}
-	// Haritaya tıklamak mağazayı kapatır.
-	g.clickTile(10, 2)
-	if g.itemShopOpen {
-		t.Error("haritaya tıklayınca mağaza kapanmadı")
-	}
+		g := playing()
+		g.money = 1000
+		g.toggleItemShop()
+		bs := g.buttons()
+		for i, a := range bs {
+			for _, b := range bs[i+1:] {
+				if a.rect.Overlaps(b.rect) {
+					t.Errorf("%q ile %q üst üste", a.label, b.label)
+				}
+			}
+		}
+		// Haritaya tıklamak mağazayı kapatır.
+		g.clickTile(10, 2)
+		if g.itemShopOpen {
+			t.Error("haritaya tıklayınca mağaza kapanmadı")
+		}
+	})
 }
 
 // Hazine odası: elmasla alınır, kaydedilir, oyun başında uygulanır ama
@@ -306,50 +309,57 @@ func TestPerksAreBoughtAndApplied(t *testing.T) {
 // Hazine odası ve gelişim ağacı ekranlarında düğmeler ekrana sığar,
 // kartların yazıları kartın içinde kalır.
 func TestPerkScreenFits(t *testing.T) {
-	g := New(nil)
-	for _, sc := range []Screen{screenPerks, screenShop} {
-		g.screen = sc
-		bs := g.buttons()
-		for i, a := range bs {
-			if !a.rect.In(image.Rect(0, 0, ScreenWidth, ScreenHeight)) {
-				t.Errorf("ekran %d: %q ekran dışında: %v", sc, a.label, a.rect)
-			}
-			for _, b := range bs[i+1:] {
-				if a.rect.Overlaps(b.rect) {
-					t.Errorf("ekran %d: %q ile %q üst üste", sc, a.label, b.label)
+	inLanguages(t, func(t *testing.T) {
+		g := New(nil)
+		for _, sc := range []Screen{screenPerks, screenShop} {
+			g.screen = sc
+			bs := g.buttons()
+			for i, a := range bs {
+				if !a.rect.In(image.Rect(0, 0, ScreenWidth, ScreenHeight)) {
+					t.Errorf("ekran %d: %q ekran dışında: %v", sc, a.label, a.rect)
+				}
+				for _, b := range bs[i+1:] {
+					if a.rect.Overlaps(b.rect) {
+						t.Errorf("ekran %d: %q ile %q üst üste", sc, a.label, b.label)
+					}
 				}
 			}
 		}
-	}
-	for k := range perkKindCount {
-		spec := perkSpecs[k]
-		for lvl := 1; lvl <= k.maxLevel(); lvl++ {
-			w, _ := text.Measure("Sonraki: "+spec.Effect(lvl), uiFace, 0)
-			// Sonraki etkinin sağında bedel (elmas + 2 hane) durur.
-			if got := 136 + w*textBody + 70; got > perkCardW {
-				t.Errorf("%s: %q karta sığmıyor (%.0f)", spec.Name, spec.Effect(lvl), got)
+		for k := range perkKindCount {
+			spec := perkSpecs[k]
+			for lvl := 1; lvl <= k.maxLevel(); lvl++ {
+				w, _ := text.Measure("Sonraki: "+spec.Effect(lvl), uiFace, 0)
+				// Sonraki etkinin sağında bedel (elmas + 2 hane) durur.
+				if got := 136 + w*textBody + 70; got > perkCardW {
+					t.Errorf("%s: %q karta sığmıyor (%.0f)", spec.Name, spec.Effect(lvl), got)
+				}
 			}
 		}
-	}
+	})
 }
 
 // Harita seçim kartında ad, zorluk + rekor ve dalga/altın satırı bilgi
 // sütununa sığar.
 func TestMapCardInfoFits(t *testing.T) {
-	column := float64(cardW - cardInfoX - 12)
-	for i, m := range maps {
-		lines := []string{
-			m.Name,                           // numarasıyla birlikte aşağıda
-			m.Difficulty() + " Rekor 99 can", // zorluk solda, rekor sağa yaslı
-			"99 dalga, 999 altın",
-		}
-		lines[0] = string(rune('1'+i)) + ". " + m.Name
-		for _, s := range lines {
-			if w, _ := text.Measure(s, uiFace, 0); w*textBody > column {
-				t.Errorf("%s: %q sütuna sığmıyor (%.0f > %.0f)", m.Name, s, w*textBody, column)
+	inLanguages(t, func(t *testing.T) {
+		column := float64(cardW - cardInfoX - 12)
+		for i, m := range maps {
+			lines := []string{
+				fmt.Sprintf("%d. %s", i+1, m.Name),
+				fmt.Sprintf(T("%d dalga, %d altın"), 99, 999),
+				fmt.Sprintf(T("Sonsuz rekor: %d"), 999),
+			}
+			for _, s := range lines {
+				if w := textW(s); w > column {
+					t.Errorf("%s: %q sütuna sığmıyor (%.0f > %.0f)", m.Name, s, w, column)
+				}
+			}
+			// Zorluk solda, yıldızlar sağa yaslı: çarpışmamalı.
+			if w := textW(m.Difficulty()) + 8 + float64(starRowW(10)); w > column {
+				t.Errorf("%s: zorluk %q yıldızlara çarpıyor (%.0f)", m.Name, m.Difficulty(), w)
 			}
 		}
-	}
+	})
 }
 
 // Zindan: hem bölüm hem seed teması; kendi bossu var.
@@ -429,10 +439,12 @@ func TestTestModeIsUnlimited(t *testing.T) {
 
 // Test modundaki kaynak yazısı dalga yazısına kadar sığar.
 func TestTestResourcesLabelFits(t *testing.T) {
-	w, _ := text.Measure(testResourcesLabel+" ", uiFace, 0)
-	if w*textBody > waveX {
-		t.Fatalf("%q %.0f piksel, dalga yazısı %d'de", testResourcesLabel, w*textBody, waveX)
-	}
+	inLanguages(t, func(t *testing.T) {
+		w, _ := text.Measure(testResourcesLabel+" ", uiFace, 0)
+		if w*textBody > waveX {
+			t.Fatalf("%q %.0f piksel, dalga yazısı %d'de", testResourcesLabel, w*textBody, waveX)
+		}
+	})
 }
 
 // Nişan alınırken haritaya tıklamak kule menüsünü değil eşyayı atar;

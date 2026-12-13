@@ -241,7 +241,7 @@ func (g *Game) heroCanGo(x, y int) bool {
 func (g *Game) orderHero(pos geom.Vec) {
 	at, ok := g.deployPoint(pos)
 	if !ok {
-		g.showMessage("Kahraman sadece yola gidebilir")
+		g.showMessage(T("Kahraman sadece yola gidebilir"))
 		return
 	}
 	g.hero.moveTo(at)
@@ -266,9 +266,9 @@ func heroButtonRect() image.Rectangle {
 }
 
 func (g *Game) heroButton() button {
-	label := "Kahraman [H]"
+	label := T("Kahraman [H]")
 	if n := g.hero.RespawnIn(); n > 0 {
-		label = fmt.Sprintf("Ölü %d sn", (n+TPS-1)/TPS)
+		label = fmt.Sprintf(T("Ölü %d sn"), (n+TPS-1)/TPS)
 	}
 	return button{
 		rect: heroButtonRect(), label: label, keys: []ebiten.Key{ebiten.KeyH},
@@ -280,14 +280,14 @@ func (g *Game) heroButton() button {
 func (g *Game) heroAbilityButton() button {
 	r, _, _ := selectedTowerRects()
 	b := button{
-		rect: r, label: "Yetenek [E]", sub: "Kılıç Fırtınası",
+		rect: r, label: T("Yetenek [E]"), sub: T("Kılıç Fırtınası"),
 		keys: []ebiten.Key{ebiten.KeyE}, enabled: g.hero.AbilityReady(), action: g.useHeroAbility,
 	}
 	switch {
 	case g.hero.Dead():
-		b.sub = "kahraman ölü"
+		b.sub = T("kahraman ölü")
 	case g.hero.ability > 0:
-		b.sub = fmt.Sprintf("%d sn", (g.hero.ability+TPS-1)/TPS)
+		b.sub = fmt.Sprintf(T("%d sn"), (g.hero.ability+TPS-1)/TPS)
 	}
 	return b
 }
@@ -358,14 +358,14 @@ func (g *Game) drawHeroOrder(screen *ebiten.Image) {
 // heroInfoLines, kahraman seçiliyken 3. sütunun yazıları.
 func (g *Game) heroInfoLines() (head, stats string) {
 	h := g.hero
-	head = fmt.Sprintf("Kahraman  Seviye %d", h.Level+1)
+	head = fmt.Sprintf(T("Kahraman  Seviye %d"), h.Level+1)
 	switch {
 	case h.Dead():
-		stats = fmt.Sprintf("%d sn sonra dirilir", (h.RespawnIn()+TPS-1)/TPS)
+		stats = fmt.Sprintf(T("%d sn sonra dirilir"), (h.RespawnIn()+TPS-1)/TPS)
 	case h.Level >= heroMaxLevel-1:
-		stats = fmt.Sprintf("Can %.0f/%.0f  Hasar %.0f", h.HP, h.MaxHP, h.damage)
+		stats = fmt.Sprintf(T("Can %.0f/%.0f  Hasar %.0f"), h.HP, h.MaxHP, h.damage)
 	default:
-		stats = fmt.Sprintf("Can %.0f/%.0f  Hasar %.0f  %%%.0f", h.HP, h.MaxHP, h.damage, h.XPProgress()*100)
+		stats = fmt.Sprintf(T("Can %.0f/%.0f  Hasar %.0f  %%%.0f"), h.HP, h.MaxHP, h.damage, h.XPProgress()*100)
 	}
 	return head, stats
 }

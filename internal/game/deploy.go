@@ -85,7 +85,7 @@ func (g *Game) reinforceReady() bool { return g.reinforceIn == 0 || g.testMode }
 // startReinforce, takviye düğmesine basılınca nişan almaya başlar.
 func (g *Game) startReinforce() {
 	if !g.reinforceReady() {
-		g.showMessage(fmt.Sprintf("Takviye %d sn sonra hazır", (g.reinforceIn+TPS-1)/TPS))
+		g.showMessage(fmt.Sprintf(T("Takviye %d sn sonra hazır"), (g.reinforceIn+TPS-1)/TPS))
 		return
 	}
 	if g.aiming && g.aimReinforce { // ikinci basış vazgeçer
@@ -94,14 +94,14 @@ func (g *Game) startReinforce() {
 	}
 	g.aiming, g.aimReinforce = true, true
 	g.itemShopOpen, g.menuOpen, g.selected = false, false, nil
-	g.showMessage("Takviye: yola tıkla, sağ tık iptal")
+	g.showMessage(T("Takviye: yola tıkla, sağ tık iptal"))
 }
 
 // callReinforce, takviyeyi pos'a en yakın yol karosuna indirir.
 func (g *Game) callReinforce(pos geom.Vec) {
 	at, ok := g.deployPoint(pos)
 	if !ok {
-		g.showMessage("Askerler sadece yola inebilir")
+		g.showMessage(T("Askerler sadece yola inebilir"))
 		return // nişan sürer
 	}
 	w := float64(max(g.wave, 1))
@@ -117,13 +117,13 @@ func (g *Game) callReinforce(pos geom.Vec) {
 func (g *Game) placeMerc(pos geom.Vec) {
 	at, ok := g.deployPoint(pos)
 	if !ok {
-		g.showMessage("Askerler sadece yola inebilir")
+		g.showMessage(T("Askerler sadece yola inebilir"))
 		return
 	}
 	g.aiming = false
 	price := g.itemPrice(itemMerc)
 	if !g.canAfford(price) {
-		g.showMessage("Yetersiz altın!")
+		g.showMessage(T("Yetersiz altın!"))
 		return
 	}
 	g.spend(price)
@@ -155,9 +155,9 @@ func reinforceButtonRect() image.Rectangle {
 }
 
 func (g *Game) reinforceButton() button {
-	label := "Takviye [T]"
+	label := T("Takviye [T]")
 	if !g.reinforceReady() {
-		label = fmt.Sprintf("Takviye %d sn", (g.reinforceIn+TPS-1)/TPS)
+		label = fmt.Sprintf(T("Takviye %d sn"), (g.reinforceIn+TPS-1)/TPS)
 	}
 	return button{
 		rect: reinforceButtonRect(), label: label, keys: []ebiten.Key{ebiten.KeyT},

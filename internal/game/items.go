@@ -95,16 +95,16 @@ func (g *Game) buyItem(k itemKind) {
 	price := g.itemPrice(k)
 	switch {
 	case !g.itemUsable(k):
-		g.showMessage(itemSpecs[k].Name + " şu an işe yaramaz")
+		g.showMessage(itemSpecs[k].Name + T(" şu an işe yaramaz"))
 		return
 	case !g.canAfford(price):
-		g.showMessage("Yetersiz altın!")
+		g.showMessage(T("Yetersiz altın!"))
 		return
 	}
 	if k.thrown() {
 		g.aiming, g.aimItem, g.aimReinforce = true, k, false
 		g.itemShopOpen, g.menuOpen, g.selected = false, false, nil
-		g.showMessage(itemSpecs[k].Name + ": hedefe tıkla, sağ tık iptal")
+		g.showMessage(itemSpecs[k].Name + T(": hedefe tıkla, sağ tık iptal"))
 		return
 	}
 	g.spend(price)
@@ -118,7 +118,7 @@ func (g *Game) throwItem(pos geom.Vec) {
 	g.aiming = false
 	price := g.itemPrice(k)
 	if !g.canAfford(price) { // nişan alırken altın başka yere harcandıysa
-		g.showMessage("Yetersiz altın!")
+		g.showMessage(T("Yetersiz altın!"))
 		return
 	}
 	g.spend(price)
@@ -192,10 +192,10 @@ func (g *Game) useItem(k itemKind) {
 // karosunun çevresinde çizilir.
 func (g *Game) aimInfo() (label string, radius float64, c color.NRGBA, troops bool) {
 	if g.aimReinforce {
-		return "Takviye  bedava", unitEngageRange, colReinforce, true
+		return T("Takviye  bedava"), unitEngageRange, colReinforce, true
 	}
 	spec := itemSpecs[g.aimItem]
-	label = fmt.Sprintf("%s  %d altın", spec.Name, g.itemPrice(g.aimItem))
+	label = fmt.Sprintf(T("%s  %d altın"), spec.Name, g.itemPrice(g.aimItem))
 	return label, spec.Radius, spec.Color, g.aimItem == itemMerc
 }
 
@@ -213,7 +213,7 @@ func (g *Game) drawAim(dst *ebiten.Image) {
 		if ok {
 			pos = at
 		} else {
-			c, label = colNoDeploy, "Sadece yola"
+			c, label = colNoDeploy, T("Sadece yola")
 		}
 	}
 	fill := color.NRGBA{c.R, c.G, c.B, 50}
@@ -288,7 +288,7 @@ func (g *Game) overItemShop() bool {
 
 func (g *Game) itemShopButtons() []button {
 	bs := []button{{
-		rect: itemShopButtonRect(), label: "Mağaza [M]", keys: []ebiten.Key{ebiten.KeyM},
+		rect: itemShopButtonRect(), label: T("Mağaza [M]"), keys: []ebiten.Key{ebiten.KeyM},
 		enabled: true, active: g.itemShopOpen, action: g.toggleItemShop,
 	}}
 	if !g.itemShopOpen {
@@ -312,8 +312,8 @@ func (g *Game) drawItemShop(dst *ebiten.Image) {
 	r := itemShopRect()
 	vector.FillRect(dst, float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()), color.NRGBA{24, 26, 40, 235}, false)
 	vector.StrokeRect(dst, float32(r.Min.X)+1, float32(r.Min.Y)+1, float32(r.Dx())-2, float32(r.Dy())-2, 2, colBorder, false)
-	drawText(dst, "Mağaza", float64(r.Min.X+itemShopPad+4), float64(r.Min.Y+itemShopPad), textBody, colGold, text.AlignStart)
-	drawText(dst, "Al ve hemen kullan", float64(r.Max.X-itemShopPad-4), float64(r.Min.Y+itemShopPad), textBody, colDim, text.AlignEnd)
+	drawText(dst, T("Mağaza"), float64(r.Min.X+itemShopPad+4), float64(r.Min.Y+itemShopPad), textBody, colGold, text.AlignStart)
+	drawText(dst, T("Al ve hemen kullan"), float64(r.Max.X-itemShopPad-4), float64(r.Min.Y+itemShopPad), textBody, colDim, text.AlignEnd)
 }
 
 // drawItemRow: solda eşyanın efektinden bir kare, yanında ad ve bedel,
@@ -338,6 +338,6 @@ func (g *Game) drawItemRow(dst *ebiten.Image, k itemKind, r image.Rectangle) {
 	}
 	x, y := float64(r.Min.X+58), float64(r.Min.Y+6)
 	drawText(dst, fmt.Sprintf("%s [%s]", spec.Name, spec.KeyLabel), x, y, textBody, nameClr, text.AlignStart)
-	drawText(dst, fmt.Sprintf("%d altın", price), float64(r.Max.X-10), y, textBody, priceClr, text.AlignEnd)
+	drawText(dst, fmt.Sprintf(T("%d altın"), price), float64(r.Max.X-10), y, textBody, priceClr, text.AlignEnd)
 	drawText(dst, spec.Desc, x, y+lineH, textBody, colDim, text.AlignStart)
 }

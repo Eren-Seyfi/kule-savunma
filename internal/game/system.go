@@ -186,7 +186,7 @@ func (g *Game) saveSettings() {
 		return
 	}
 	if err := g.saveProgress(g.progress); err != nil {
-		g.showMessage("Ayarlar kaydedilemedi!")
+		g.showMessage(T("Ayarlar kaydedilemedi!"))
 	}
 }
 

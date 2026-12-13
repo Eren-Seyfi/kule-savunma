@@ -63,17 +63,19 @@ func TestNoEarlyBonusOnTestMap(t *testing.T) {
 }
 
 func TestEarlyBonusLabelFits(t *testing.T) {
-	g := New(nil)
-	g.sys.endless = true // sonsuz modda bitiş ödülü (ve yazı) büyür
-	g.loadMap(0)
-	for _, w := range []int{1, 50, 400} {
-		g.wave = w - 1
-		g.startCountdown(firstWaveDelay)
-		if g.earlyBonus() == 0 {
-			t.Fatalf("%d. dalgada ödül olmalı", w)
+	inLanguages(t, func(t *testing.T) {
+		g := New(nil)
+		g.sys.endless = true // sonsuz modda bitiş ödülü (ve yazı) büyür
+		g.loadMap(0)
+		for _, w := range []int{1, 50, 400} {
+			g.wave = w - 1
+			g.startCountdown(firstWaveDelay)
+			if g.earlyBonus() == 0 {
+				t.Fatalf("%d. dalgada ödül olmalı", w)
+			}
+			if lw := textW(g.waveButtonLabel()); lw > waveBtnW-8 {
+				t.Errorf("%q taşıyor (%.0f)", g.waveButtonLabel(), lw)
+			}
 		}
-		if lw := textW(g.waveButtonLabel()); lw > waveBtnW-8 {
-			t.Errorf("%q taşıyor (%.0f)", g.waveButtonLabel(), lw)
-		}
-	}
+	})
 }

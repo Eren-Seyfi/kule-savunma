@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -181,53 +180,53 @@ func (g *Game) buttons() []button {
 	case screenMenu:
 		var items []menuItem
 		if r := g.progress.Run; r != nil && !g.testMode {
-			items = append(items, menuItem{"Devam Et (Dalga " + strconv.Itoa(r.Wave+1) + ")", []ebiten.Key{ebiten.KeyD}, func() { g.resumeRun() }})
+			items = append(items, menuItem{fmt.Sprintf(T("Devam Et (Dalga %d)"), r.Wave+1), []ebiten.Key{ebiten.KeyD}, func() { g.resumeRun() }})
 		}
 		return menuButtons(0, append(items, []menuItem{
-			{"Oyna", []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
-			{"Gelişim Ağacı", []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMenu) }},
-			{"Hazine Odası", []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMenu) }},
-			{"Başarımlar", []ebiten.Key{ebiten.KeyB}, func() { g.screen = screenAchievements }},
-			{"Nasıl Oynanır?", []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
-			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenMenu) }},
+			{T("Oyna"), []ebiten.Key{ebiten.KeyEnter, ebiten.KeySpace}, func() { g.screen = screenMapSelect }},
+			{T("Gelişim Ağacı"), []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMenu) }},
+			{T("Hazine Odası"), []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMenu) }},
+			{T("Başarımlar"), []ebiten.Key{ebiten.KeyB}, func() { g.screen = screenAchievements }},
+			{T("Nasıl Oynanır?"), []ebiten.Key{ebiten.KeyH}, func() { g.screen = screenHelp }},
+			{T("Ayarlar"), []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenMenu) }},
 			{g.testModeLabel(), []ebiten.Key{ebiten.KeyT}, func() { g.testMode = !g.testMode }},
-			{"Çıkış", []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
+			{T("Çıkış"), []ebiten.Key{ebiten.KeyQ}, func() { g.quit = true }},
 		}...))
 	case screenHelp:
 		return menuButtons(len(helpLines), []menuItem{
-			{"Geri", []ebiten.Key{ebiten.KeyEnter, ebiten.KeyBackspace}, func() { g.screen = screenMenu }},
+			{T("Geri"), []ebiten.Key{ebiten.KeyEnter, ebiten.KeyBackspace}, func() { g.screen = screenMenu }},
 		})
 	case screenPaused:
 		return menuButtons(0, []menuItem{
-			{"Devam Et", []ebiten.Key{ebiten.KeyEnter}, func() { g.screen = screenPlaying }},
-			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR}, g.restart},
-			{"Ayarlar", []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenPaused) }},
-			{"Kaydet ve Menüye Dön", []ebiten.Key{ebiten.KeyM}, func() { g.checkpoint(); g.screen = screenMenu }},
-			{"Kaydet ve Çık", []ebiten.Key{ebiten.KeyQ}, func() { g.checkpoint(); g.quit = true }},
+			{T("Devam Et"), []ebiten.Key{ebiten.KeyEnter}, func() { g.screen = screenPlaying }},
+			{T("Yeniden Başla"), []ebiten.Key{ebiten.KeyR}, g.restart},
+			{T("Ayarlar"), []ebiten.Key{ebiten.KeyA}, func() { g.openSettings(screenPaused) }},
+			{T("Kaydet ve Menüye Dön"), []ebiten.Key{ebiten.KeyM}, func() { g.checkpoint(); g.screen = screenMenu }},
+			{T("Kaydet ve Çık"), []ebiten.Key{ebiten.KeyQ}, func() { g.checkpoint(); g.quit = true }},
 		})
 	case screenSettings:
 		return g.settingsButtons()
 	case screenGameOver:
 		return menuButtons(0, []menuItem{
-			{"Yeniden Başla", []ebiten.Key{ebiten.KeyR, ebiten.KeyEnter}, g.restart},
-			{"Haritalar", []ebiten.Key{ebiten.KeyH}, func() { g.screen = g.mapsScreen() }},
-			{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
+			{T("Yeniden Başla"), []ebiten.Key{ebiten.KeyR, ebiten.KeyEnter}, g.restart},
+			{T("Haritalar"), []ebiten.Key{ebiten.KeyH}, func() { g.screen = g.mapsScreen() }},
+			{T("Ana Menü"), []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
 		})
 	case screenVictory:
 		items := []menuItem{}
 		switch {
 		case g.hasNextMap():
 			next := g.mapIndex + 1
-			items = append(items, menuItem{"Sonraki Harita", []ebiten.Key{ebiten.KeyEnter}, func() { g.loadMap(next) }})
+			items = append(items, menuItem{T("Sonraki Harita"), []ebiten.Key{ebiten.KeyEnter}, func() { g.loadMap(next) }})
 		case g.mapIndex == seedMapIndex:
-			items = append(items, menuItem{"Sonraki Seed", []ebiten.Key{ebiten.KeyEnter}, func() {
+			items = append(items, menuItem{T("Sonraki Seed"), []ebiten.Key{ebiten.KeyEnter}, func() {
 				g.sys.seedPick = g.def.Seed + 1
 				g.loadMap(seedMapIndex)
 			}})
 		}
 		return menuButtons(0, append(items,
-			menuItem{"Haritalar", []ebiten.Key{ebiten.KeyH}, func() { g.screen = g.mapsScreen() }},
-			menuItem{"Ana Menü", []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
+			menuItem{T("Haritalar"), []ebiten.Key{ebiten.KeyH}, func() { g.screen = g.mapsScreen() }},
+			menuItem{T("Ana Menü"), []ebiten.Key{ebiten.KeyM}, func() { g.screen = screenMenu }},
 		))
 	case screenMapSelect:
 		return g.mapSelectButtons()
@@ -246,9 +245,9 @@ func (g *Game) buttons() []button {
 // testModeLabel, ana menüdeki test modu düğmesinin yazısı.
 func (g *Game) testModeLabel() string {
 	if g.testMode {
-		return "Test Modu: Açık"
+		return T("Test Modu: Açık")
 	}
-	return "Test Modu: Kapalı"
+	return T("Test Modu: Kapalı")
 }
 
 type menuItem struct {
@@ -338,47 +337,47 @@ func (g *Game) hudButtons() []button {
 		upR, repR, sellR := selectedTowerRects()
 		up := button{
 			rect:   upR,
-			label:  "Yükselt [U]",
-			sub:    "son seviye",
+			label:  T("Yükselt [U]"),
+			sub:    T("son seviye"),
 			keys:   []ebiten.Key{ebiten.KeyU},
 			action: g.upgradeSelected,
 		}
 		switch {
 		case t.Busy():
-			up.label = "Kuruluyor"
+			up.label = T("Kuruluyor")
 			if t.Upgrading() {
-				up.label = "Yükseliyor"
+				up.label = T("Yükseliyor")
 			}
 			if !g.buildingWorks() {
-				up.label = "Bekliyor"
+				up.label = T("Bekliyor")
 			}
-			up.sub = fmt.Sprintf("%.1f sn", float64(t.WorkLeft())/TPS)
+			up.sub = fmt.Sprintf(T("%.1f sn"), float64(t.WorkLeft())/TPS)
 		case t.CanUpgrade() && !g.canUseLevel(t.Kind, t.Level+1):
-			up.label, up.sub = "Kilitli", "ağaçtan aç"
+			up.label, up.sub = T("Kilitli"), T("ağaçtan aç")
 		case t.CanUpgrade():
-			up.sub = fmt.Sprintf("%d altın", t.UpgradeCost())
+			up.sub = fmt.Sprintf(T("%d altın"), t.UpgradeCost())
 			up.enabled = g.canAfford(t.UpgradeCost())
 			up.active = g.branchPick
 		}
-		sell := "Sat [S]"
+		sell := T("Sat [S]")
 		if t.Busy() && !t.Upgrading() {
-			sell = "İptal [S]" // kurulum bitmeden: bedelin tamamı geri
+			sell = T("İptal [S]") // kurulum bitmeden: bedelin tamamı geri
 		}
 		repair := button{
 			rect:   repR,
-			label:  "Onar [R]",
-			sub:    "can tam",
+			label:  T("Onar [R]"),
+			sub:    T("can tam"),
 			keys:   []ebiten.Key{ebiten.KeyR},
 			action: g.repairSelected,
 		}
 		if c := t.RepairCost(); c > 0 {
-			repair.sub = fmt.Sprintf("%d altın", c)
+			repair.sub = fmt.Sprintf(T("%d altın"), c)
 			repair.enabled = g.canAfford(c)
 		}
 		bs = append(bs, up, repair, button{
 			rect:    sellR,
 			label:   sell,
-			sub:     fmt.Sprintf("+%d altın", t.SellValue()),
+			sub:     fmt.Sprintf(T("+%d altın"), t.SellValue()),
 			keys:    []ebiten.Key{ebiten.KeyS},
 			enabled: true,
 			action:  g.sellSelected,
@@ -397,7 +396,7 @@ func (g *Game) hudButtons() []button {
 	// Menü (duraklat).
 	bs = append(bs, button{
 		rect:    image.Rect(ScreenWidth-110, hudTop+panelPad, ScreenWidth-panelPad, hudTop+panelPad+30),
-		label:   "Menü",
+		label:   T("Menü"),
 		enabled: true,
 		action:  func() { g.screen = screenPaused },
 	})
@@ -425,7 +424,7 @@ const (
 	targetBtnH = 30
 )
 
-func targetButtonLabel(m targetMode) string { return "Hedef: " + m.String() + " [F]" }
+func targetButtonLabel(m targetMode) string { return T("Hedef: ") + m.String() + T(" [F]") }
 
 // targetButtonRect, düğmeyi kulenin altına koyar; haritanın altındaysa
 // üstüne alır, yanlardan da ekrandan taşırmaz.
@@ -663,14 +662,14 @@ func (g *Game) mapSelectButtons() []button {
 	// Kartların altında bir sıra düğme: seed haritaları, (test modunda)
 	// test haritası ve "Geri".
 	items := []menuItem{
-		{"Seed Haritası [S]", []ebiten.Key{ebiten.KeyS}, g.openSeedSelect},
-		{"Gelişim Ağacı [G]", []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMapSelect) }},
-		{"Hazine Odası [O]", []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMapSelect) }},
+		{T("Seed Haritası [S]"), []ebiten.Key{ebiten.KeyS}, g.openSeedSelect},
+		{T("Gelişim Ağacı [G]"), []ebiten.Key{ebiten.KeyG}, func() { g.openShop(screenMapSelect) }},
+		{T("Hazine Odası [O]"), []ebiten.Key{ebiten.KeyO}, func() { g.openPerks(screenMapSelect) }},
 	}
 	if g.testMode {
-		items = append(items, menuItem{"Test Haritası [T]", []ebiten.Key{ebiten.KeyT}, func() { g.loadMap(testMapIndex) }})
+		items = append(items, menuItem{T("Test Haritası [T]"), []ebiten.Key{ebiten.KeyT}, func() { g.loadMap(testMapIndex) }})
 	}
-	items = append(items, menuItem{"Geri", []ebiten.Key{ebiten.KeyBackspace}, func() { g.screen = screenMenu }})
+	items = append(items, menuItem{T("Geri"), []ebiten.Key{ebiten.KeyBackspace}, func() { g.screen = screenMenu }})
 	rows := (len(maps) + 1) / 2
 	bs = append(bs, g.modeSelectButtons()...)
 	return append(bs, buttonRow(cardsTop+rows*(cardH+cardGap), items)...)

@@ -49,22 +49,22 @@ type perkSpec struct {
 var perkSpecs = [perkKindCount]perkSpec{
 	perkTreasure: {
 		ID: "hazine", Name: "Hazine", Prices: []int{15, 30, 60},
-		Effect: func(l int) string { return fmt.Sprintf("Başlangıç altını +%d", l*perkTreasureStep) },
+		Effect: func(l int) string { return fmt.Sprintf(T("Başlangıç altını +%d"), l*perkTreasureStep) },
 		Icon:   chestIcon(assets.ChestWood),
 	},
 	perkWalls: {
 		ID: "surlar", Name: "Surlar", Prices: []int{20, 40, 80},
-		Effect: func(l int) string { return fmt.Sprintf("Başlangıç canı +%d", l*perkWallsStep) },
+		Effect: func(l int) string { return fmt.Sprintf(T("Başlangıç canı +%d"), l*perkWallsStep) },
 		Icon:   chestIcon(assets.ChestBlack),
 	},
 	perkLuck: {
 		ID: "sans", Name: "Şanslı Sandık", Prices: []int{25, 50, 90},
-		Effect: func(l int) string { return fmt.Sprintf("Sandık şansı +%%%.0f", float64(l)*perkLuckStep*100) },
+		Effect: func(l int) string { return fmt.Sprintf(T("Sandık şansı +%%%.0f"), float64(l)*perkLuckStep*100) },
 		Icon:   chestIcon(assets.ChestGold),
 	},
 	perkBounty: {
 		ID: "bereket", Name: "Bereket", Prices: []int{15, 35, 70},
-		Effect: func(l int) string { return fmt.Sprintf("Paraların değeri +%%%.0f", float64(l)*perkBountyStep*100) },
+		Effect: func(l int) string { return fmt.Sprintf(T("Paraların değeri +%%%.0f"), float64(l)*perkBountyStep*100) },
 		Icon: func(a *assets.Art, age int) *ebiten.Image {
 			return a.Coins.Frame(assets.CoinGold, age/6%a.Coins.Frames(assets.CoinGold))
 		},
@@ -114,7 +114,7 @@ func (g *Game) buyPerk(k perkKind) {
 	}
 	g.sys.perkFx = perkFlash{kind: k, age: 0, on: true}
 	g.play(sound.Coins)
-	g.persist("Satın alma kaydedilemedi!")
+	g.persist(T("Satın alma kaydedilemedi!"))
 }
 
 // perkFlash, hazine odasında az önce alınan güçlendirmenin kartında
@@ -172,15 +172,15 @@ func (g *Game) perkButtons() []button {
 	}
 	y := perkCardRect(perkKindCount-1).Max.Y + 40
 	return append(bs, buttonRow(y, []menuItem{
-		{"Geri", []ebiten.Key{ebiten.KeyBackspace}, func() { g.screen = g.sys.perksBack }},
+		{T("Geri"), []ebiten.Key{ebiten.KeyBackspace}, func() { g.screen = g.sys.perksBack }},
 	})...)
 }
 
 func (g *Game) drawPerks(dst *ebiten.Image) {
 	vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
-	drawText(dst, "Hazine Odası", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
+	drawText(dst, T("Hazine Odası"), ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
 	g.drawGemCount(dst, ScreenWidth/2, 94, text.AlignCenter)
-	drawText(dst, "Kalıcı güçlendirmeler: her oyunda geçerli. Elmas sandıklardan da çıkar.",
+	drawText(dst, T("Kalıcı güçlendirmeler: her oyunda geçerli. Elmas sandıklardan da çıkar."),
 		ScreenWidth/2, perkTop-36, textBody, colDim, text.AlignCenter)
 }
 
@@ -209,13 +209,13 @@ func (g *Game) drawPerkCard(dst *ebiten.Image, k perkKind, r image.Rectangle) {
 		}
 		vector.FillCircle(dst, cx, float32(y)+lineH/2, 7, clr, true)
 	}
-	now := "Henüz alınmadı"
+	now := T("Henüz alınmadı")
 	if lvl > 0 {
 		now = spec.Effect(lvl)
 	}
 	drawText(dst, now, x, y+lineH+8, textBody, colText, text.AlignStart)
 	if lvl >= maxLvl {
-		drawText(dst, "En üst seviye", x, y+2*lineH+16, textBody, colGood, text.AlignStart)
+		drawText(dst, T("En üst seviye"), x, y+2*lineH+16, textBody, colGood, text.AlignStart)
 		return
 	}
 	price := g.perkPrice(k)
@@ -223,7 +223,7 @@ func (g *Game) drawPerkCard(dst *ebiten.Image, k perkKind, r image.Rectangle) {
 	if g.progress.Gems < price {
 		clr = colWarn
 	}
-	next := fmt.Sprintf("Sonraki: %s", spec.Effect(lvl+1))
+	next := fmt.Sprintf(T("Sonraki: %s"), spec.Effect(lvl+1))
 	drawText(dst, next, x, y+2*lineH+16, textBody, colDim, text.AlignStart)
 	s := fmt.Sprint(price)
 	w, _ := text.Measure(s, uiFace, 0)

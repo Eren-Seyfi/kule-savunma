@@ -16,40 +16,42 @@ func withAllAchievements(p save.Progress) save.Progress {
 }
 
 func TestAchievementDefinitions(t *testing.T) {
-	seen := map[string]bool{}
-	for _, a := range achievements {
-		if a.ID == "" || seen[a.ID] || a.Name == "" || a.Desc == "" || a.Gems <= 0 || a.Done == nil {
-			t.Errorf("%q: eksik ya da tekrarlanan tanım", a.ID)
+	inLanguages(t, func(t *testing.T) {
+		seen := map[string]bool{}
+		for _, a := range achievements {
+			if a.ID == "" || seen[a.ID] || a.Name == "" || a.Desc == "" || a.Gems <= 0 || a.Done == nil {
+				t.Errorf("%q: eksik ya da tekrarlanan tanım", a.ID)
+			}
+			seen[a.ID] = true
+			// Kartın 2. satırında açıklama ve (varsa) sağda ilerleme yan yana durur.
+			room := float64(achCardW - 62 - 12 - 16)
+			progress := 0.0
+			if a.Progress != nil {
+				progress = textW("1000 / 1000")
+			}
+			if w := textW(a.Desc) + progress; w > room {
+				t.Errorf("%s: açıklama ilerlemeyle çakışıyor (%.0f > %.0f)", a.Name, w, room)
+			}
+			if w := textW(a.Name) + textW("+30") + 30; w > room {
+				t.Errorf("%s: ad taşıyor", a.Name)
+			}
+			if w := textW("Başarım: " + a.Name); w > achToastW-58-8 {
+				t.Errorf("%s: bildirim taşıyor", a.Name)
+			}
 		}
-		seen[a.ID] = true
-		// Kartın 2. satırında açıklama ve (varsa) sağda ilerleme yan yana durur.
-		room := float64(achCardW - 62 - 12 - 16)
-		progress := 0.0
-		if a.Progress != nil {
-			progress = textW("1000 / 1000")
+		g := New(nil)
+		g.screen = screenAchievements
+		last := achCardRect(len(achievements) - 1)
+		back := g.buttons()[0].rect
+		if back.Min.Y < last.Max.Y || back.Max.Y > ScreenHeight || achCardRect(0).Min.X < 0 || achCardRect(1).Max.X > ScreenWidth {
+			t.Fatalf("başarımlar ekranı sığmıyor: son kart %v, Geri %v", last, back)
 		}
-		if w := textW(a.Desc) + progress; w > room {
-			t.Errorf("%s: açıklama ilerlemeyle çakışıyor (%.0f > %.0f)", a.Name, w, room)
+		g.screen = screenMenu
+		bs := g.buttons()
+		if bs[0].rect.Min.Y < 0 || bs[len(bs)-1].rect.Max.Y > ScreenHeight {
+			t.Fatal("ana menü ekrana sığmalı")
 		}
-		if w := textW(a.Name) + textW("+30") + 30; w > room {
-			t.Errorf("%s: ad taşıyor", a.Name)
-		}
-		if w := textW("Başarım: " + a.Name); w > achToastW-58-8 {
-			t.Errorf("%s: bildirim taşıyor", a.Name)
-		}
-	}
-	g := New(nil)
-	g.screen = screenAchievements
-	last := achCardRect(len(achievements) - 1)
-	back := g.buttons()[0].rect
-	if back.Min.Y < last.Max.Y || back.Max.Y > ScreenHeight || achCardRect(0).Min.X < 0 || achCardRect(1).Max.X > ScreenWidth {
-		t.Fatalf("başarımlar ekranı sığmıyor: son kart %v, Geri %v", last, back)
-	}
-	g.screen = screenMenu
-	bs := g.buttons()
-	if bs[0].rect.Min.Y < 0 || bs[len(bs)-1].rect.Max.Y > ScreenHeight {
-		t.Fatal("ana menü ekrana sığmalı")
-	}
+	})
 }
 
 func TestFirstWinUnlocksAchievementWithGemsAndToast(t *testing.T) {

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"math"
 	"testing"
 )
@@ -163,14 +164,16 @@ func TestLightningStrikesFrontEnemy(t *testing.T) {
 
 // Hava adı dalga başlığına, açıklaması kutusuna sığar.
 func TestWeatherTextsFit(t *testing.T) {
-	for w := range weatherKindCount {
-		s := w.Spec()
-		title := textW("Sıradaki: Dalga 22 (son!)") + 16
-		if title+textW(s.Name) > col3X-col2X-panelPad*2 {
-			t.Errorf("%s: hava adı dalga başlığına çarpıyor", s.Name)
+	inLanguages(t, func(t *testing.T) {
+		for w := range weatherKindCount {
+			s := w.Spec()
+			title := textW(fmt.Sprintf(T("Sıradaki: Dalga %d"), 22)+T(" (son!)")) + 16
+			if title+textW(s.Name) > col3X-col2X-panelPad*2 {
+				t.Errorf("%s: hava adı dalga başlığına çarpıyor", s.Name)
+			}
+			if textW(s.Desc)+16 > col3X-panelPad*2 {
+				t.Errorf("%s: açıklama kutusu ekrandan taşıyor", s.Name)
+			}
 		}
-		if textW(s.Desc)+16 > col3X-panelPad*2 {
-			t.Errorf("%s: açıklama kutusu ekrandan taşıyor", s.Name)
-		}
-	}
+	})
 }

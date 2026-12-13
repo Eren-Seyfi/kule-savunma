@@ -21,25 +21,28 @@ const (
 	setStepW   = 48  // - / + düğmeleri
 )
 
-// settingRow, ayarlar ekranının bir satırı: ya bir ses düzeyi (volume)
-// ya da bir aç/kapa (toggle).
+// settingRow, ayarlar ekranının bir satırı: bir ses düzeyi (volume), bir
+// aç/kapa (toggle) ya da sırayla değişen bir seçenek (value + cycle).
 type settingRow struct {
 	label  string
 	volume *int
 	toggle *bool
+	value  string
+	cycle  func()
 }
 
 func (g *Game) settingRows() []settingRow {
 	s := g.settings()
 	return []settingRow{
-		{label: "Genel ses", volume: &s.Master},
-		{label: "Müzik", volume: &s.Music},
-		{label: "Efektler", volume: &s.SFX},
-		{label: "Titreşim", toggle: &s.Shake}, // ekran sarsıntısı + gamepad titreşimi
-		{label: "FPS göster", toggle: &s.ShowFPS},
-		{label: "CPU göster", toggle: &s.ShowCPU},
-		{label: "RAM göster", toggle: &s.ShowRAM},
-		{label: "GPU göster", toggle: &s.ShowGPU},
+		{label: T("Genel ses"), volume: &s.Master},
+		{label: T("Müzik"), volume: &s.Music},
+		{label: T("Efektler"), volume: &s.SFX},
+		{label: T("Titreşim"), toggle: &s.Shake}, // ekran sarsıntısı + gamepad titreşimi
+		{label: T("FPS göster"), toggle: &s.ShowFPS},
+		{label: T("CPU göster"), toggle: &s.ShowCPU},
+		{label: T("RAM göster"), toggle: &s.ShowRAM},
+		{label: T("GPU göster"), toggle: &s.ShowGPU},
+		{label: T("Dil"), value: languageSpecs[lang].Name, cycle: g.cycleLanguage},
 	}
 }
 
@@ -74,18 +77,21 @@ func (g *Game) settingsButtons() []button {
 			)
 		case row.toggle != nil:
 			t := row.toggle
-			label := "Kapalı"
+			label := T("Kapalı")
 			if *t {
-				label = "Açık"
+				label = T("Açık")
 			}
 			bs = append(bs, button{rect: ctrl, label: label, enabled: true, active: *t,
 				action: func() { g.toggleSetting(t) }})
+		case row.cycle != nil:
+			bs = append(bs, button{rect: ctrl, label: row.value, keys: []ebiten.Key{ebiten.KeyL},
+				enabled: true, action: row.cycle})
 		}
 	}
 	back := g.settingRowRect(len(g.settingRows()))
 	w := menuBtnW
 	back = image.Rect(ScreenWidth/2-w/2, back.Min.Y, ScreenWidth/2+w/2, back.Max.Y)
-	return append(bs, button{rect: back, label: "Geri [Esc]", keys: []ebiten.Key{ebiten.KeyBackspace},
+	return append(bs, button{rect: back, label: T("Geri [Esc]"), keys: []ebiten.Key{ebiten.KeyBackspace},
 		enabled: true, action: g.closeSettings})
 }
 
@@ -97,7 +103,7 @@ func (g *Game) drawSettings(dst *ebiten.Image) {
 	x, y, w, h := float32(b.Min.X), float32(b.Min.Y), float32(b.Dx()), float32(b.Dy())
 	vector.FillRect(dst, x, y, w, h, colPanel, false)
 	vector.StrokeRect(dst, x+1, y+1, w-2, h-2, 3, colBorder, false)
-	drawText(dst, "Ayarlar", ScreenWidth/2, float64(b.Min.Y+panelPad*2), textTitle, colGold, text.AlignCenter)
+	drawText(dst, T("Ayarlar"), ScreenWidth/2, float64(b.Min.Y+panelPad*2), textTitle, colGold, text.AlignCenter)
 
 	for i, row := range g.settingRows() {
 		r := g.settingRowRect(i)
@@ -122,20 +128,20 @@ func (g *Game) statsLines() []string {
 	s, st := g.settings(), g.sys.stats
 	var lines []string
 	if s.ShowFPS {
-		lines = append(lines, fmt.Sprintf("FPS %.0f  TPS %.0f", ebiten.ActualFPS(), ebiten.ActualTPS()))
+		lines = append(lines, fmt.Sprintf(T("FPS %.0f  TPS %.0f"), ebiten.ActualFPS(), ebiten.ActualTPS()))
 	}
 	if s.ShowCPU {
-		lines = append(lines, fmt.Sprintf("CPU %%%.1f", st.cpu))
+		lines = append(lines, fmt.Sprintf(T("CPU %%%.1f"), st.cpu))
 	}
 	if s.ShowRAM {
-		label := "RAM"
+		label := T("RAM")
 		if !st.memExact {
-			label = "RAM (Go)" // işletim sisteminden okunamadı: sadece Go'nun belleği
+			label = T("RAM (Go)") // işletim sisteminden okunamadı: sadece Go'nun belleği
 		}
-		lines = append(lines, fmt.Sprintf("%s %.0f MB", label, float64(st.mem)/(1<<20)))
+		lines = append(lines, fmt.Sprintf(T("%s %.0f MB"), label, float64(st.mem)/(1<<20)))
 	}
 	if s.ShowGPU && st.gpuLib != "" {
-		lines = append(lines, fmt.Sprintf("GPU %s  %.0f MB", st.gpuLib, float64(st.gpuMem)/(1<<20)))
+		lines = append(lines, fmt.Sprintf(T("GPU %s  %.0f MB"), st.gpuLib, float64(st.gpuMem)/(1<<20)))
 	}
 	return lines
 }

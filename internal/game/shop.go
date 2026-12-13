@@ -105,7 +105,7 @@ func (g *Game) buyLevel(k TowerKind, lvl int) {
 		return
 	}
 	g.play(sound.Coins)
-	g.persist("Satın alma kaydedilemedi!")
+	g.persist(T("Satın alma kaydedilemedi!"))
 }
 
 // persist, ilerlemeyi diske yazar; yazamazsa oyuncuya failMsg gösterir.
@@ -195,7 +195,7 @@ func nodeLabel(k TowerKind, lvl int) string {
 	if lvl == 0 {
 		return k.Spec().Name
 	}
-	return "Seviye " + roman(lvl+1)
+	return T("Seviye ") + roman(lvl+1)
 }
 
 func (g *Game) shopButtons() []button {
@@ -212,7 +212,7 @@ func (g *Game) shopButtons() []button {
 		}
 	}
 	return append(bs, buttonRow(treeBottomY, []menuItem{
-		{"Geri", []ebiten.Key{ebiten.KeyBackspace}, func() { g.screen = g.sys.shopBack }},
+		{T("Geri"), []ebiten.Key{ebiten.KeyBackspace}, func() { g.screen = g.sys.shopBack }},
 	})...)
 }
 
@@ -230,9 +230,9 @@ func (g *Game) hoveredNode() (TowerKind, int, bool) {
 
 func (g *Game) drawShop(dst *ebiten.Image) {
 	vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
-	drawText(dst, "Gelişim Ağacı", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
+	drawText(dst, T("Gelişim Ağacı"), ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
 	g.drawGemCount(dst, ScreenWidth/2, 94, text.AlignCenter)
-	drawText(dst, "Kuleleri ve seviyelerini elmasla aç. Her düğüm bir öncekini ister.",
+	drawText(dst, T("Kuleleri ve seviyelerini elmasla aç. Her düğüm bir öncekini ister."),
 		ScreenWidth/2, treeTop-28, textBody, colDim, text.AlignCenter)
 
 	for k := range towerKindCount {
@@ -260,7 +260,7 @@ func (g *Game) drawShop(dst *ebiten.Image) {
 	if k, lvl, ok := g.hoveredNode(); ok {
 		info := fmt.Sprintf("%s %s: %s", k.Spec().Name, roman(lvl+1), statLine(k, k.Spec().Levels[lvl]))
 		if lvl == maxLevel-1 { // III. seviye bir dal seçimi açar
-			info = fmt.Sprintf("%s III: %s ya da %s", k.Spec().Name, k.Branch(0).Name, k.Branch(1).Name)
+			info = fmt.Sprintf(T("%s III: %s ya da %s"), k.Spec().Name, k.Branch(0).Name, k.Branch(1).Name)
 		}
 		w, _ := text.Measure(info, uiFace, 0)
 		w = w*textBody + 24
@@ -285,9 +285,9 @@ func (g *Game) drawTreeNode(dst *ebiten.Image, k TowerKind, lvl int, r image.Rec
 	y := float64(r.Min.Y + 34)
 	switch st {
 	case nodeOwned:
-		drawText(dst, "Açık", cx, y, textBody, colGood, text.AlignCenter)
+		drawText(dst, T("Açık"), cx, y, textBody, colGood, text.AlignCenter)
 	case nodeLocked:
-		drawText(dst, "Kilitli", cx, y, textBody, colDim, text.AlignCenter)
+		drawText(dst, T("Kilitli"), cx, y, textBody, colDim, text.AlignCenter)
 	default:
 		clr := color.Color(colGem)
 		if st == nodeShort {
@@ -320,9 +320,9 @@ func drawGem(dst *ebiten.Image, cx, cy, rad float32) {
 // drawGemCount, "◆ 120 elmas" göstergesi (test modunda "◆ sınırsız
 // elmas"); x, align'a göre yazının başı/ortası/sonu.
 func (g *Game) drawGemCount(dst *ebiten.Image, x, y float64, align text.Align) {
-	s := fmt.Sprintf("%d elmas", g.progress.Gems)
+	s := fmt.Sprintf(T("%d elmas"), g.progress.Gems)
 	if g.testMode {
-		s = "sınırsız elmas"
+		s = T("sınırsız elmas")
 	}
 	w, _ := text.Measure(s, uiFace, 0)
 	w = w*textBody + 22 // elmas simgesi + boşluk

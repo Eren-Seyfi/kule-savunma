@@ -45,17 +45,19 @@ func TestTowerTargetStartsFromSpecAndCycles(t *testing.T) {
 }
 
 func TestTargetButtonFitsOnMap(t *testing.T) {
-	for m := range targetModeCount {
-		if w, _ := text.Measure(targetButtonLabel(m), uiFace, 0); w*textBody > targetBtnW-8 {
-			t.Errorf("%q taşıyor", targetButtonLabel(m))
+	inLanguages(t, func(t *testing.T) {
+		for m := range targetModeCount {
+			if w, _ := text.Measure(targetButtonLabel(m), uiFace, 0); w*textBody > targetBtnW-8 {
+				t.Errorf("%q taşıyor", targetButtonLabel(m))
+			}
 		}
-	}
-	for _, tile := range [][2]int{{0, 0}, {GridW - 1, 0}, {0, GridH - 1}, {GridW - 1, GridH - 1}, {9, 5}} {
-		r := targetButtonRect(NewTower(TowerArrow, tile[0], tile[1]))
-		if r.Min.X < 0 || r.Min.Y < 0 || r.Max.X > ScreenWidth || r.Max.Y > hudTop {
-			t.Errorf("karo %v: hedef düğmesi %v haritadan taşıyor", tile, r)
+		for _, tile := range [][2]int{{0, 0}, {GridW - 1, 0}, {0, GridH - 1}, {GridW - 1, GridH - 1}, {9, 5}} {
+			r := targetButtonRect(NewTower(TowerArrow, tile[0], tile[1]))
+			if r.Min.X < 0 || r.Min.Y < 0 || r.Max.X > ScreenWidth || r.Max.Y > hudTop {
+				t.Errorf("karo %v: hedef düğmesi %v haritadan taşıyor", tile, r)
+			}
 		}
-	}
+	})
 }
 
 // Önizlemenin her giriş için söylediği sayı, gerçekten o girişten çıkan

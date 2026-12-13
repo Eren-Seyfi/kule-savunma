@@ -136,16 +136,18 @@ func TestHeroOrderAndSelection(t *testing.T) {
 }
 
 func TestHUDButtonsFitFirstColumn(t *testing.T) {
-	shop, rein, hero := itemShopButtonRect(), reinforceButtonRect(), heroButtonRect()
-	if shop.Overlaps(rein) || rein.Overlaps(hero) || hero.Max.X > col2X-panelPad {
-		t.Fatalf("düğmeler çakışıyor ya da taşıyor: %v %v %v", shop, rein, hero)
-	}
-	for _, l := range []string{"Kahraman [H]", "Ölü 15 sn"} {
-		if w, _ := text.Measure(l, uiFace, 0); w*textBody > float64(hero.Dx()-8) {
-			t.Errorf("%q taşıyor", l)
+	inLanguages(t, func(t *testing.T) {
+		shop, rein, hero := itemShopButtonRect(), reinforceButtonRect(), heroButtonRect()
+		if shop.Overlaps(rein) || rein.Overlaps(hero) || hero.Max.X > col2X-panelPad {
+			t.Fatalf("düğmeler çakışıyor ya da taşıyor: %v %v %v", shop, rein, hero)
 		}
-	}
-	if w, _ := text.Measure("Mağaza [M]", uiFace, 0); w*textBody > float64(shop.Dx()-8) {
-		t.Error("mağaza yazısı taşıyor")
-	}
+		for _, l := range []string{"Kahraman [H]", "Ölü 15 sn"} {
+			if w, _ := text.Measure(l, uiFace, 0); w*textBody > float64(hero.Dx()-8) {
+				t.Errorf("%q taşıyor", l)
+			}
+		}
+		if w, _ := text.Measure("Mağaza [M]", uiFace, 0); w*textBody > float64(shop.Dx()-8) {
+			t.Error("mağaza yazısı taşıyor")
+		}
+	})
 }
