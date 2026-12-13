@@ -42,6 +42,11 @@ const (
 	EnemyDemon        // iblis: çok hızlı, ilk iki vuruşu kalkanla savar
 	EnemyBloodMonster // kan canavarı: zehirlenmedikçe canı yenilenir
 
+	// Kulelere ve askerlere karşı yetenekli düşmanlar (bkz. enemyskills.go).
+	EnemyHexer  // lanetçi: yakındaki bir kuleyi bir süre susturur
+	EnemyLeaper // sıçrayan balçık: yolunu kesen askerin üstünden atlar
+	EnemySiege  // kuşatma orku: yakındaki kulelere taş fırlatıp yıpratır
+
 	// Bölüm sonu bossları: her haritanın son dalgasında tek başına gelir
 	// (MapDef.Boss). Hepsi dev, parlayan ve kendine özgü yetenekli.
 	EnemyBossLeaf    // Yaprak Ana: Yeşil Çayır
@@ -83,6 +88,10 @@ type EnemySpec struct {
 	Unstoppable bool    // yavaşlatma ve dondurma işlemez
 	Regen       float64 // saniyede azami canın bu oranı kadar iyileşir (zehirliyken durur)
 
+	Hex   bool // lanetçi: ara ara menzildeki bir kuleyi susturur
+	Leap  bool // sıçrayan: asker yolunu kesince üstünden atlar
+	Siege bool // kuşatmacı: ara ara menzildeki bir kuleye taş fırlatır
+
 	Boss    bool     // boss: adı kırmızı yazılır, ölümü yer sarsar
 	Chapter bool     // bölüm sonu bossu: parlar, ekranın altında can çubuğu çıkar
 	Aura    [3]uint8 // bölüm sonu bossunun parıltı rengi
@@ -103,6 +112,13 @@ const (
 	phaseCycle = TPS * 3 // hayaletin döngüsü: 2 sn görünür, 1 sn görünmez
 	phaseTicks = TPS
 	enrageAt   = 0.5 // öfkeli, canı bu oranın altına inince hızlanır
+
+	// Sıçrayan: leapTicks boyunca leapDist yol alır, havadayken tutulamaz;
+	// iki sıçrama arasında leapEvery bekler (askerler onu biraz oyalar).
+	leapDist   = 1.75 * TileSize
+	leapTicks  = TPS / 2
+	leapHeight = 28.0 // sıçramanın tepe yüksekliği (piksel)
+	leapEvery  = 3 * TPS
 )
 
 var enemySpecs = [enemyKindCount]EnemySpec{
@@ -193,6 +209,22 @@ var enemySpecs = [enemyKindCount]EnemySpec{
 	EnemyBloodMonster: {
 		Name: "Kan Canavarı", Tag: "yenilenir", Look: EnemyBloodMonster, Scale: 1.1,
 		HP: 1.3, Speed: 0.85, Count: 0.7, Reward: 1.5, Regen: 0.04,
+	},
+
+	EnemyHexer: {
+		Name: "Lanetçi", Tag: "kule susturur", Look: EnemyDemon,
+		Tint: [3]float32{0.75, 0.55, 1.45}, Scale: 1.05,
+		HP: 1.0, Speed: 0.85, Count: 0.6, Reward: 1.8, Hex: true,
+	},
+	EnemyLeaper: {
+		Name: "Sıçrayan Balçık", Tag: "sıçrar", Look: EnemySlime,
+		Tint: [3]float32{1.35, 1.2, 0.55},
+		HP:   0.8, Speed: 1.1, Count: 0.9, Reward: 1.3, Leap: true,
+	},
+	EnemySiege: {
+		Name: "Kuşatma Orku", Tag: "taş atar", Look: EnemyOrc,
+		Tint: [3]float32{0.95, 0.8, 0.6}, Scale: 1.2,
+		HP: 1.5, Speed: 0.7, Count: 0.6, Reward: 1.8, Armor: 2, Siege: true,
 	},
 
 	// Bölüm sonu bossları: dev yengeçten (12 kat can, 1.8 boy) çok daha
@@ -304,6 +336,10 @@ type Enemy struct {
 
 	shield int // kalan kalkan (savuşturulacak vuruş sayısı)
 
+	skillTimer int // lanetçi/kuşatmacı: yeteneğin dolmasına geçen tick
+	leapLeft   int // sıçrayan: havada kalan tick (0 = yerde)
+	leapWait   int // sıçrayan: bir sonraki sıçramaya kalan tick
+
 	blocker *Unit // yolu kesen kışla askeri (yoksa nil)
 }
 
@@ -356,10 +392,34 @@ func (e *Enemy) Flying() bool { return e.Kind.Spec().Flying }
 // HitPos, mermilerin nişan aldığı nokta. Pos yerdeki konumdur (gölge);
 // uçanların gövdesi flyHeight kadar yukarıda çizilir.
 func (e *Enemy) HitPos() geom.Vec {
-	if e.Flying() {
+	switch {
+	case e.Flying():
 		return e.Pos.Add(geom.Vec{Y: -flyHeight})
+	case e.Leaping():
+		return e.Pos.Add(geom.Vec{Y: -e.leapArc()})
 	}
 	return e.Pos
+}
+
+// Leaping, sıçrayan şu an havada mı? Havadayken asker onu tutamaz.
+func (e *Enemy) Leaping() bool { return e.leapLeft > 0 }
+
+// leapArc, sıçramanın o anki yüksekliği: kalkışta ve inişte 0, ortada
+// leapHeight olan bir parabol.
+func (e *Enemy) leapArc() float64 {
+	p := 1 - float64(e.leapLeft)/leapTicks
+	return 4 * leapHeight * p * (1 - p)
+}
+
+// startLeap, yolu kesilen sıçrayanı askerin üstünden atlatır. Sıçrayamıyorsa
+// (sıçrayan değil ya da yeni sıçradı) false döner ve düşman yolda bekler.
+func (e *Enemy) startLeap() bool {
+	if !e.Kind.Spec().Leap || e.leapWait > 0 {
+		return false
+	}
+	e.blocker = nil
+	e.leapLeft, e.leapWait = leapTicks, leapEvery
+	return true
 }
 
 // Update, düşmanı bir tick ilerletir.
@@ -372,6 +432,9 @@ func (e *Enemy) Update(l *Level) {
 	}
 	if e.freezeTicks == 0 {
 		e.Age++ // donukken animasyon da durur
+	}
+	if e.leapWait > 0 {
+		e.leapWait--
 	}
 
 	if e.poisonTicks > 0 {
@@ -394,7 +457,7 @@ func (e *Enemy) Update(l *Level) {
 		}
 		return
 	}
-	if e.Blocked() {
+	if e.Blocked() && !e.startLeap() {
 		return // bir askerle dövüşüyor: yolda bekler
 	}
 
@@ -405,6 +468,10 @@ func (e *Enemy) Update(l *Level) {
 	if e.slowTicks > 0 {
 		e.slowTicks--
 		speed *= e.slowFactor
+	}
+	if e.leapLeft > 0 { // havada: yavaşlık işlemez, hızla ileri süzülür
+		e.leapLeft--
+		speed = leapDist / leapTicks
 	}
 
 	prev := e.Pos

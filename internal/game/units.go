@@ -126,8 +126,9 @@ func (u *Unit) canFight(e *Enemy) bool {
 	return canFight(e)
 }
 
-// canBlock, asker e'yi yolda durdurabilir mi? Bosslar durmaz.
-func canBlock(e *Enemy) bool { return !e.Kind.Spec().Boss }
+// canBlock, asker e'yi yolda durdurabilir mi? Bosslar durmaz; havadaki
+// sıçrayan da tutulamaz (inince yeniden tutulabilir).
+func canBlock(e *Enemy) bool { return !e.Kind.Spec().Boss && !e.Leaping() }
 
 // release, askerin tuttuğu düşmanı serbest bırakır.
 func (u *Unit) release() {

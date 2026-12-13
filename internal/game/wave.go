@@ -19,9 +19,9 @@ type WaveSpec struct {
 // Her bossEvery. dalga, sıradaki tür yerine boss dalgasıdır.
 var waveOrder = []EnemyKind{
 	EnemyLeafbug, EnemyScorpion, EnemyVoidButterfly, EnemySlime, EnemyFirebug,
-	EnemyRunner, EnemyFirewasp, EnemyOrc, EnemyArmored, EnemyLocust,
-	EnemyDemon, EnemyEnraged, EnemyHealer, EnemyClampbeetle, EnemyBloodMonster,
-	EnemyShielded, EnemySplitter, EnemyPhantom, EnemySwarm, EnemyBlazing, EnemyMagmaCrab,
+	EnemyRunner, EnemyFirewasp, EnemyOrc, EnemyLeaper, EnemyArmored, EnemyLocust,
+	EnemyDemon, EnemyEnraged, EnemyHealer, EnemyHexer, EnemyClampbeetle, EnemyBloodMonster,
+	EnemyShielded, EnemySplitter, EnemySiege, EnemyPhantom, EnemySwarm, EnemyBlazing, EnemyMagmaCrab,
 }
 
 // flyingHPScale: uçanlara sadece okçu hasar verebildiği için canları

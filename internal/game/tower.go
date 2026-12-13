@@ -342,6 +342,9 @@ type Tower struct {
 
 	life float64 // kulenin canı: 1 = sapasağlam, 0 = yıkılır
 
+	stunTicks  int // lanetçinin susturması: kalan tick (susmuş kule ateş etmez)
+	stunImmune int // susturma bitince yeniden susturulamayacağı kalan tick
+
 	// Kışla: askerlerin toplandığı yer (en yakın yol karosu) ve
 	// askerlerin en son güçlendirildiği seviye.
 	Rally     geom.Vec
@@ -392,6 +395,27 @@ func (t *Tower) RepairCost() int {
 
 // Repair, kulenin canını doldurur. Parayı çağıran düşer.
 func (t *Tower) Repair() { t.life = 1 }
+
+// Batter, kuleye dışarıdan (kuşatmacının taşı) d kadar can kaybettirir.
+// Kule yıkılacaksa true döner.
+func (t *Tower) Batter(d float64) bool {
+	t.life = max(0, t.life-d)
+	return t.life == 0
+}
+
+// Stun, kuleyi ticks boyunca susturur. Zaten susmuş ya da yeni çözülmüş
+// (bağışık) kule susturulamaz; böylece birkaç lanetçi bir kuleyi sonsuza
+// dek kilitleyemez. Susturma tuttuysa true döner.
+func (t *Tower) Stun(ticks int) bool {
+	if ticks <= 0 || t.stunTicks > 0 || t.stunImmune > 0 {
+		return false
+	}
+	t.stunTicks = ticks
+	return true
+}
+
+// Stunned, kule şu an susturulmuş mu?
+func (t *Tower) Stunned() bool { return t.stunTicks > 0 }
 
 // StartConstruction, kuleyi inşaat hâline sokar: workTicks[0] sonra hazır olur.
 func (t *Tower) StartConstruction() { t.startWork(workTicks[0], false) }
@@ -496,6 +520,15 @@ func (t *Tower) Update(enemies []*Enemy) (*Projectile, []*Effect) {
 	}
 	if t.Kind.Support() {
 		return nil, nil // totem saldırmaz; etkileri Game'de
+	}
+	if t.stunImmune > 0 {
+		t.stunImmune--
+	}
+	if t.stunTicks > 0 { // susmuş: dolum da durur
+		if t.stunTicks--; t.stunTicks == 0 {
+			t.stunImmune = stunImmuneTicks
+		}
+		return nil, nil
 	}
 	if t.cooldown > 0 {
 		t.cooldown--

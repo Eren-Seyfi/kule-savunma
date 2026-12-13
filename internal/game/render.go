@@ -124,6 +124,7 @@ func (g *Game) drawWorld(screen *ebiten.Image) {
 	for _, p := range g.projectiles {
 		g.drawProjectile(screen, p)
 	}
+	g.drawRocks(screen)
 	for _, fx := range g.effects {
 		if !fx.onGround() {
 			g.drawEffect(screen, fx)
@@ -429,6 +430,9 @@ func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(t.TX*TileSize), float64((t.TY+1)*TileSize-art.Base.FrameH))
 	op.ColorScale = towerTint(t.Kind, alpha)
+	if t.Stunned() {
+		op.ColorScale.Scale(0.8, 0.6, 1.2, 1) // lanetli: mora çalar
+	}
 	screen.DrawImage(art.Base.Frame(0, t.Level), op)
 
 	if t.Kind.Spec().Attack == attackUnits {
@@ -445,7 +449,11 @@ func (g *Game) drawTower(screen *ebiten.Image, t *Tower, alpha float32) {
 	if t.Kind.Spec().AimsWeapon {
 		angle = t.Angle + math.Pi/2
 	}
-	drawSpriteCS(screen, weapon.Frame(row, frame), t.WeaponPos(), angle, 1, false, towerTint(t.Kind, alpha))
+	cs := towerTint(t.Kind, alpha)
+	if t.Stunned() {
+		cs.Scale(0.8, 0.6, 1.2, 1)
+	}
+	drawSpriteCS(screen, weapon.Frame(row, frame), t.WeaponPos(), angle, 1, false, cs)
 }
 
 // weaponFrame, silahın o anki karesi. Paketteki silahlar üç türlü:

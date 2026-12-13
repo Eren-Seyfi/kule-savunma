@@ -77,6 +77,7 @@ type Game struct {
 	occupied    [GridW][GridH]bool // kule olan kareler (O(1) kontrol)
 	enemies     []*Enemy
 	projectiles []*Projectile
+	rocks       []*rock // kuşatmacıların havadaki taşları
 	effects     []*Effect
 	corpses     []*Corpse
 	units       []*Unit // kışla ve elle konuşlandırılan askerler
@@ -332,6 +333,7 @@ func (g *Game) step() {
 				&Effect{Style: effectSprite, Sprite: fxHeal, Pos: e.Pos.Add(geom.Vec{Y: 12})})
 		}
 	}
+	g.enemySkills()
 	g.applyTotems()
 	building := g.buildingWorks()
 	for _, t := range g.towers {
