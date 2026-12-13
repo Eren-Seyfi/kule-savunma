@@ -653,6 +653,7 @@ func (g *Game) mapSelectButtons() []button {
 	}
 	items = append(items, menuItem{"Geri", []ebiten.Key{ebiten.KeyBackspace}, func() { g.screen = screenMenu }})
 	rows := (len(maps) + 1) / 2
+	bs = append(bs, g.modeSelectButtons()...)
 	return append(bs, buttonRow(cardsTop+rows*(cardH+cardGap), items)...)
 }
 

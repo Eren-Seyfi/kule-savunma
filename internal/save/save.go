@@ -38,6 +38,11 @@ type Progress struct {
 	// Yıldızlardan önceki kayıtlarda yoktur; oyun eski zaferlerin
 	// yıldızını Best'ten tahmin eder.
 	Stars map[string]int `json:"stars,omitempty"`
+	// Endless: harita kimliği -> sonsuz modda atlatılan en çok dalga.
+	Endless map[string]int `json:"endless,omitempty"`
+	// Difficulty: harita seçme ekranında seçili zorluğun kimliği
+	// ("kolay", "normal", "kabus"). Boşsa normal.
+	Difficulty string `json:"difficulty,omitempty"`
 
 	Settings Settings `json:"settings"`
 }
@@ -140,6 +145,19 @@ func (p *Progress) RecordStars(mapID string, stars int) bool {
 	return true
 }
 
+// RecordEndless, sonsuz modda atlatılan dalga sayısını işler ve eski
+// rekoru döndürür (yoksa 0). Rekor sadece aşılınca değişir.
+func (p *Progress) RecordEndless(mapID string, waves int) (old int) {
+	old = p.Endless[mapID]
+	if waves > old {
+		if p.Endless == nil {
+			p.Endless = map[string]int{}
+		}
+		p.Endless[mapID] = waves
+	}
+	return old
+}
+
 // DefaultPath, işletim sisteminin ayar klasöründeki kayıt dosyası
 // (Linux: ~/.config/kule-savunma/save.json).
 func DefaultPath() (string, error) {
@@ -176,6 +194,11 @@ func Load(path string) (Progress, error) {
 	for id, lvl := range p.Perks {
 		if lvl <= 0 {
 			delete(p.Perks, id) // elle bozulmuş dosya
+		}
+	}
+	for id, n := range p.Endless {
+		if n <= 0 {
+			delete(p.Endless, id) // elle bozulmuş dosya
 		}
 	}
 	for id, n := range p.Stars {

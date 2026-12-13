@@ -85,6 +85,7 @@ func (g *Game) seedPreview() *ebiten.Image {
 func (g *Game) drawSeedSelect(dst *ebiten.Image) {
 	vector.FillRect(dst, 0, 0, ScreenWidth, ScreenHeight, colOverlay, false)
 	drawText(dst, "Seed Haritası", ScreenWidth/2, 40, textTitle, colGold, text.AlignCenter)
+	drawText(dst, g.modeSummary(), 24, 52, textBody, colDim, text.AlignStart)
 
 	// Bütün içeriğin arkasında bir panel: arkadaki harita yazıları bozmasın.
 	_, label, _ := seedPickerRects()

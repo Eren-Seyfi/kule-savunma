@@ -56,6 +56,11 @@ type Game struct {
 	// dahil). Yıldızlar kalan cana değil, kaybedilen cana bakar.
 	livesAtStart int
 
+	// Oyun başlarken seçili zorluk ve mod (oyun boyunca değişmez).
+	diff        difficulty
+	endless     bool
+	endlessBest int // sonsuz oyun bitmeden önceki rekor (oyun bitti ekranı için)
+
 	spawned int // bu haritada çıkan düşman sayısı: rotalar sırayla dağıtılır
 
 	mapIndex int    // maps içinde oynanan harita (ya da testMapIndex, seedMapIndex)
@@ -180,6 +185,11 @@ func (g *Game) load(i int, def MapDef) {
 	g.money += g.perk(perkTreasure) * perkTreasureStep
 	g.lives += g.perk(perkWalls) * perkWallsStep
 	g.livesAtStart = g.lives
+	if i != testMapIndex { // test haritası kendi kurallarıyla oynanır
+		g.diff, g.endless = g.chosenDifficulty(), g.sys.endless
+	} else {
+		g.diff = diffNormal
+	}
 	if g.autoWaves() {
 		g.countdown = firstWaveDelay
 	}
@@ -355,6 +365,7 @@ func (g *Game) step() {
 		g.shake(0.8)
 		g.screen = screenGameOver
 		g.menuOpen, g.selected = false, nil
+		g.endEndless()
 	}
 }
 
@@ -544,7 +555,7 @@ func (g *Game) removeTower(t *Tower) {
 }
 
 func (g *Game) startWave() {
-	if g.waveActive || g.screen != screenPlaying || g.wave >= g.mapDef().Waves {
+	if g.waveActive || g.screen != screenPlaying || !g.wavesLeft() {
 		return
 	}
 	g.wave++
@@ -595,7 +606,7 @@ func (g *Game) updateWave() {
 		g.money += g.waveSpec.ClearBonus
 		msg := fmt.Sprintf("Dalga bitti! +%d altın", g.waveSpec.ClearBonus)
 		g.showMessage(msg)
-		if g.wave >= g.mapDef().Waves {
+		if !g.wavesLeft() {
 			g.collectAllLoot() // yerde kalan ganimet kaybolmasın
 			g.win()
 		} else {
@@ -613,14 +624,14 @@ func (g *Game) win() {
 	g.screen = screenVictory
 	g.menuOpen, g.selected = false, nil
 	g.play(sound.Victory)
-	g.wonStars = starsFor(g.livesAtStart-g.lives, g.livesAtStart)
+	g.wonStars = min(starsFor(g.livesAtStart-g.lives, g.livesAtStart), g.diff.Spec().MaxStars)
 
 	if g.testMode || g.mapIndex == testMapIndex {
 		return // test oyunu ilerlemeye sayılmaz
 	}
 	g.progress.RecordStars(g.def.ID, g.wonStars)
 	firstWin := !g.progress.Cleared(g.def.ID)
-	g.wonGems = victoryGems(g.def, g.lives, firstWin)
+	g.wonGems = g.diff.scaleGems(victoryGems(g.def, g.lives, firstWin))
 	g.progress.Gems += g.wonGems
 	g.progress.Record(g.def.ID, g.lives)
 	// Elmas her zaferde değiştiği için kayıt her zaferde yazılır.
@@ -638,13 +649,22 @@ func (g *Game) win() {
 // waveFor, bu haritada n. dalganın değerleri: ortak zorluk eğrisi
 // (waveSpec) haritanın can çarpanıyla ölçeklenir.
 // Haritanın son dalgası, bölüm sonu bossu varsa onun dalgasıdır.
+//
+// Sonsuz modda bölüm sonu bossu her m.Waves dalgada bir döner ve son
+// dalgadan sonra canlar üstel artar (bkz. endlessScale). Zorluk düşmanın
+// canını ve hızını çarpar.
 func (g *Game) waveFor(n int) WaveSpec {
 	m := g.mapDef()
 	w := waveSpec(n)
-	if boss, ok := m.FinalBoss(); ok && n == m.Waves {
+	if boss, ok := m.FinalBoss(); ok && (n == m.Waves || g.endless && n%m.Waves == 0) {
 		w = bossWaveSpec(n, boss)
 	}
-	w.EnemyHP *= m.HPScale
+	d := g.diff.Spec()
+	w.EnemyHP *= m.HPScale * d.HP
+	w.EnemySpeed *= d.Speed
+	if g.endless {
+		w.EnemyHP *= endlessScale(n, m.Waves)
+	}
 	return w
 }
 

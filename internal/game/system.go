@@ -38,6 +38,10 @@ type session struct {
 	speedIdx int
 	stepAcc  float64
 
+	// endless: harita seçme ekranında "Sonsuz" mod seçili mi? Oyun
+	// başlarken Game.endless'a kopyalanır.
+	endless bool
+
 	// Seed seçim ekranında seçili tohum ve onun önizlemesi.
 	seedPick      uint64
 	seedPreview   *ebiten.Image

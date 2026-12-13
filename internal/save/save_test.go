@@ -226,3 +226,26 @@ func TestLoadClampsBrokenStars(t *testing.T) {
 		t.Fatal("eksi yıldız silinmeli")
 	}
 }
+
+func TestRecordEndlessKeepsBestAndRoundTrips(t *testing.T) {
+	p := New()
+	if old := p.RecordEndless("vadi", 12); old != 0 {
+		t.Fatalf("ilk rekordan önce eski rekor 0 olmalı, %d", old)
+	}
+	if old := p.RecordEndless("vadi", 8); old != 12 || p.Endless["vadi"] != 12 {
+		t.Fatal("daha kötü sonuç rekoru değiştirmemeli")
+	}
+	p.RecordEndless("vadi", 20)
+	p.Difficulty = "kabus"
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Endless["vadi"] != 20 || got.Difficulty != "kabus" {
+		t.Fatalf("okunan kayıt farklı: %+v", got)
+	}
+}

@@ -58,8 +58,7 @@ const (
 // drawWavePreview, sıradaki dalganın girişlerdeki kartlarını çizer.
 // drawGateLabels ile aynı anda (dalga yokken) görünür.
 func (g *Game) drawWavePreview(dst *ebiten.Image, pulse float32) {
-	total := g.mapDef().Waves
-	if g.wave >= total || g.mapIndex == testMapIndex {
+	if !g.wavesLeft() || g.mapIndex == testMapIndex {
 		return
 	}
 	w := g.waveFor(g.wave + 1)

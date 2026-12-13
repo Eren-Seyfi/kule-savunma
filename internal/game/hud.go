@@ -36,6 +36,7 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 		got, all := g.totalStars()
 		drawStar(dst, 24+11, 52+lineH/2, 11, true)
 		drawText(dst, fmt.Sprintf("%d / %d", got, all), 24+28, 52, textBody, colStar, text.AlignStart)
+		g.drawModeSelect(dst)
 	case screenSeedSelect:
 		g.drawSeedSelect(dst)
 	case screenShop:
@@ -43,10 +44,13 @@ func (g *Game) drawUI(dst *ebiten.Image) {
 	case screenPerks:
 		g.drawPerks(dst)
 	case screenPaused:
-		g.drawMenu(dst, "Duraklatıldı",
-			fmt.Sprintf("%s - Dalga %d/%d", g.mapDef().Name, g.wave, g.mapDef().Waves), nil)
+		sub := fmt.Sprintf("%s - Dalga %d/%d", g.mapDef().Name, g.wave, g.mapDef().Waves)
+		if g.endless {
+			sub = fmt.Sprintf("%s - Sonsuz mod, dalga %d", g.mapDef().Name, g.wave)
+		}
+		g.drawMenu(dst, "Duraklatıldı", sub+"  ("+g.diff.Spec().Name+")", nil)
 	case screenGameOver:
-		g.drawMenu(dst, "Oyun Bitti", fmt.Sprintf("%d. dalgaya kadar dayandın", g.wave), nil)
+		g.drawMenu(dst, "Oyun Bitti", g.gameOverText(), nil)
 	case screenVictory:
 		sub := fmt.Sprintf("%s kazanıldı, %d can kaldı", g.mapDef().Name, g.lives)
 		if g.wonGems > 0 {
@@ -203,7 +207,7 @@ func (g *Game) drawPanel(dst *ebiten.Image) {
 		}
 		drawText(dst, fmt.Sprintf("Can %d", g.lives), col1X+livesX, y, textBody, livesClr, text.AlignStart)
 	}
-	drawText(dst, fmt.Sprintf("Dalga %d/%d", g.wave, g.mapDef().Waves), col1X+waveX, y, textBody, colText, text.AlignStart)
+	drawText(dst, g.waveLabel(), col1X+waveX, y, textBody, colText, text.AlignStart)
 	drawText(dst, "Boş karoya tıkla: kule kur", col1X, y+lineH+8, textBody, colDim, text.AlignStart)
 	// 3. satır: o anki duruma göre ipucu (nişan, savaş borusu, ganimet).
 	note, noteClr := "Kuleye tıkla: seç, yükselt, sat", color.Color(colDim)
@@ -235,14 +239,13 @@ func (g *Game) drawWaveInfo(dst *ebiten.Image) {
 			x, y+2*lineH, textBody, colDim, text.AlignStart)
 		return
 	}
-	total := g.mapDef().Waves
-	if g.wave >= total {
+	if !g.wavesLeft() {
 		drawText(dst, "Bütün dalgalar atlatıldı!", x, y, textBody, colGood, text.AlignStart)
 		return
 	}
 	next := g.waveFor(g.wave + 1)
 	title := fmt.Sprintf("Sıradaki: Dalga %d", g.wave+1)
-	if g.wave+1 == total {
+	if g.wave+1 == g.lastWave() {
 		title += " (son!)"
 	}
 	drawText(dst, title, x, y, textBody, colGold, text.AlignStart)
@@ -487,7 +490,14 @@ func (g *Game) drawMapCard(dst *ebiten.Image, i int, r image.Rectangle) {
 		const sr = 10
 		drawStarRow(dst, float32(r.Max.X-12)-starRowW(sr), float32(y+24+lineH/2), sr, n)
 	}
-	drawText(dst, fmt.Sprintf("%d dalga, %d altın", m.Waves, m.StartMoney), x, y+48, textBody, infoClr, text.AlignStart)
+	info := fmt.Sprintf("%d dalga, %d altın", m.Waves, m.StartMoney)
+	if g.sys.endless {
+		info = "Sonsuz rekor: -"
+		if best := g.progress.Endless[m.ID]; best > 0 {
+			info = fmt.Sprintf("Sonsuz rekor: %d", best)
+		}
+	}
+	drawText(dst, info, x, y+48, textBody, infoClr, text.AlignStart)
 	g.drawCardBoss(dst, m, locked, x, y+72)
 
 	x = float64(r.Min.X + 12)
